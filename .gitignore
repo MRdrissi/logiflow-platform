@@ -1,2 +1,16 @@
-## IntelliJ
+# IDE
 .idea/
+*.iml
+.vscode/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Operating systems
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
