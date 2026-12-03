@@ -12,5 +12,24 @@
   "bruteForceProtected": true,
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 1800,
-  "ssoSessionMaxLifespan": 36000
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      {
+        "name": "CLIENT",
+        "description": "Customer requesting and tracking deliveries",
+        "composite": false
+      },
+      {
+        "name": "DRIVER",
+        "description": "Driver handling assigned deliveries",
+        "composite": false
+      },
+      {
+        "name": "ADMIN",
+        "description": "Business administrator managing delivery operations",
+        "composite": false
+      }
+    ]
+  }
 }

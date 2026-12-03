@@ -68,6 +68,25 @@ services:
       retries: 12
       start_period: 60s
 
+  keycloak-init:
+    image: quay.io/keycloak/keycloak:26.8.2
+    profiles:
+      - tools
+    entrypoint: ["/bin/bash", "/opt/keycloak/scripts/sync-realm.sh"]
+    environment:
+      KEYCLOAK_INTERNAL_URL: http://keycloak:${KEYCLOAK_PORT:-6061}
+      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_CLI_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+    volumes:
+      - ./infra/keycloak/realms:/opt/keycloak/realms:ro
+      - ./infra/keycloak/scripts:/opt/keycloak/scripts:ro
+    networks:
+      - sda-net
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    restart: "no"
+
 networks:
   sda-net:
     name: sda-net
