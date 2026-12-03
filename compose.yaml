@@ -1,0 +1,12 @@
+name: logiflow
+
+services: {}
+
+networks:
+  sda-net:
+    name: sda-net
+    driver: bridge
+
+volumes:
+  oracle-data:
+  keycloak-data:
