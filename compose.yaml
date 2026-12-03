@@ -1,6 +1,21 @@
 name: logiflow
 
-services: {}
+services:
+  api:
+    build:
+      context: ./backend/api
+      dockerfile: Dockerfile
+    image: logiflow-api:local
+    ports:
+      - "${API_PORT:-6060}:6060"
+    networks:
+      - sda-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:6060/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
 networks:
   sda-net:
