@@ -25,6 +25,30 @@ Run the synchronization after pulling changes affecting the realm configuration.
 - Preserves PostgreSQL data.
 - Removes the temporary container after execution.
 
+## Test Users
+
+The synchronization provisions three development accounts:
+
+| Username | Realm role |
+|---|---|
+| `client1` | `CLIENT` |
+| `driver1` | `DRIVER` |
+| `admin1` | `ADMIN` |
+
+Configure the following variables in the local `.env` file:
+
+- `KEYCLOAK_TEST_CLIENT_PASSWORD`
+- `KEYCLOAK_TEST_DRIVER_PASSWORD`
+- `KEYCLOAK_TEST_ADMIN_PASSWORD`
+
+Passwords must contain 64 lowercase hexadecimal characters.
+
+Missing passwords are initialized automatically. Existing passwords
+are preserved during subsequent synchronizations.
+
+These accounts are intended for local development and testing only.
+Never commit passwords or tokens.
+
 ## Limitations
 
 Synchronization is additive (`SKIP` strategy).

@@ -77,6 +77,10 @@ services:
       KEYCLOAK_INTERNAL_URL: http://keycloak:${KEYCLOAK_PORT:-6061}
       KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
       KC_CLI_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+
+      KEYCLOAK_TEST_CLIENT_PASSWORD: ${KEYCLOAK_TEST_CLIENT_PASSWORD:-}
+      KEYCLOAK_TEST_DRIVER_PASSWORD: ${KEYCLOAK_TEST_DRIVER_PASSWORD:-}
+      KEYCLOAK_TEST_ADMIN_PASSWORD: ${KEYCLOAK_TEST_ADMIN_PASSWORD:-}
     volumes:
       - ./infra/keycloak/realms:/opt/keycloak/realms:ro
       - ./infra/keycloak/scripts:/opt/keycloak/scripts:ro

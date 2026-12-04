@@ -96,5 +96,31 @@
         "post.logout.redirect.uris": "http://localhost:6063/"
       }
     }
+  ],
+  "users": [
+    {
+      "username": "client1",
+      "enabled": true,
+      "email": "client1@logiflow.test",
+      "firstName": "Test",
+      "lastName": "Client",
+      "realmRoles": ["CLIENT"]
+    },
+    {
+      "username": "driver1",
+      "enabled": true,
+      "email": "driver1@logiflow.test",
+      "firstName": "Test",
+      "lastName": "Driver",
+      "realmRoles": ["DRIVER"]
+    },
+    {
+      "username": "admin1",
+      "enabled": true,
+      "email": "admin1@logiflow.test",
+      "firstName": "Test",
+      "lastName": "Admin",
+      "realmRoles": ["ADMIN"]
+    }
   ]
 }
