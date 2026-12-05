@@ -8,7 +8,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @SpringBootTest(properties = {
         "spring.autoconfigure.exclude=" +
                 "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration",
-        "spring.flyway.enabled=false"
+        "spring.flyway.enabled=false",
+        "eureka.client.enabled=false"
 })
 class ApiApplicationTests {
 

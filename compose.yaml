@@ -23,13 +23,13 @@ services:
       dockerfile: Dockerfile
     image: logiflow-api-gateway:local
     environment:
-      BACKEND_API_URL: http://api:6060
+      EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-6064}:6064"
     networks:
       - sda-net
     depends_on:
-      api:
+      discovery-server:
         condition: service_healthy
     healthcheck:
       test: [ "CMD", "curl", "-fsS", "http://localhost:6064/actuator/health" ]
@@ -44,6 +44,7 @@ services:
       dockerfile: Dockerfile
     image: logiflow-api:local
     environment:
+      EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
       ORACLE_JDBC_URL: jdbc:oracle:thin:@//oracle-db:1521/FREEPDB1
       ORACLE_APP_USERNAME: LOGIFLOW_APP
       ORACLE_APP_PASSWORD: ${ORACLE_APP_PASSWORD:?set ORACLE_APP_PASSWORD in .env}
@@ -52,6 +53,8 @@ services:
     networks:
       - sda-net
     depends_on:
+      discovery-server:
+        condition: service_healthy
       oracle-db:
         condition: service_healthy
     healthcheck:
