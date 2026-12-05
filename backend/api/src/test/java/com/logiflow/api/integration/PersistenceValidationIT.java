@@ -1,4 +1,4 @@
-package com.logiflow.api;
+package com.logiflow.api.integration;
 
 import com.logiflow.api.persistence.PersistenceValidationRepository;
 import org.junit.jupiter.api.Test;

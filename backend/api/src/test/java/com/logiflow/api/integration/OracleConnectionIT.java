@@ -1,4 +1,4 @@
-package com.logiflow.api;
+package com.logiflow.api.integration;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
