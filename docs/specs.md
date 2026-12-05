@@ -14,3 +14,13 @@ decisions that all contributors must follow.
 - Use dedicated Oracle APIs for TxEventQ integration.
 - Introduce Spring Data JPA only if justified by specific requirements
   and agreed upon by both contributors.
+
+## 2. Database Schema Management
+
+- Use Flyway for all application schema changes.
+- Store versioned SQL migrations in `db/migration/`.
+- Never modify an applied migration; create a new version instead.
+- Coordinate migration versions between contributors.
+- Avoid manual schema changes outside Flyway.
+- Keep schema optimizations and indexes versioned.
+- Reserve administrative scripts for database provisioning.
