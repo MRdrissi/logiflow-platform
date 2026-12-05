@@ -1,6 +1,27 @@
 name: logiflow
 
 services:
+  api-gateway:
+    build:
+      context: ./backend/api-gateway
+      dockerfile: Dockerfile
+    image: logiflow-api-gateway:local
+    environment:
+      BACKEND_API_URL: http://api:6060
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-6064}:6064"
+    networks:
+      - sda-net
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "curl", "-fsS", "http://localhost:6064/actuator/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
   api:
     build:
       context: ./backend/api
