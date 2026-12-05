@@ -2,6 +2,8 @@ package com.logiflow.api;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest(properties = {
         "spring.autoconfigure.exclude=" +
@@ -9,6 +11,9 @@ import org.springframework.boot.test.context.SpringBootTest;
         "spring.flyway.enabled=false"
 })
 class ApiApplicationTests {
+
+    @MockitoBean
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void contextLoads() {
