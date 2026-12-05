@@ -6,10 +6,17 @@ services:
       context: ./backend/api
       dockerfile: Dockerfile
     image: logiflow-api:local
+    environment:
+      ORACLE_JDBC_URL: jdbc:oracle:thin:@//oracle-db:1521/FREEPDB1
+      ORACLE_APP_USERNAME: LOGIFLOW_APP
+      ORACLE_APP_PASSWORD: ${ORACLE_APP_PASSWORD:?set ORACLE_APP_PASSWORD in .env}
     ports:
       - "${API_PORT:-6060}:6060"
     networks:
       - sda-net
+    depends_on:
+      oracle-db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:6060/actuator/health"]
       interval: 10s
