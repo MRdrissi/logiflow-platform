@@ -1,6 +1,22 @@
 name: logiflow
 
 services:
+  discovery-server:
+    build:
+      context: ./backend/discovery-server
+      dockerfile: Dockerfile
+    image: logiflow-discovery-server:local
+    ports:
+      - "127.0.0.1:${EUREKA_PORT:-8761}:8761"
+    networks:
+      - sda-net
+    healthcheck:
+      test: [ "CMD", "curl", "-fsS", "http://localhost:8761/actuator/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
   api-gateway:
     build:
       context: ./backend/api-gateway
