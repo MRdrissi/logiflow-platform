@@ -28,8 +28,18 @@ class AppConfig {
 
   static const List<String> oidcScopes = ['openid', 'profile', 'email'];
 
+  static const String mobileLogoutRedirectUri = 'com.logiflow.mobile:/logout';
+
+  static const String webLogoutRedirectUri = String.fromEnvironment(
+    'OIDC_WEB_LOGOUT_REDIRECT_URI',
+    defaultValue: 'http://localhost:6062/redirect.html',
+  );
+
   static String get oidcClientId => kIsWeb ? webClientId : mobileClientId;
 
   static String get oidcRedirectUri =>
       kIsWeb ? webRedirectUri : mobileRedirectUri;
+
+  static String get oidcLogoutRedirectUri =>
+      kIsWeb ? webLogoutRedirectUri : mobileLogoutRedirectUri;
 }

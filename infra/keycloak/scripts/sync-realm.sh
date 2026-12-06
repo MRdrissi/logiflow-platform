@@ -65,6 +65,7 @@ fi
 "$KCADM" update "clients/${FLUTTER_WEB_ID}" \
     -r "$REALM" \
     -s 'redirectUris=["http://localhost:6062/auth/callback","http://localhost:6062/redirect.html"]' \
+    -s 'attributes."post.logout.redirect.uris"=http://localhost:6062/##http://localhost:6062/redirect.html' \
     --config "$CONFIG_FILE"
 
 initialize_password() {

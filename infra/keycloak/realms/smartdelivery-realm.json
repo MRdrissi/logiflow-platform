@@ -74,7 +74,7 @@
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:6062/"
+        "post.logout.redirect.uris": "http://localhost:6062/##http://localhost:6062/redirect.html"
       }
     },
     {

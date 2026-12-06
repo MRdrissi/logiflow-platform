@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/config/app_config.dart';
 import '../widgets/auth_layout.dart';
-import 'login_screen.dart';
 
 class WelcomeScreen extends StatelessWidget {
-  final Future<void> Function() onSignIn;
+  final VoidCallback onContinue;
 
-  const WelcomeScreen({super.key, required this.onSignIn});
+  const WelcomeScreen({super.key, required this.onContinue});
 
   @override
   Widget build(BuildContext context) {
@@ -30,16 +29,7 @@ class WelcomeScreen extends StatelessWidget {
           const SizedBox(height: 12),
           const Text('Smart delivery management', textAlign: TextAlign.center),
           const SizedBox(height: 40),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => LoginScreen(onSignIn: onSignIn),
-                ),
-              );
-            },
-            child: const Text('Get started'),
-          ),
+          FilledButton(onPressed: onContinue, child: const Text('Get started')),
         ],
       ),
     );
