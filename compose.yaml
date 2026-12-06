@@ -24,6 +24,7 @@ services:
     image: logiflow-api-gateway:local
     environment:
       EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:6062}
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-6064}:6064"
     networks:

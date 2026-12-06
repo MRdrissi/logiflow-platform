@@ -41,3 +41,20 @@ decisions that all contributors must follow.
 - Keep routing metadata consistent across all instances of the same service.
 - Do not expose infrastructure services, internal endpoints or Actuator endpoints through automatic routing.
 - Enforce authentication and authorization independently of routing metadata.
+
+## 4. CORS and Frontend API Access Strategy
+
+- Centralize CORS configuration in the API Gateway.
+- Process CORS requests before authentication and authorization.
+- Use an explicit, environment-configurable origin allowlist.
+- Restrict CORS to public API paths under `/api/**`.
+- Allow Flutter Web origins for cross-origin API requests.
+- Use direct Bearer token authentication for Flutter Mobile and Flutter Web.
+- Use the Backend For Frontend (BFF) pattern for Next.js.
+- Route all Next.js business API requests through its server-side BFF.
+- Never call the API Gateway directly from the Next.js browser client.
+- Keep Next.js access and refresh tokens on the server side.
+- Use secure HttpOnly session cookies for Next.js browser sessions.
+- Do not allow cross-origin cookies or wildcard origins in the API Gateway.
+- Avoid duplicate CORS configurations in downstream services.
+- Validate CORS behavior on authenticated and unauthorized responses.
