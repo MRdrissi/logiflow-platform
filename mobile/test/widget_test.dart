@@ -65,4 +65,16 @@ void main() {
 
     expect(find.text('Sign in securely'), findsOneWidget);
   });
+
+  testWidgets('Displays authentication success', (tester) async {
+    await tester.pumpWidget(LogiFlowApp(onSignIn: () async {}));
+
+    await tester.tap(find.text('Get started'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Sign in securely'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Authentication successful'), findsOneWidget);
+  });
 }

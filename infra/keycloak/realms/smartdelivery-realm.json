@@ -1,6 +1,7 @@
 {
   "realm": "smartdelivery",
-  "displayName": "SmartDelivery AI",
+  "displayName": "LogiFlow",
+  "loginTheme": "logiflow",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,
@@ -65,7 +66,8 @@
       "serviceAccountsEnabled": false,
       "fullScopeAllowed": true,
       "redirectUris": [
-        "http://localhost:6062/auth/callback"
+        "http://localhost:6062/auth/callback",
+        "http://localhost:6062/redirect.html"
       ],
       "webOrigins": [
         "http://localhost:6062"

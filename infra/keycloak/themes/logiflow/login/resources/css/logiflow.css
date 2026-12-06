@@ -1,0 +1,76 @@
+:root {
+    --logiflow-primary: #173B67;
+    --logiflow-primary-hover: #102B4D;
+    --logiflow-background: #F6F8FC;
+    --logiflow-text: #1E293B;
+    --logiflow-muted: #64748B;
+    --logiflow-border: #CBD5E1;
+    --logiflow-radius: 12px;
+}
+
+.login-pf body {
+    background: var(--logiflow-background);
+    color: var(--logiflow-text);
+    font-family: Arial, sans-serif;
+}
+
+#kc-header-wrapper {
+    color: var(--logiflow-primary);
+    font-size: 32px;
+    font-weight: 700;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.card-pf {
+    max-width: 440px;
+    border: none;
+    border-radius: 20px;
+    padding: 32px;
+    background: white;
+    box-shadow: 0 12px 40px rgba(23, 59, 103, 0.08);
+}
+
+#kc-page-title {
+    color: var(--logiflow-primary);
+    font-weight: 600;
+}
+
+.form-control {
+    min-height: 48px;
+    border: 1px solid var(--logiflow-border);
+    border-radius: var(--logiflow-radius);
+}
+
+.form-control:focus {
+    border-color: var(--logiflow-primary);
+    box-shadow: 0 0 0 2px rgba(23, 59, 103, 0.15);
+}
+
+#kc-login,
+.btn-primary,
+.pf-c-button.pf-m-primary {
+    min-height: 52px;
+    background: var(--logiflow-primary);
+    border-color: var(--logiflow-primary);
+    border-radius: var(--logiflow-radius);
+    color: white;
+    font-weight: 600;
+}
+
+#kc-login:hover,
+.btn-primary:hover,
+.pf-c-button.pf-m-primary:hover {
+    background: var(--logiflow-primary-hover);
+}
+
+a {
+    color: var(--logiflow-primary);
+}
+
+@media (max-width: 480px) {
+    .card-pf {
+        margin: 16px;
+        padding: 24px;
+    }
+}

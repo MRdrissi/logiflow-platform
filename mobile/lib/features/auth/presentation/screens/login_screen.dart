@@ -35,6 +35,13 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() {
         _status = LoginStatus.idle;
       });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Authentication successful'),
+          duration: Duration(seconds: 5),
+        ),
+      );
     } catch (_) {
       if (!mounted) return;
 
@@ -86,7 +93,10 @@ class _LoginScreenState extends State<LoginScreen> {
             child: const Text('Sign in securely'),
           ),
           const SizedBox(height: 16),
-          const Text('Secured by Keycloak', textAlign: TextAlign.center),
+          const Text(
+            'Secure LogiFlow authentication',
+            textAlign: TextAlign.center,
+          ),
         ],
       ),
     );

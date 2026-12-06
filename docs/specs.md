@@ -58,3 +58,71 @@ decisions that all contributors must follow.
 - Do not allow cross-origin cookies or wildcard origins in the API Gateway.
 - Avoid duplicate CORS configurations in downstream services.
 - Validate CORS behavior on authenticated and unauthorized responses.
+
+## 5. Identity Management and Authentication UI Strategy
+
+- Use Keycloak as the centralized Identity and Access
+  Management (IAM) service.
+- Develop custom authentication interfaces consistent
+  with the LogiFlow design system.
+- Implement application-level authentication screens
+  in Flutter and Next.js.
+- Develop and maintain custom Keycloak login themes
+  matching the visual identity of both applications.
+- Delegate credential validation, identity management,
+  authentication sessions and token issuance to Keycloak.
+- Use OpenID Connect Authorization Code Flow with PKCE S256.
+- Use the system browser for native mobile authentication.
+- Use browser redirects for web authentication.
+- Never collect or store user passwords within Flutter,
+  Next.js or business microservices.
+- Keep Direct Access Grants and Implicit Flow disabled.
+- Version custom Keycloak themes under infra/keycloak/themes/.
+- Preserve support for MFA, password recovery and future
+  authentication extensions.
+- Require HTTPS outside isolated local development environments.
+
+## 6. Flutter Cross-Platform Development Strategy
+
+- Maintain a single Flutter codebase for Android, iOS
+  and Web.
+- Keep Android and iOS as the primary deployment targets.
+- Use Flutter Web as the primary development and
+  functional testing environment.
+- Perform current manual and visual validations using
+  Microsoft Edge, without requiring mobile emulators
+  or physical devices.
+- Share UI components, business logic, state management,
+  networking and authentication logic across platforms.
+- Use cross-platform dependencies whenever possible.
+- Isolate platform-specific implementations only when
+  technically required.
+- Select platform-specific OIDC clients, redirect URIs
+  and token storage mechanisms automatically.
+- Externalize environment-specific configuration using
+  Dart compile-time variables.
+- Use real backend services and real authentication
+  flows during integration testing.
+- Avoid development-only implementations that must
+  be replaced before deployment.
+- Perform native compilation and device-specific
+  validation before the final mobile release.
+- Do not consider successful web tests sufficient
+  evidence of native mobile compatibility.
+
+## 7. Infrastructure Initialization Strategy
+
+- Automate infrastructure initialization through Docker Compose.
+- Use dedicated one-shot containers for initialization
+  and configuration synchronization.
+- Execute initialization only after dependent services
+  become healthy.
+- Integrate initialization services into the standard
+  infrastructure startup workflow.
+- Ensure initialization scripts are idempotent.
+- Preserve existing data, credentials and persistent volumes.
+- Version infrastructure configuration and synchronization
+  scripts in Git.
+- Avoid undocumented manual configuration changes.
+- Verify successful initialization before using dependent
+  applications.

@@ -40,6 +40,33 @@ echo "Synchronizing realm: ${REALM}"
     -f "$REALM_FILE" \
     --config "$CONFIG_FILE"
 
+echo "Configuring LogiFlow login theme"
+
+"$KCADM" update "realms/${REALM}" \
+    -s displayName=LogiFlow \
+    -s loginTheme=logiflow \
+    --config "$CONFIG_FILE"
+
+echo "Synchronizing Flutter Web redirect URIs"
+
+FLUTTER_WEB_ID=$("$KCADM" get clients \
+    -r "$REALM" \
+    -q clientId=flutter-web \
+    --fields id \
+    --format csv \
+    --noquotes \
+    --config "$CONFIG_FILE")
+
+if [[ -z "$FLUTTER_WEB_ID" || "$FLUTTER_WEB_ID" == *$'\n'* ]]; then
+    echo "Unable to identify flutter-web client" >&2
+    exit 1
+fi
+
+"$KCADM" update "clients/${FLUTTER_WEB_ID}" \
+    -r "$REALM" \
+    -s 'redirectUris=["http://localhost:6062/auth/callback","http://localhost:6062/redirect.html"]' \
+    --config "$CONFIG_FILE"
+
 initialize_password() {
     local username="$1"
     local password="$2"

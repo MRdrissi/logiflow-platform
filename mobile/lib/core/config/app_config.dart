@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 class AppConfig {
   AppConfig._();
 
@@ -16,4 +18,18 @@ class AppConfig {
   static const String mobileClientId = 'flutter-mobile';
 
   static const String webClientId = 'flutter-web';
+
+  static const String mobileRedirectUri = 'com.logiflow.mobile:/oauth2redirect';
+
+  static const String webRedirectUri = String.fromEnvironment(
+    'OIDC_WEB_REDIRECT_URI',
+    defaultValue: 'http://localhost:6062/redirect.html',
+  );
+
+  static const List<String> oidcScopes = ['openid', 'profile', 'email'];
+
+  static String get oidcClientId => kIsWeb ? webClientId : mobileClientId;
+
+  static String get oidcRedirectUri =>
+      kIsWeb ? webRedirectUri : mobileRedirectUri;
 }

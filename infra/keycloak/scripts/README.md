@@ -2,32 +2,57 @@
 
 ## Purpose
 
-The `sync-realm.sh` script synchronizes missing resources from
-`../realms/smartdelivery-realm.json` into the existing Keycloak realm.
+Synchronize the Keycloak realm with the versioned configuration
+while preserving existing data and credentials.
 
-## Usage
+## Startup
 
-Run the following commands from the repository root:
+Start the complete infrastructure:
 
 ```powershell
-docker compose up -d --wait
-docker compose run --rm keycloak-init
+docker compose up -d
 ```
 
-Run the synchronization after pulling changes affecting the realm configuration.
+Or start only the identity infrastructure:
+
+```powershell
+docker compose up -d keycloak-init
+docker compose wait keycloak-init
+```
+
+Synchronization runs automatically once Keycloak is healthy.
+
+## Synchronization
+
+After pulling Keycloak configuration or script changes:
+
+```powershell
+docker compose up -d keycloak-init
+docker compose wait keycloak-init
+```
+
+An explicit Compose restart of Keycloak also restarts
+the existing initialization container:
+
+```powershell
+docker compose restart keycloak
+```
+
+Direct container restarts outside Compose do not trigger
+automatic synchronization.
 
 ## Behavior
 
-- Waits for Keycloak to become healthy.
-- Uses administrator credentials from `.env`.
-- Imports missing realm resources.
-- Skips existing resources to avoid duplicates.
-- Preserves PostgreSQL data.
-- Removes the temporary container after execution.
+- Imports missing realm resources using `SKIP`.
+- Updates the login theme and Flutter Web redirect URIs.
+- Initializes missing test user passwords.
+- Preserves existing credentials and persistent data.
+- Exits after synchronization without restarting continuously.
+
+The script is idempotent. Updates to existing resources
+must be explicitly implemented.
 
 ## Test Users
-
-The synchronization provisions three development accounts:
 
 | Username | Realm role |
 |---|---|
@@ -35,23 +60,21 @@ The synchronization provisions three development accounts:
 | `driver1` | `DRIVER` |
 | `admin1` | `ADMIN` |
 
-Configure the following variables in the local `.env` file:
+Required `.env` variables:
 
 - `KEYCLOAK_TEST_CLIENT_PASSWORD`
 - `KEYCLOAK_TEST_DRIVER_PASSWORD`
 - `KEYCLOAK_TEST_ADMIN_PASSWORD`
 
 Passwords must contain 64 lowercase hexadecimal characters.
+Never commit credentials or tokens.
 
-Missing passwords are initialized automatically. Existing passwords
-are preserved during subsequent synchronizations.
+## Verification
 
-These accounts are intended for local development and testing only.
-Never commit passwords or tokens.
+```powershell
+docker compose logs keycloak-init
+docker compose ps -a keycloak-init
+```
 
-## Limitations
-
-Synchronization is additive (`SKIP` strategy).
-Existing resources are neither updated nor deleted.
-
-The script can be executed repeatedly without duplicating resources.
+Expected: `Realm synchronization completed successfully.`
+and container status `Exited (0)`.
