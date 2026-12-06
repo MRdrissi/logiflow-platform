@@ -1,0 +1,32 @@
+import 'package:flutter/material.dart';
+
+import '../../../../core/widgets/workspace_shell.dart';
+
+class DriverHomeScreen extends StatelessWidget {
+  final int refreshCount;
+  final VoidCallback onRefresh;
+  final VoidCallback onSignOut;
+
+  const DriverHomeScreen({
+    super.key,
+    required this.refreshCount,
+    required this.onRefresh,
+    required this.onSignOut,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return WorkspaceShell(
+      title: 'Driver Dashboard',
+      description: 'Manage your assigned deliveries.',
+      roleLabel: 'DRIVER',
+      activityLabel: 'Tasks',
+      activityTitle: 'Assigned deliveries',
+      activityDescription: 'View your delivery assignments.',
+      activityIcon: Icons.local_shipping_outlined,
+      refreshCount: refreshCount,
+      onRefresh: onRefresh,
+      onSignOut: onSignOut,
+    );
+  }
+}

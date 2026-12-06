@@ -1,0 +1,203 @@
+import 'package:flutter/material.dart';
+
+class WorkspaceShell extends StatefulWidget {
+  final String title;
+  final String description;
+  final String roleLabel;
+  final String activityLabel;
+  final String activityTitle;
+  final String activityDescription;
+  final IconData activityIcon;
+  final int refreshCount;
+  final VoidCallback onRefresh;
+  final VoidCallback onSignOut;
+
+  const WorkspaceShell({
+    super.key,
+    required this.title,
+    required this.description,
+    required this.roleLabel,
+    required this.activityLabel,
+    required this.activityTitle,
+    required this.activityDescription,
+    required this.activityIcon,
+    required this.refreshCount,
+    required this.onRefresh,
+    required this.onSignOut,
+  });
+
+  @override
+  State<WorkspaceShell> createState() => _WorkspaceShellState();
+}
+
+class _WorkspaceShellState extends State<WorkspaceShell> {
+  int _selectedIndex = 0;
+
+  void _selectTab(int index) {
+    setState(() {
+      _selectedIndex = index;
+    });
+  }
+
+  Widget _buildHome(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(widget.title, style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 8),
+        Text(widget.description),
+        const SizedBox(height: 32),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  widget.activityIcon,
+                  size: 40,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  widget.activityTitle,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text(widget.activityDescription),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () => _selectTab(1),
+                    child: Text('Open ${widget.activityLabel.toLowerCase()}'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActivity(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          widget.activityTitle,
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
+        const SizedBox(height: 48),
+        Icon(
+          widget.activityIcon,
+          size: 64,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'Delivery services are not connected yet.',
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAccount(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Your account', style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 24),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: const Text('Role'),
+                subtitle: Text(widget.roleLabel),
+              ),
+              const Divider(height: 1),
+              const ListTile(
+                leading: Icon(Icons.verified_user_outlined),
+                title: Text('Session active'),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.refresh),
+                title: const Text('Token renewals'),
+                trailing: Text('${widget.refreshCount}'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        OutlinedButton.icon(
+          onPressed: widget.onRefresh,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Refresh session'),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: widget.onSignOut,
+          icon: const Icon(Icons.logout),
+          label: const Text('Sign out'),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final content = switch (_selectedIndex) {
+      0 => _buildHome(context),
+      1 => _buildActivity(context),
+      _ => _buildAccount(context),
+    };
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('LogiFlow'),
+        actions: [
+          IconButton(
+            onPressed: widget.onSignOut,
+            icon: const Icon(Icons.logout),
+            tooltip: 'Sign out',
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: content,
+            ),
+          ),
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: _selectTab,
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(widget.activityIcon),
+            label: widget.activityLabel,
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Account',
+          ),
+        ],
+      ),
+    );
+  }
+}

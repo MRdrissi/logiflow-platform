@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:oidc/oidc.dart';
 
 import '../../data/services/oidc_service.dart';
+import '../../domain/authorization/role_guard.dart';
 
 enum SessionStatus { loading, signedOut, signedIn, failure }
 
@@ -39,6 +40,8 @@ class SessionController extends ChangeNotifier {
 
   String? get accessToken =>
       _status == SessionStatus.signedIn ? _service?.accessToken : null;
+
+  MobileRole get role => RoleGuard.resolve(accessToken);
 
   Future<void> initialize() => _run(
     action: () async {

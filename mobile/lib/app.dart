@@ -6,13 +6,17 @@ import 'core/config/app_config.dart';
 import 'core/theme/app_theme.dart';
 
 import 'features/auth/data/services/oidc_service.dart';
+import 'features/auth/domain/authorization/role_guard.dart';
 import 'features/auth/presentation/controllers/session_controller.dart';
 
 import 'features/auth/presentation/screens/welcome_screen.dart';
 import 'features/auth/presentation/screens/login_screen.dart';
 import 'features/auth/presentation/screens/loading_screen.dart';
 import 'features/auth/presentation/screens/error_screen.dart';
-import 'features/auth/presentation/screens/session_screen.dart';
+import 'features/auth/presentation/screens/access_denied_screen.dart';
+
+import 'features/client/presentation/screens/client_home_screen.dart';
+import 'features/driver/presentation/screens/driver_home_screen.dart';
 
 class LogiFlowApp extends StatefulWidget {
   final OidcService Function() createService;
@@ -42,6 +46,24 @@ class _LogiFlowAppState extends State<LogiFlowApp> {
     super.dispose();
   }
 
+  Widget _buildAuthenticatedWorkspace() {
+    return switch (_controller.role) {
+      MobileRole.client => ClientHomeScreen(
+        refreshCount: _controller.refreshCount,
+        onRefresh: _controller.refresh,
+        onSignOut: _controller.signOut,
+      ),
+
+      MobileRole.driver => DriverHomeScreen(
+        refreshCount: _controller.refreshCount,
+        onRefresh: _controller.refresh,
+        onSignOut: _controller.signOut,
+      ),
+
+      MobileRole.denied => AccessDeniedScreen(onSignOut: _controller.signOut),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -64,11 +86,7 @@ class _LogiFlowAppState extends State<LogiFlowApp> {
                     )
                   : WelcomeScreen(onContinue: _controller.openLogin),
 
-            SessionStatus.signedIn => SessionScreen(
-              refreshCount: _controller.refreshCount,
-              onRefresh: _controller.refresh,
-              onSignOut: _controller.signOut,
-            ),
+            SessionStatus.signedIn => _buildAuthenticatedWorkspace(),
 
             SessionStatus.failure => ErrorScreen(
               message: _controller.message,

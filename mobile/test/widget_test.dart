@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +14,8 @@ class FakeOidcService implements OidcService {
     this.failInitialization = false,
     this.failSignIn = false,
     this.signInGate,
-  });
+    List<String> roles = const ['CLIENT'],
+  }) : _roles = List<String>.of(roles);
 
   final bool restoreSession;
   final bool failInitialization;
@@ -24,8 +26,24 @@ class FakeOidcService implements OidcService {
 
   final _eventController = StreamController<OidcEvent>.broadcast();
 
+  List<String> _roles;
   String? _token;
   int _renewals = 0;
+
+  String _encodeSegment(Object value) {
+    return base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
+  }
+
+  String _createToken() {
+    final header = _encodeSegment({'alg': 'RS256', 'typ': 'JWT'});
+
+    final payload = _encodeSegment({
+      'realm_access': {'roles': _roles},
+      'test_renewals': _renewals,
+    });
+
+    return '$header.$payload.test-signature';
+  }
 
   @override
   bool get isAuthenticated => _token != null;
@@ -49,7 +67,7 @@ class FakeOidcService implements OidcService {
     }
 
     if (restoreSession) {
-      _token = 'test-token';
+      _token = _createToken();
     }
   }
 
@@ -63,13 +81,21 @@ class FakeOidcService implements OidcService {
       throw StateError('Authentication failed');
     }
 
-    _token = 'test-token';
+    _token = _createToken();
   }
 
   @override
   Future<void> refresh() async {
     _renewals++;
-    _token = 'test-token-$_renewals';
+    _token = _createToken();
+  }
+
+  void emitRoles(List<String> roles) {
+    _roles = roles;
+    _renewals++;
+    _token = _createToken();
+
+    _userController.add(null);
   }
 
   @override
@@ -101,6 +127,10 @@ Future<void> openLogin(WidgetTester tester) async {
 }
 
 void main() {
+  // --------------------------------------------------
+  // Session management
+  // --------------------------------------------------
+
   testWidgets('Displays welcome when signed out', (tester) async {
     await startApp(tester, FakeOidcService());
 
@@ -133,7 +163,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('Session active'), findsOneWidget);
+    expect(find.text('Client Dashboard'), findsOneWidget);
   });
 
   testWidgets('Displays authentication failure', (tester) async {
@@ -151,16 +181,22 @@ void main() {
   testWidgets('Restores an authenticated session', (tester) async {
     await startApp(tester, FakeOidcService(restoreSession: true));
 
-    expect(find.text('Session active'), findsOneWidget);
+    expect(find.text('Client Dashboard'), findsOneWidget);
     expect(find.text('Get started'), findsNothing);
   });
 
   testWidgets('Refreshes the session', (tester) async {
     await startApp(tester, FakeOidcService(restoreSession: true));
 
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
+
     expect(find.text('0'), findsOneWidget);
 
     await tester.tap(find.text('Refresh session'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Account'));
     await tester.pumpAndSettle();
 
     expect(find.text('1'), findsOneWidget);
@@ -170,11 +206,11 @@ void main() {
   testWidgets('Signs out and returns to welcome', (tester) async {
     await startApp(tester, FakeOidcService(restoreSession: true));
 
-    await tester.tap(find.text('Sign out'));
+    await tester.tap(find.byTooltip('Sign out'));
     await tester.pumpAndSettle();
 
     expect(find.text('Get started'), findsOneWidget);
-    expect(find.text('Session active'), findsNothing);
+    expect(find.text('Client Dashboard'), findsNothing);
   });
 
   testWidgets('Retries initialization after failure', (tester) async {
@@ -214,5 +250,100 @@ void main() {
     expect(find.text('Get started'), findsOneWidget);
     expect(find.text('Something went wrong'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  // --------------------------------------------------
+  // Role-based access control
+  // --------------------------------------------------
+
+  testWidgets('Routes DRIVER to driver workspace', (tester) async {
+    await startApp(
+      tester,
+      FakeOidcService(restoreSession: true, roles: ['DRIVER']),
+    );
+
+    expect(find.text('Driver Dashboard'), findsOneWidget);
+    expect(find.text('Client Dashboard'), findsNothing);
+  });
+
+  testWidgets('Denies mobile access to ADMIN', (tester) async {
+    await startApp(
+      tester,
+      FakeOidcService(restoreSession: true, roles: ['ADMIN']),
+    );
+
+    expect(find.text('Access denied'), findsOneWidget);
+    expect(find.text('Client Dashboard'), findsNothing);
+    expect(find.text('Driver Dashboard'), findsNothing);
+  });
+
+  testWidgets('Denies conflicting mobile roles', (tester) async {
+    await startApp(
+      tester,
+      FakeOidcService(restoreSession: true, roles: ['CLIENT', 'DRIVER']),
+    );
+
+    expect(find.text('Access denied'), findsOneWidget);
+    expect(find.text('Client Dashboard'), findsNothing);
+    expect(find.text('Driver Dashboard'), findsNothing);
+  });
+
+  testWidgets('Denies users without mobile roles', (tester) async {
+    await startApp(
+      tester,
+      FakeOidcService(restoreSession: true, roles: ['offline_access']),
+    );
+
+    expect(find.text('Access denied'), findsOneWidget);
+    expect(find.text('Client Dashboard'), findsNothing);
+    expect(find.text('Driver Dashboard'), findsNothing);
+  });
+
+  testWidgets('Reevaluates access after role changes', (tester) async {
+    final service = FakeOidcService(restoreSession: true, roles: ['CLIENT']);
+
+    await startApp(tester, service);
+
+    expect(find.text('Client Dashboard'), findsOneWidget);
+
+    service.emitRoles(['DRIVER']);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Driver Dashboard'), findsOneWidget);
+    expect(find.text('Client Dashboard'), findsNothing);
+
+    service.emitRoles(['ADMIN']);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Access denied'), findsOneWidget);
+    expect(find.text('Driver Dashboard'), findsNothing);
+    expect(find.text('Client Dashboard'), findsNothing);
+  });
+
+  // --------------------------------------------------
+  // Workspace navigation
+  // --------------------------------------------------
+
+  testWidgets('Navigates within client workspace', (tester) async {
+    await startApp(tester, FakeOidcService(restoreSession: true));
+
+    await tester.tap(find.text('Open deliveries'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Delivery services are not connected yet.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your account'), findsOneWidget);
+    expect(find.text('CLIENT'), findsOneWidget);
+
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Client Dashboard'), findsOneWidget);
   });
 }

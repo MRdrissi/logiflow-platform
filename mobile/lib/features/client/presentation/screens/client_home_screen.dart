@@ -1,0 +1,32 @@
+import 'package:flutter/material.dart';
+
+import '../../../../core/widgets/workspace_shell.dart';
+
+class ClientHomeScreen extends StatelessWidget {
+  final int refreshCount;
+  final VoidCallback onRefresh;
+  final VoidCallback onSignOut;
+
+  const ClientHomeScreen({
+    super.key,
+    required this.refreshCount,
+    required this.onRefresh,
+    required this.onSignOut,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return WorkspaceShell(
+      title: 'Client Dashboard',
+      description: 'Manage and track your deliveries.',
+      roleLabel: 'CLIENT',
+      activityLabel: 'Deliveries',
+      activityTitle: 'My deliveries',
+      activityDescription: 'View your delivery workspace.',
+      activityIcon: Icons.inventory_2_outlined,
+      refreshCount: refreshCount,
+      onRefresh: onRefresh,
+      onSignOut: onSignOut,
+    );
+  }
+}
