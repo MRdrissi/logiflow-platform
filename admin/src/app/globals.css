@@ -1,6 +1,97 @@
 @import "tailwindcss";
 
+:root {
+  --primary: #173B67;
+  --primary-hover: #102B4D;
+  --primary-container: #DCE8F8;
+
+  --background: #F6F8FC;
+  --surface: #FFFFFF;
+
+  --foreground: #1E293B;
+  --muted: #64748B;
+  --border: #CBD5E1;
+
+  --success: #15803D;
+  --error: #B91C1C;
+  --warning: #B45309;
+
+  --radius: 12px;
+  --auth-radius: 20px;
+
+  --workspace-width: 720px;
+  --auth-width: 400px;
+}
+
+@theme inline {
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-container: var(--primary-container);
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-success: var(--success);
+  --color-error: var(--error);
+  --color-warning: var(--warning);
+
+  --font-sans: "Inter Variable", Arial, sans-serif;
+}
+
+html {
+  color-scheme: light;
+}
+
 body {
   margin: 0;
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: "Inter Variable", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+}
+
+@layer components {
+  .page-title {
+    @apply text-[28px] font-semibold leading-tight;
+  }
+
+  .section-title {
+    @apply text-[22px] font-semibold leading-tight;
+  }
+
+  .surface-card {
+    @apply rounded-xl border border-border
+    bg-surface p-6;
+  }
+
+  .primary-button {
+    @apply inline-flex min-h-[52px] items-center
+    justify-center gap-2 rounded-xl
+    bg-primary px-6 py-3 text-sm
+    font-semibold text-white
+    transition-colors hover:bg-primary-hover;
+  }
+
+  .outlined-button {
+    @apply inline-flex min-h-[52px] items-center
+    justify-center gap-2 rounded-xl
+    border border-primary px-6 py-3
+    text-sm font-semibold text-primary
+    transition-colors hover:bg-primary-container;
+  }
 }

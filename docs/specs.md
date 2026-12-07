@@ -126,3 +126,15 @@ decisions that all contributors must follow.
 - Avoid undocumented manual configuration changes.
 - Verify successful initialization before using dependent
   applications.
+
+## 8. Shared Design System
+
+- Maintain a consistent visual identity across Flutter,
+  Next.js and Keycloak.
+- Use Inter as the shared application typeface.
+- Use Lucide as the shared icon library.
+- Use lucide-react for Next.js.
+- Use lucide_icons_flutter for Flutter.
+- Centralize visual decisions and component conventions.
+- Maintain visual parity between equivalent components.
+- Follow the shared [Design System](design.md).

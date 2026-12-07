@@ -1,0 +1,40 @@
+import Link from "next/link";
+import { Package } from "lucide-react";
+
+export default function DashboardHomePage() {
+    return (
+        <section>
+            <h1 className="page-title">
+                Admin Dashboard
+            </h1>
+
+            <p className="mt-2 text-muted">
+                Manage and monitor delivery operations.
+            </p>
+
+            <div className="surface-card mt-8">
+                <Package
+                    size={40}
+                    strokeWidth={2}
+                    className="text-primary"
+                    aria-hidden="true"
+                />
+
+                <h2 className="section-title mt-4">
+                    Delivery management
+                </h2>
+
+                <p className="mt-2 text-muted">
+                    View the administration delivery workspace.
+                </p>
+
+                <Link
+                    href="/dashboard/deliveries"
+                    className="primary-button mt-6 w-full"
+                >
+                    Open deliveries
+                </Link>
+            </div>
+        </section>
+    );
+}

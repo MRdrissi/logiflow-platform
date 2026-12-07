@@ -10,6 +10,9 @@ It follows the Backend For Frontend (BFF) architecture.
 - Node.js 24 LTS
 - npm
 - Next.js 16 (installed through npm)
+- Tailwind CSS 4
+- Inter typography through Fontsource
+- Lucide icons through lucide-react
 - IntelliJ IDEA with JavaScript, TypeScript, Node.js and Next.js support
 - Microsoft Edge for local development
 
@@ -141,3 +144,8 @@ npm run start
 - Commit package-lock.json for reproducible dependencies.
 - Never commit node_modules, generated build files,
   local IDE settings, credentials or tokens.
+- Follow the shared [LogiFlow Design System](../docs/design.md).
+- Use Inter as the application typeface.
+- Use Lucide icons through lucide-react.
+- Reuse centralized design tokens and shared UI components.
+- Maintain visual consistency with the Flutter application.

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/inter";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "LogiFlow | Administration",
-  description: "LogiFlow administration portal",
+    title: "LogiFlow | Administration",
+    description: "LogiFlow administration portal",
 };
 
 export default function RootLayout({
@@ -11,9 +12,9 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  return (
-      <html lang="en">
-      <body>{children}</body>
-      </html>
-  );
+    return (
+        <html lang="en">
+        <body>{children}</body>
+        </html>
+    );
 }
