@@ -109,7 +109,7 @@ The administration application uses the confidential
 Keycloak client `nextjs-admin` with Authorization Code
 Flow and PKCE S256.
 
-Copy `.env.example` to `.env.local` inside admin/.
+Copy `.env.example` to `.env.local` inside `admin/`.
 
 Retrieve the existing client secret from the local
 Keycloak administration console:
@@ -118,7 +118,9 @@ smartdelivery > Clients > nextjs-admin > Credentials
 
 Generate the temporary OIDC transaction encryption key:
 
-    node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
 
 Configure both secrets in `.env.local`.
 
@@ -132,16 +134,60 @@ authentication flow.
 | Method | Path | Responsibility |
 |---|---|---|
 | POST | /api/auth/login | Initiate OIDC authentication |
-| GET | /api/auth/callback/keycloak | Validate the authorization response |
+| GET | /api/auth/callback/keycloak | Validate the authorization response and establish the session |
+| GET | /api/auth/session | Retrieve current session status |
 
-HTTP is allowed only for local development.
+### Server-side Session Management
 
-HTTPS is required outside the local development
-environment.
+After successful OIDC authentication, Next.js stores
+the access token, refresh token and ID token exclusively
+on the server.
 
-The OIDC flow is implemented in ST-01-06-03.
-Persistent server-side sessions and authorization
-are introduced in subsequent subtasks.
+The browser receives an opaque session identifier
+through an HttpOnly cookie.
+
+| Parameter | Value |
+|---|---|
+| Local cookie name | `logiflow-session` |
+| HTTPS cookie name | `__Host-logiflow-session` |
+| Session lifetime | 30 minutes |
+| HttpOnly | true |
+| SameSite | Lax |
+| Secure | Enabled over HTTPS |
+| Storage | In-memory Node.js session store |
+| Maximum sessions | 1000 |
+
+Access token expiration and session expiration are
+managed independently.
+
+Expired sessions are removed during session store
+operations.
+
+Sessions are invalidated when the server process
+restarts. Multi-instance deployments require shared
+server-side session storage.
+
+The session endpoint returns authentication status
+and session metadata without exposing OIDC tokens.
+
+### Security
+
+- Keep OIDC tokens exclusively on the server.
+- Never expose tokens to browser JavaScript.
+- Generate a new session identifier after authentication.
+- Store only hashed session identifiers as session store keys.
+- Disable caching of authentication endpoint responses.
+- Allow HTTP only for local development.
+- Require HTTPS outside the local development environment.
+
+### Implementation Status
+
+- ST-01-06-03: OIDC authentication and PKCE.
+- ST-01-06-04: Server-side session management and HttpOnly cookies.
+
+Administrator role enforcement, API Gateway integration,
+automatic token renewal and logout are introduced
+in subsequent subtasks.
 
 ## 7. Project Structure
 
@@ -172,6 +218,9 @@ To run the production build:
 ```powershell
 npm run start
 ```
+
+For test organization and execution, see the
+[Testing Guide](tests/README.md).
 
 ## 9. Development Guidelines
 

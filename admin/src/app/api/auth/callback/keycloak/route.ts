@@ -15,17 +15,30 @@ import {
     clearTransactionCookie,
 } from "@/lib/auth/oidc-transaction";
 
-function callbackResponse(
-    body: Record<string, unknown>,
+import {
+    createSession,
+    deleteSession,
+} from "@/lib/auth/session-store";
+
+import {
+    sessionCookieName,
+    setSessionCookie,
+} from "@/lib/auth/session-cookie";
+
+function callbackError(
+    message: string,
     status: number
 ) {
-    const response = NextResponse.json(body, {
-        status,
-        headers: {
-            "Cache-Control": "no-store",
-            "Referrer-Policy": "no-referrer",
-        },
-    });
+    const response = NextResponse.json(
+        { error: message },
+        {
+            status,
+            headers: {
+                "Cache-Control": "no-store",
+                "Referrer-Policy": "no-referrer",
+            },
+        }
+    );
 
     clearTransactionCookie(response);
 
@@ -33,8 +46,11 @@ function callbackResponse(
 }
 
 export async function GET(request: NextRequest) {
+    let auth: ReturnType<typeof getAuthConfig>;
+
     try {
-        getAuthConfig();
+        auth = getAuthConfig();
+
     } catch {
         return NextResponse.json(
             { error: "Authentication configuration unavailable" },
@@ -51,8 +67,8 @@ export async function GET(request: NextRequest) {
         );
 
         if (!cookie?.value) {
-            return callbackResponse(
-                { error: "Missing OIDC transaction" },
+            return callbackError(
+                "Missing OIDC transaction",
                 400
             );
         }
@@ -61,7 +77,6 @@ export async function GET(request: NextRequest) {
             cookie.value
         );
 
-        const auth = getAuthConfig();
         const client = await getOidcClient();
 
         const callbackUrl = new URL(auth.redirectUri);
@@ -81,30 +96,78 @@ export async function GET(request: NextRequest) {
 
         const claims = tokens.claims();
 
-        if (!claims?.sub) {
-            throw new Error("Invalid user identity");
+        if (
+            !claims?.sub ||
+            !tokens.access_token ||
+            !tokens.id_token ||
+            typeof tokens.expires_in !== "number" ||
+            !Number.isFinite(tokens.expires_in) ||
+            tokens.expires_in <= 0
+        ) {
+            throw new Error("Invalid token response");
         }
 
-        // ST-01-06-04:
-        // Persist tokens in the server-side session store.
+        const username =
+            typeof claims.preferred_username === "string"
+                ? claims.preferred_username
+                : claims.sub;
 
-        return callbackResponse(
-            {
-                authentication: "SUCCESS",
-                oidcValidated: true,
-                accessTokenReceived: Boolean(tokens.access_token),
-                idTokenReceived: Boolean(tokens.id_token),
-                refreshTokenReceived: Boolean(tokens.refresh_token),
-                sessionEstablished: false,
-            },
-            200
+        const previousSessionId = request.cookies.get(
+            sessionCookieName()
+        )?.value;
+
+        // Prepare the successful authentication response.
+
+        const response = NextResponse.redirect(
+            new URL("/dashboard", auth.appUrl),
+            303
         );
 
-    } catch {
-        console.error("OIDC callback validation failed");
+        response.headers.set(
+            "Cache-Control",
+            "no-store"
+        );
 
-        return callbackResponse(
-            { error: "OIDC authentication failed" },
+        response.headers.set(
+            "Referrer-Policy",
+            "no-referrer"
+        );
+
+        // Create a new server-side session.
+
+        const sessionId = createSession({
+            subject: claims.sub,
+            username,
+
+            accessToken: tokens.access_token,
+
+            refreshToken:
+                tokens.refresh_token ?? null,
+
+            idToken: tokens.id_token,
+
+            expiresIn: tokens.expires_in,
+        });
+
+        // Replace the previous session.
+
+        deleteSession(previousSessionId);
+
+        // Remove the temporary OIDC transaction.
+
+        clearTransactionCookie(response);
+
+        // Issue the browser session cookie.
+
+        setSessionCookie(response, sessionId);
+
+        return response;
+
+    } catch {
+        console.error("OIDC authentication or session creation failed");
+
+        return callbackError(
+            "Unable to complete authentication",
             400
         );
     }

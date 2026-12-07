@@ -1,10 +1,27 @@
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+
 import { Truck, LogIn } from "lucide-react";
 
 import {
     AuthLayout,
 } from "@/components/auth/auth-layout";
 
-export default function Home() {
+import {
+    getAuthenticatedSession,
+} from "@/lib/auth/session";
+
+import {
+    LoadingState,
+} from "@/components/ui/loading-state";
+
+async function HomeContent() {
+    const session = await getAuthenticatedSession();
+
+    if (session) {
+        redirect("/dashboard");
+    }
+
     return (
         <AuthLayout>
             <div className="flex flex-col items-center">
@@ -54,5 +71,21 @@ export default function Home() {
 
             </div>
         </AuthLayout>
+    );
+}
+
+export default function Home() {
+    return (
+        <Suspense
+            fallback={
+                <AuthLayout>
+                    <LoadingState
+                        message="Restoring your session..."
+                    />
+                </AuthLayout>
+            }
+        >
+            <HomeContent />
+        </Suspense>
     );
 }

@@ -59,6 +59,21 @@ decisions that all contributors must follow.
 - Avoid duplicate CORS configurations in downstream services.
 - Validate CORS behavior on authenticated and unauthorized responses.
 
+### Next.js BFF Session Strategy
+
+- Use stateful server-side sessions.
+- Store OIDC tokens exclusively on the server.
+- Send only opaque session identifiers to the browser.
+- Use HttpOnly session cookies with appropriate
+  Secure and SameSite attributes.
+- Keep session storage separate from business persistence.
+- Use an in-memory session store for single-instance
+  deployments.
+- Require shared session storage before horizontal scaling.
+- Enforce session expiration and administrator authorization
+  independently.
+- Never cache or expose server-side session tokens.
+
 ## 5. Identity Management and Authentication UI Strategy
 
 - Use Keycloak as the centralized Identity and Access
