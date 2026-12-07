@@ -103,7 +103,47 @@ These endpoints apply to development on the host machine.
 Authentication and backend integration are implemented
 progressively during US-01-06.
 
-## 6. Project Structure
+## 6. OpenID Connect Configuration
+
+The administration application uses the confidential
+Keycloak client `nextjs-admin` with Authorization Code
+Flow and PKCE S256.
+
+Copy `.env.example` to `.env.local` inside admin/.
+
+Retrieve the existing client secret from the local
+Keycloak administration console:
+
+smartdelivery > Clients > nextjs-admin > Credentials
+
+Generate the temporary OIDC transaction encryption key:
+
+    node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+
+Configure both secrets in `.env.local`.
+
+Never commit this file.
+
+Start Keycloak before running the administration
+authentication flow.
+
+### Authentication Endpoints
+
+| Method | Path | Responsibility |
+|---|---|---|
+| POST | /api/auth/login | Initiate OIDC authentication |
+| GET | /api/auth/callback/keycloak | Validate the authorization response |
+
+HTTP is allowed only for local development.
+
+HTTPS is required outside the local development
+environment.
+
+The OIDC flow is implemented in ST-01-06-03.
+Persistent server-side sessions and authorization
+are introduced in subsequent subtasks.
+
+## 7. Project Structure
 
 | Directory | Responsibility |
 |---|---|
@@ -117,7 +157,7 @@ progressively during US-01-06.
 
 Directories are introduced progressively as required.
 
-## 7. Validation
+## 8. Validation
 
 ```powershell
 npm run lint
@@ -133,7 +173,7 @@ To run the production build:
 npm run start
 ```
 
-## 8. Development Guidelines
+## 9. Development Guidelines
 
 - Use TypeScript and Next.js App Router.
 - Follow the Backend For Frontend architecture.
