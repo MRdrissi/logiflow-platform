@@ -1,0 +1,143 @@
+# LogiFlow Admin
+
+Next.js administration dashboard for the LogiFlow platform.
+
+The application uses TypeScript, App Router and Tailwind CSS.
+It follows the Backend For Frontend (BFF) architecture.
+
+## 1. Prerequisites
+
+- Node.js 24 LTS
+- npm
+- Next.js 16 (installed through npm)
+- IntelliJ IDEA with JavaScript, TypeScript, Node.js and Next.js support
+- Microsoft Edge for local development
+
+Verify the development environment:
+
+```powershell
+node --version
+npm --version
+```
+
+## 2. Dependency Installation
+
+From the repository root:
+
+```powershell
+cd admin
+
+npm ci
+```
+
+## 3. IntelliJ IDEA Configuration
+
+Open the LogiFlow monorepo in IntelliJ IDEA.
+
+### Node.js Runtime
+
+Navigate to:
+
+File > Settings > Languages & Frameworks > JavaScript Runtime
+
+Select the local Node.js 24 LTS installation and npm as
+the package manager.
+
+### Run Configuration
+
+Navigate to:
+
+Run > Edit Configurations > Add > npm
+
+Configure:
+
+| Parameter | Value |
+|---|---|
+| Name | LogiFlow Admin |
+| package.json | admin/package.json |
+| Command | run |
+| Scripts | dev |
+| Node runtime | Node.js 24 LTS |
+| Package manager | npm |
+| Arguments | None |
+
+Paths are relative to the repository root.
+
+Select LogiFlow Admin in the IntelliJ toolbar and
+start the application.
+
+## 4. Local Development
+
+Alternatively, start the application from the terminal:
+
+```powershell
+cd admin
+
+npm run dev
+```
+
+Application URL:
+
+`http://localhost:6063`
+
+The port must remain consistent with the Keycloak
+redirect URIs configured for the administration client.
+
+## 5. Infrastructure Endpoints
+
+| Component | Local URL |
+|---|---|
+| Next.js Admin | http://localhost:6063 |
+| Keycloak | http://localhost:6061 |
+| API Gateway | http://localhost:6064 |
+
+Keycloak realm: `smartdelivery`
+
+OIDC client: `nextjs-admin`
+
+These endpoints apply to development on the host machine.
+
+Authentication and backend integration are implemented
+progressively during US-01-06.
+
+## 6. Project Structure
+
+| Directory | Responsibility |
+|---|---|
+| src/app/ | Pages, layouts and HTTP route handlers |
+| src/components/ | Reusable UI components |
+| src/features/ | Feature-specific logic and interfaces |
+| src/lib/ | Shared configuration and server-side services |
+| src/types/ | Shared TypeScript types |
+| public/ | Static assets |
+| tests/ | Application-specific tests |
+
+Directories are introduced progressively as required.
+
+## 7. Validation
+
+```powershell
+npm run lint
+
+npm run typecheck
+
+npm run build
+```
+
+To run the production build:
+
+```powershell
+npm run start
+```
+
+## 8. Development Guidelines
+
+- Use TypeScript and Next.js App Router.
+- Follow the Backend For Frontend architecture.
+- Access business APIs through server-side BFF services.
+- Never expose access or refresh tokens to browser JavaScript.
+- Delegate authentication to Keycloak.
+- Restrict administration features to authorized ADMIN users.
+- Commit package-lock.json for reproducible dependencies.
+- Never commit node_modules, generated build files,
+  local IDE settings, credentials or tokens.
