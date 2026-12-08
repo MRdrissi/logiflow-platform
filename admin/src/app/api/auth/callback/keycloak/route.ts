@@ -23,7 +23,16 @@ import {
 import {
     sessionCookieName,
     setSessionCookie,
+    clearSessionCookie,
 } from "@/lib/auth/session-cookie";
+
+import {
+    verifyAccessTokenRoles,
+} from "@/lib/auth/access-token";
+
+import {
+    hasAdminRole,
+} from "@/lib/auth/role-guard";
 
 function callbackError(
     message: string,
@@ -116,6 +125,36 @@ export async function GET(request: NextRequest) {
             sessionCookieName()
         )?.value;
 
+        const roles = await verifyAccessTokenRoles(
+            tokens.access_token,
+            claims.sub,
+            client
+        );
+
+        if (!hasAdminRole(roles)) {
+            deleteSession(previousSessionId);
+
+            const response = NextResponse.redirect(
+                new URL("/access-denied", auth.appUrl),
+                303
+            );
+
+            response.headers.set(
+                "Cache-Control",
+                "no-store"
+            );
+
+            response.headers.set(
+                "Referrer-Policy",
+                "no-referrer"
+            );
+
+            clearTransactionCookie(response);
+            clearSessionCookie(response);
+
+            return response;
+        }
+
         // Prepare the successful authentication response.
 
         const response = NextResponse.redirect(
@@ -138,6 +177,7 @@ export async function GET(request: NextRequest) {
         const sessionId = createSession({
             subject: claims.sub,
             username,
+            roles,
 
             accessToken: tokens.access_token,
 

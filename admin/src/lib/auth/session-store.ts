@@ -9,6 +9,7 @@ const MAX_SESSIONS = 1000;
 export type SessionInput = {
     subject: string;
     username: string;
+    roles: readonly string[];
 
     accessToken: string;
     refreshToken: string | null;
@@ -20,6 +21,7 @@ export type SessionInput = {
 export type Session = Readonly<{
     subject: string;
     username: string;
+    roles: readonly string[];
 
     accessToken: string;
     refreshToken: string | null;
@@ -78,6 +80,7 @@ export function createSession(input: SessionInput): string {
     const session: Session = {
         subject: input.subject,
         username: input.username,
+        roles: [...input.roles],
 
         accessToken: input.accessToken,
         refreshToken: input.refreshToken,

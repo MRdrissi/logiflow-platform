@@ -1,6 +1,17 @@
 import { Package } from "lucide-react";
+import { Suspense } from "react";
 
-export default function DeliveriesPage() {
+import {
+    requireAdminSession,
+} from "@/lib/auth/session";
+
+import {
+    LoadingState,
+} from "@/components/ui/loading-state";
+
+async function DeliveriesContent() {
+    await requireAdminSession();
+
     return (
         <section>
             <h1 className="page-title">
@@ -22,5 +33,13 @@ export default function DeliveriesPage() {
                 </p>
             </div>
         </section>
+    );
+}
+
+export default function DeliveriesPage() {
+    return (
+        <Suspense fallback={<LoadingState />}>
+            <DeliveriesContent />
+        </Suspense>
     );
 }

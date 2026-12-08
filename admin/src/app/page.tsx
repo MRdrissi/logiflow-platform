@@ -15,10 +15,18 @@ import {
     LoadingState,
 } from "@/components/ui/loading-state";
 
+import {
+    hasAdminRole,
+} from "@/lib/auth/role-guard";
+
 async function HomeContent() {
     const session = await getAuthenticatedSession();
 
     if (session) {
+        if (!hasAdminRole(session.roles)) {
+            redirect("/access-denied");
+        }
+
         redirect("/dashboard");
     }
 

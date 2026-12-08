@@ -7,23 +7,15 @@ import {
 } from "lucide-react";
 
 import {
-    getCurrentSession,
-} from "@/lib/auth/session";
-
-import {
-    isAccessTokenUsable,
-} from "@/lib/auth/session-store";
-
-import {
     LoadingState,
 } from "@/components/ui/loading-state";
 
-async function AccountContent() {
-    const session = await getCurrentSession();
+import {
+    requireAdminSession,
+} from "@/lib/auth/session";
 
-    const active =
-        session !== null &&
-        isAccessTokenUsable(session);
+async function AccountContent() {
+    const session = await requireAdminSession();
 
     return (
         <section>
@@ -48,7 +40,7 @@ async function AccountContent() {
                         </p>
 
                         <p className="text-sm text-muted">
-                            {session?.username ?? "Not signed in"}
+                            {session.username}
                         </p>
                     </div>
 
@@ -70,16 +62,31 @@ async function AccountContent() {
                             Authentication
                         </p>
 
-                        <p className={`text-sm ${
-                            active
-                                ? "text-success"
-                                : "text-muted"
-                        }`}>
-                            {active
-                                ? "Session active"
-                                : session
-                                    ? "Access token expired"
-                                    : "Not authenticated"}
+                        <p className="text-sm text-success">
+                            Session active
+                        </p>
+                    </div>
+
+                </div>
+
+                <hr className="my-4 border-border" />
+
+                <div className="flex items-center gap-4">
+
+                    <ShieldCheck
+                        size={24}
+                        strokeWidth={2}
+                        className="text-primary"
+                        aria-hidden="true"
+                    />
+
+                    <div>
+                        <p className="font-medium">
+                            Role
+                        </p>
+
+                        <p className="text-sm text-muted">
+                            Administrator
                         </p>
                     </div>
 

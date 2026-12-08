@@ -14,6 +14,7 @@ import {
 const input = {
     subject: "test-user",
     username: "admin-test",
+    roles: ["ADMIN"],
 
     accessToken: "fake-access-token",
     refreshToken: "fake-refresh-token",
@@ -30,6 +31,7 @@ test("creates and retrieves a session", () => {
 
         assert.ok(session);
         assert.equal(session.username, input.username);
+        assert.deepEqual(session.roles, ["ADMIN"]);
         assert.equal(session.accessToken, input.accessToken);
         assert.equal(session.refreshToken, input.refreshToken);
         assert.equal(isAccessTokenUsable(session), true);

@@ -1,7 +1,19 @@
 import Link from "next/link";
+import { Suspense } from "react";
+
 import { Package } from "lucide-react";
 
-export default function DashboardHomePage() {
+import {
+    requireAdminSession,
+} from "@/lib/auth/session";
+
+import {
+    LoadingState,
+} from "@/components/ui/loading-state";
+
+async function DashboardHomeContent() {
+    await requireAdminSession();
+
     return (
         <section>
             <h1 className="page-title">
@@ -36,5 +48,13 @@ export default function DashboardHomePage() {
                 </Link>
             </div>
         </section>
+    );
+}
+
+export default function DashboardHomePage() {
+    return (
+        <Suspense fallback={<LoadingState />}>
+            <DashboardHomeContent />
+        </Suspense>
     );
 }

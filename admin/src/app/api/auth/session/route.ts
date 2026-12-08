@@ -8,6 +8,10 @@ import {
     isAccessTokenUsable,
 } from "@/lib/auth/session-store";
 
+import {
+    hasAdminRole,
+} from "@/lib/auth/role-guard";
+
 export async function GET() {
     const session = await getCurrentSession();
 
@@ -30,13 +34,28 @@ export async function GET() {
 
     const authenticated = isAccessTokenUsable(session);
 
+    if (authenticated && !hasAdminRole(session.roles)) {
+        return NextResponse.json(
+            {
+                authenticated: true,
+                authorized: false,
+            },
+            {
+                status: 403,
+                headers,
+            }
+        );
+    }
+
     return NextResponse.json(
         {
-            authenticated,
+            authorized:
+                authenticated && hasAdminRole(session.roles),
             sessionEstablished: true,
 
             user: {
                 username: session.username,
+                roles: session.roles,
             },
 
             accessTokenExpiresAt:

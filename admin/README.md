@@ -180,14 +180,30 @@ and session metadata without exposing OIDC tokens.
 - Allow HTTP only for local development.
 - Require HTTPS outside the local development environment.
 
+### Administrator Authorization
+
+Access to the administration portal requires
+a valid server-side session and the Keycloak
+realm role ADMIN.
+
+- Verify access token signatures using Keycloak JWKS.
+- Extract realm roles from verified access tokens.
+- Store authorized roles in the server-side session.
+- Reject non-administrator accounts during the OIDC callback.
+- Protect dashboard layouts and individual pages.
+- Enforce authorization independently in BFF endpoints.
+- Redirect unauthenticated users to the sign-in page.
+- Redirect unauthorized users to the access-denied page.
+- Redirect authenticated administrators to the dashboard.
+
 ### Implementation Status
 
 - ST-01-06-03: OIDC authentication and PKCE.
 - ST-01-06-04: Server-side session management and HttpOnly cookies.
+- ST-01-06-05: Administrator authorization and protected routes.
 
-Administrator role enforcement, API Gateway integration,
-automatic token renewal and logout are introduced
-in subsequent subtasks.
+API Gateway integration, automatic token renewal
+and logout are introduced in subsequent subtasks.
 
 ## 7. Project Structure
 
