@@ -1,0 +1,139 @@
+name: Synchronize Epic Branches
+
+on:
+  push:
+    branches:
+      - '**'
+
+permissions:
+  contents: read
+
+jobs:
+  configuration:
+    if: github.event.deleted == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    outputs:
+      enabled: ${{ steps.config.outputs.enabled }}
+      source: ${{ steps.config.outputs.source }}
+      target: ${{ steps.config.outputs.target }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Load and validate configuration
+        id: config
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          CONFIG_FILE=".github/workflows/sync-epics.env"
+
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+
+          if [ ! -f "$CONFIG_FILE" ]; then
+            echo "Configuration file missing. Synchronization disabled."
+            exit 0
+          fi
+
+          SOURCE_BRANCH=$(sed -n 's/^SOURCE_BRANCH=//p' "$CONFIG_FILE" | tr -d '\r')
+          TARGET_BRANCH=$(sed -n 's/^TARGET_BRANCH=//p' "$CONFIG_FILE" | tr -d '\r')
+
+          if [[ -z "${SOURCE_BRANCH//[[:space:]]/}" ||
+                -z "${TARGET_BRANCH//[[:space:]]/}" ]]; then
+            echo "Branch configuration incomplete. Synchronization disabled."
+            exit 0
+          fi
+
+          if [ "$SOURCE_BRANCH" = "$TARGET_BRANCH" ]; then
+            echo "::error::Source and target branches must be different."
+            exit 1
+          fi
+
+          git check-ref-format "refs/heads/${SOURCE_BRANCH}"
+          git check-ref-format "refs/heads/${TARGET_BRANCH}"
+
+          if [ "$GITHUB_REF_NAME" != "$SOURCE_BRANCH" ]; then
+            echo "Push is not on the configured source branch."
+            exit 0
+          fi
+
+          echo "source=$SOURCE_BRANCH" >> "$GITHUB_OUTPUT"
+          echo "target=$TARGET_BRANCH" >> "$GITHUB_OUTPUT"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+  synchronize:
+    needs: configuration
+    if: needs.configuration.outputs.enabled == 'true'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: write
+
+    concurrency:
+      group: sync-${{ needs.configuration.outputs.target }}
+      cancel-in-progress: false
+
+    env:
+      SOURCE_BRANCH: ${{ needs.configuration.outputs.source }}
+      TARGET_BRANCH: ${{ needs.configuration.outputs.target }}
+      FORCED_PUSH: ${{ github.event.forced }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Synchronize branches
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "$FORCED_PUSH" = "true" ]; then
+            echo "::error::Source branch history was rewritten."
+            exit 1
+          fi
+
+          git fetch origin \
+            "+refs/heads/${SOURCE_BRANCH}:refs/remotes/origin/${SOURCE_BRANCH}" \
+            "+refs/heads/${TARGET_BRANCH}:refs/remotes/origin/${TARGET_BRANCH}"
+
+          SOURCE_REF="origin/${SOURCE_BRANCH}"
+          TARGET_REF="origin/${TARGET_BRANCH}"
+
+          SOURCE_SHA=$(git rev-parse "$SOURCE_REF")
+          TARGET_SHA=$(git rev-parse "$TARGET_REF")
+
+          if [ "$SOURCE_SHA" != "$GITHUB_SHA" ]; then
+            echo "A newer source commit exists. Skipping outdated run."
+            exit 0
+          fi
+
+          if git merge-base --is-ancestor "$SOURCE_REF" "$TARGET_REF"; then
+            echo "Target branch is already up to date."
+            exit 0
+          fi
+
+          git switch --detach "$TARGET_REF"
+
+          if ! git rebase "$SOURCE_REF"; then
+            git rebase --abort
+            echo "::error::Rebase conflict. Manual resolution required."
+            exit 1
+          fi
+
+          git push \
+            --force-with-lease="refs/heads/${TARGET_BRANCH}:${TARGET_SHA}" \
+            origin "HEAD:refs/heads/${TARGET_BRANCH}"
+
+          echo "Branches synchronized successfully."
