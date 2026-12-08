@@ -13,7 +13,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+                "spring.autoconfigure.exclude=" +
+                        "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration",
+                "spring.flyway.enabled=false",
+                "spring.datasource.password=unused"
+        }
 )
 class DeliveryServiceApplicationTests {
 

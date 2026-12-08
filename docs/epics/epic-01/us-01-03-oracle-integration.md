@@ -30,27 +30,28 @@ Configure the following variables in the local `.env` file:
 - `ORACLE_ADMIN_PASSWORD`
 - `ORACLE_APP_PASSWORD`
 
-The application password must contain exactly 64 lowercase hexadecimal characters.
+The application password must contain exactly 64 lowercase
+hexadecimal characters.
 
-Start Oracle from the repository root:
+Start Oracle and initialize the application schema:
 
 ```powershell
 docker compose up -d --wait --wait-timeout 900 oracle-db
+docker compose run --rm --no-deps oracle-init
 ```
 
-Initialize the application schema:
-
-```powershell
-docker compose exec -T oracle-db bash /opt/logiflow/oracle/scripts/init-schema.sh
-```
-
-The initialization script creates the application user, assigns a 1 GiB tablespace quota and grants the required privileges:
+The initialization script creates the application user,
+assigns a 1 GiB tablespace quota and grants the required privileges:
 
 - `CREATE SESSION`
 - `CREATE TABLE`
 - `CREATE SEQUENCE`
 
-The script is idempotent and must be executed after the initial deployment or database volume recreation.
+Schema provisioning is centralized in the `oracle-init`
+one-shot container using `init-schemas.sh`.
+
+The initialization is automatic during standard Docker Compose
+startup, idempotent and preserves existing data and passwords.
 
 ## 4. JDBC Connectivity
 
@@ -137,6 +138,8 @@ Run the integration tests from the repository root:
 
 ```powershell
 docker compose up -d --wait oracle-db
+
+docker compose run --rm --no-deps oracle-init
 
 $env:ORACLE_APP_PASSWORD = ((Get-Content .env |
     Where-Object { $_ -match '^ORACLE_APP_PASSWORD=' }) -replace '^ORACLE_APP_PASSWORD=', '')
