@@ -5,6 +5,8 @@ set -euo pipefail
 KCADM=/opt/keycloak/bin/kcadm.sh
 REALM=smartdelivery
 REALM_FILE=/opt/keycloak/realms/smartdelivery-realm.json
+AUDIENCE_SCOPE=logiflow-api-audience
+AUDIENCE_SCOPE_FILE=/opt/keycloak/scripts/logiflow-api-audience.json
 
 # Validate local test credentials.
 for name in \
@@ -67,6 +69,75 @@ fi
     -s 'redirectUris=["http://localhost:6062/auth/callback","http://localhost:6062/redirect.html"]' \
     -s 'attributes."post.logout.redirect.uris"=http://localhost:6062/##http://localhost:6062/redirect.html' \
     --config "$CONFIG_FILE"
+
+# Synchronize the shared API audience client scope.
+echo "Synchronizing API audience client scope"
+
+find_audience_scope() {
+    local scopes
+    local id
+    local name
+
+    scopes=$("$KCADM" get client-scopes \
+        -r "$REALM" \
+        --fields id,name \
+        --format csv \
+        --noquotes \
+        --config "$CONFIG_FILE") || return 1
+
+    while IFS=, read -r id name; do
+        if [[ "$name" == "$AUDIENCE_SCOPE" ]]; then
+            printf '%s\n' "$id"
+        fi
+    done <<< "$scopes"
+
+    return 0
+}
+
+scope_id=$(find_audience_scope)
+
+if [[ -z "$scope_id" ]]; then
+    "$KCADM" create client-scopes \
+        -r "$REALM" \
+        -f "$AUDIENCE_SCOPE_FILE" \
+        --config "$CONFIG_FILE"
+
+    scope_id=$(find_audience_scope)
+
+    echo "Client scope created: ${AUDIENCE_SCOPE}"
+else
+    echo "Client scope already exists: ${AUDIENCE_SCOPE}"
+fi
+
+if [[ -z "$scope_id" || "$scope_id" == *$'\n'* ]]; then
+    echo "Unable to identify audience client scope" >&2
+    exit 1
+fi
+
+# Assign the API audience scope to authorized frontend clients.
+for client in flutter-mobile flutter-web nextjs-admin
+do
+    client_id=$("$KCADM" get clients \
+        -r "$REALM" \
+        -q "clientId=${client}" \
+        --fields id \
+        --format csv \
+        --noquotes \
+        --config "$CONFIG_FILE")
+
+    if [[ -z "$client_id" || "$client_id" == *$'\n'* ]]; then
+        echo "Unable to identify client: ${client}" >&2
+        exit 1
+    fi
+
+    "$KCADM" update \
+        "clients/${client_id}/default-client-scopes/${scope_id}" \
+        -r "$REALM" \
+        -n \
+        --config "$CONFIG_FILE"
+
+    echo "Audience scope assigned to: ${client}"
+done
 
 initialize_password() {
     local username="$1"
