@@ -3,6 +3,8 @@ package com.logiflow.delivery;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,6 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         }
 )
 class DeliveryServiceApplicationTests {
+
+    @MockitoBean
+    private JdbcTemplate jdbcTemplate;
 
     @LocalServerPort
     private int port;
