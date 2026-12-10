@@ -1,0 +1,447 @@
+package com.logiflow.delivery.integration;
+
+import com.logiflow.delivery.application.command.CancelDeliveryHandler;
+import com.logiflow.delivery.application.command.CommandResult;
+import com.logiflow.delivery.application.command.CreateDeliveryHandler;
+import com.logiflow.delivery.application.idempotency.IdempotencyConflictException;
+import com.logiflow.delivery.domain.command.CancelDelivery;
+import com.logiflow.delivery.domain.command.CreateDelivery;
+import com.logiflow.delivery.domain.event.DeliveryCancelled;
+import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.exception.DeliveryNotFoundException;
+import com.logiflow.delivery.domain.exception.DeliveryOwnershipException;
+import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
+import com.logiflow.delivery.domain.exception.InvalidDeliveryStateException;
+import com.logiflow.delivery.domain.model.Address;
+import com.logiflow.delivery.domain.model.Delivery;
+import com.logiflow.delivery.domain.model.DeliveryStatus;
+import com.logiflow.delivery.domain.model.Parcel;
+import com.logiflow.delivery.domain.repository.DeliveryEventStore;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.NONE
+)
+class CancelDeliveryHandlerIT {
+
+    @Autowired
+    private CreateDeliveryHandler createHandler;
+
+    @Autowired
+    private CancelDeliveryHandler cancelHandler;
+
+    @Autowired
+    private DeliveryEventStore eventStore;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    private Delivery delivery;
+
+    private CreateDelivery createCommand;
+
+    @BeforeEach
+    void setup() {
+
+        createCommand = new CreateDelivery(
+                UUID.randomUUID(),
+                UUID.randomUUID().toString(),
+                new Address(
+                        "Avenue Mohammed V",
+                        "Rabat",
+                        "10000",
+                        "MA"
+                ),
+                new Address(
+                        "Avenue Hassan II",
+                        "Sale",
+                        null,
+                        "MA"
+                ),
+                new Parcel(
+                        "Documents",
+                        new BigDecimal("0.500")
+                ),
+                "Call before arrival"
+        );
+
+        delivery = createHandler.handle(createCommand)
+                .delivery();
+    }
+
+    private CancelDelivery newCommand() {
+
+        return new CancelDelivery(
+                UUID.randomUUID(),
+                delivery.id(),
+                delivery.clientId(),
+                delivery.version()
+        );
+    }
+
+    private int countReceipts(CancelDelivery command) {
+
+        return jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM DELIVERY_COMMAND_RECEIPTS
+                WHERE ACTOR_ID = ?
+                  AND COMMAND_ID = ?
+                """,
+                Integer.class,
+                command.actorId(),
+                command.commandId().toString()
+        );
+    }
+
+    private void assertRequestedDelivery() {
+
+        Delivery current = eventStore.load(delivery.id())
+                .orElseThrow();
+
+        assertEquals(
+                DeliveryStatus.REQUESTED,
+                current.status()
+        );
+
+        assertEquals(1, current.version());
+
+        assertEquals(
+                1,
+                eventStore.loadEvents(delivery.id()).size()
+        );
+    }
+
+    // ==================================================
+    // SUCCESSFUL CANCELLATION
+    // ==================================================
+
+    @Test
+    void shouldCancelDeliveryAndPersistEvent() {
+
+        CancelDelivery command = newCommand();
+
+        CommandResult result = cancelHandler.handle(command);
+
+        assertFalse(result.replayed());
+
+        DeliveryCancelled event = assertInstanceOf(
+                DeliveryCancelled.class,
+                result.newEvent().orElseThrow()
+        );
+
+        assertEquals(
+                DeliveryStatus.CANCELLED,
+                result.delivery().status()
+        );
+
+        assertEquals(2, result.delivery().version());
+
+        assertEquals(
+                command.commandId(),
+                event.metadata().commandId()
+        );
+
+        assertEquals(
+                delivery.clientId(),
+                event.metadata().actorId()
+        );
+
+        var events = eventStore.loadEvents(delivery.id());
+
+        assertEquals(2, events.size());
+
+        assertInstanceOf(
+                DeliveryCreated.class,
+                events.get(0)
+        );
+
+        assertEquals(event, events.get(1));
+
+        Delivery persisted = eventStore.load(delivery.id())
+                .orElseThrow();
+
+        assertEquals(
+                DeliveryStatus.CANCELLED,
+                persisted.status()
+        );
+
+        assertEquals(2, persisted.version());
+
+        assertEquals(
+                delivery.createdAt(),
+                persisted.createdAt()
+        );
+
+        assertEquals(
+                event.metadata().occurredAt(),
+                persisted.updatedAt()
+        );
+
+        assertEquals(1, countReceipts(command));
+    }
+
+    // ==================================================
+    // BUSINESS RULES
+    // ==================================================
+
+    @Test
+    void shouldRejectUnknownDelivery() {
+
+        CancelDelivery command = new CancelDelivery(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                delivery.clientId(),
+                1
+        );
+
+        assertThrows(
+                DeliveryNotFoundException.class,
+                () -> cancelHandler.handle(command)
+        );
+
+        assertTrue(
+                eventStore.loadEvents(
+                        command.deliveryId()
+                ).isEmpty()
+        );
+
+        assertEquals(0, countReceipts(command));
+
+        assertRequestedDelivery();
+    }
+
+    @Test
+    void shouldRejectCancellationByAnotherClient() {
+
+        CancelDelivery command = new CancelDelivery(
+                UUID.randomUUID(),
+                delivery.id(),
+                UUID.randomUUID().toString(),
+                1
+        );
+
+        assertThrows(
+                DeliveryOwnershipException.class,
+                () -> cancelHandler.handle(command)
+        );
+
+        assertEquals(0, countReceipts(command));
+
+        assertRequestedDelivery();
+    }
+
+    @Test
+    void shouldRejectIncorrectVersion() {
+
+        CancelDelivery command = new CancelDelivery(
+                UUID.randomUUID(),
+                delivery.id(),
+                delivery.clientId(),
+                2
+        );
+
+        assertThrows(
+                DeliveryVersionConflictException.class,
+                () -> cancelHandler.handle(command)
+        );
+
+        assertEquals(0, countReceipts(command));
+
+        assertRequestedDelivery();
+    }
+
+    @Test
+    void shouldRejectAlreadyCancelledDelivery() {
+
+        cancelHandler.handle(newCommand());
+
+        CancelDelivery command = new CancelDelivery(
+                UUID.randomUUID(),
+                delivery.id(),
+                delivery.clientId(),
+                2
+        );
+
+        assertThrows(
+                InvalidDeliveryStateException.class,
+                () -> cancelHandler.handle(command)
+        );
+
+        assertEquals(0, countReceipts(command));
+
+        assertEquals(
+                2,
+                eventStore.loadEvents(delivery.id()).size()
+        );
+    }
+
+    // ==================================================
+    // IDEMPOTENCY
+    // ==================================================
+
+    @Test
+    void shouldReplayIdenticalCancellation() {
+
+        CancelDelivery command = newCommand();
+
+        CommandResult first = cancelHandler.handle(command);
+        CommandResult second = cancelHandler.handle(command);
+
+        assertFalse(first.replayed());
+
+        assertTrue(second.replayed());
+
+        assertTrue(second.newEvent().isEmpty());
+
+        assertEquals(
+                first.delivery().id(),
+                second.delivery().id()
+        );
+
+        assertEquals(
+                first.delivery().updatedAt(),
+                second.delivery().updatedAt()
+        );
+
+        assertEquals(
+                DeliveryStatus.CANCELLED,
+                second.delivery().status()
+        );
+
+        assertEquals(2, second.delivery().version());
+
+        assertEquals(1, countReceipts(command));
+
+        assertEquals(
+                2,
+                eventStore.loadEvents(delivery.id()).size()
+        );
+    }
+
+    @Test
+    void shouldRejectSameKeyWithDifferentVersion() {
+
+        CancelDelivery original = newCommand();
+
+        cancelHandler.handle(original);
+
+        CancelDelivery modified = new CancelDelivery(
+                original.commandId(),
+                original.deliveryId(),
+                original.actorId(),
+                2
+        );
+
+        assertThrows(
+                IdempotencyConflictException.class,
+                () -> cancelHandler.handle(modified)
+        );
+
+        assertEquals(1, countReceipts(original));
+
+        assertEquals(
+                2,
+                eventStore.loadEvents(delivery.id()).size()
+        );
+    }
+
+    @Test
+    void shouldRejectSameKeyWithDifferentDelivery() {
+
+        CancelDelivery original = newCommand();
+
+        cancelHandler.handle(original);
+
+        CancelDelivery modified = new CancelDelivery(
+                original.commandId(),
+                UUID.randomUUID(),
+                original.actorId(),
+                original.expectedVersion()
+        );
+
+        assertThrows(
+                IdempotencyConflictException.class,
+                () -> cancelHandler.handle(modified)
+        );
+
+        assertEquals(1, countReceipts(original));
+
+        assertEquals(
+                2,
+                eventStore.loadEvents(delivery.id()).size()
+        );
+    }
+
+    @Test
+    void shouldRejectReuseOfCreationCommandId() {
+
+        CancelDelivery command = new CancelDelivery(
+                createCommand.commandId(),
+                delivery.id(),
+                delivery.clientId(),
+                1
+        );
+
+        assertThrows(
+                IdempotencyConflictException.class,
+                () -> cancelHandler.handle(command)
+        );
+
+        assertEquals(1, countReceipts(command));
+
+        assertRequestedDelivery();
+    }
+
+    // ==================================================
+    // CLEANUP
+    // ==================================================
+
+    @AfterEach
+    void cleanup() {
+
+        if (delivery == null) {
+
+            return;
+        }
+
+        TransactionTemplate transaction =
+                new TransactionTemplate(transactionManager);
+
+        transaction.executeWithoutResult(status -> {
+
+            jdbcTemplate.update(
+                    """
+                    DELETE FROM DELIVERY_COMMAND_RECEIPTS
+                    WHERE DELIVERY_ID = ?
+                    """,
+                    delivery.id().toString()
+            );
+
+            jdbcTemplate.update(
+                    """
+                    DELETE FROM DELIVERY_EVENTS
+                    WHERE DELIVERY_ID = ?
+                    """,
+                    delivery.id().toString()
+            );
+        });
+    }
+}
