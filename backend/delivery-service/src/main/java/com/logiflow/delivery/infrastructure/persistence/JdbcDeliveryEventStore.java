@@ -54,8 +54,18 @@ public class JdbcDeliveryEventStore
                 COMMAND_ID
             FROM DELIVERY_EVENTS
             WHERE DELIVERY_ID = ?
-            ORDER BY AGGREGATE_VERSION ASC
             """;
+
+    private static final String SELECT_ORDERED_EVENTS =
+            SELECT_EVENTS + """
+                ORDER BY AGGREGATE_VERSION ASC
+                """;
+
+    private static final String SELECT_EVENTS_THROUGH_VERSION =
+            SELECT_EVENTS + """
+                AND AGGREGATE_VERSION <= ?
+                ORDER BY AGGREGATE_VERSION ASC
+                """;
 
     private final JdbcTemplate jdbcTemplate;
     private final DeliveryEventSerializer serializer;
@@ -162,9 +172,33 @@ public class JdbcDeliveryEventStore
 
         return List.copyOf(
                 jdbcTemplate.query(
-                        SELECT_EVENTS,
+                        SELECT_ORDERED_EVENTS,
                         this::mapEvent,
                         deliveryId.toString()
+                )
+        );
+    }
+
+    @Override
+    public List<DeliveryEvent> loadEventsThroughVersion(
+            UUID deliveryId,
+            int version
+    ) {
+
+        Objects.requireNonNull(deliveryId, "deliveryId");
+
+        if (version < 1) {
+            throw new IllegalArgumentException(
+                    "Version must be strictly positive"
+            );
+        }
+
+        return List.copyOf(
+                jdbcTemplate.query(
+                        SELECT_EVENTS_THROUGH_VERSION,
+                        this::mapEvent,
+                        deliveryId.toString(),
+                        version
                 )
         );
     }
