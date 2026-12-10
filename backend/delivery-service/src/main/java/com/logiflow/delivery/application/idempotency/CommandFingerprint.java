@@ -1,5 +1,6 @@
 package com.logiflow.delivery.application.idempotency;
 
+import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.model.Address;
 
@@ -38,6 +39,23 @@ public final class CommandFingerprint {
         return HexFormat.of().formatHex(digest.digest());
     }
 
+    public static String forCancel(CancelDelivery command) {
+
+        MessageDigest digest = newDigest();
+
+        add(digest, "CancelDelivery");
+
+        add(digest, command.deliveryId().toString());
+
+        add(
+                digest,
+                Integer.toString(command.expectedVersion())
+        );
+
+        return HexFormat.of().formatHex(digest.digest());
+    }
+
+    //
     private static void addAddress(
             MessageDigest digest,
             Address address

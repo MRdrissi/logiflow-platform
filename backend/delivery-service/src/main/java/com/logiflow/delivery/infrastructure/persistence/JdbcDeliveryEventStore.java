@@ -6,6 +6,7 @@ import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.model.Delivery;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -117,48 +118,67 @@ public class JdbcDeliveryEventStore
 
         String payload = serializer.serialize(event);
 
-        jdbcTemplate.update(
-                INSERT_EVENT,
-                statement -> {
+        try {
 
-                    statement.setString(
-                            1, metadata.eventId().toString()
-                    );
+            jdbcTemplate.update(
+                    INSERT_EVENT,
+                    statement -> {
 
-                    statement.setString(
-                            2, metadata.deliveryId().toString()
-                    );
+                        statement.setString(
+                                1, metadata.eventId().toString()
+                        );
 
-                    statement.setInt(
-                            3, metadata.aggregateVersion()
-                    );
+                        statement.setString(
+                                2, metadata.deliveryId().toString()
+                        );
 
-                    statement.setString(
-                            4, event.eventType()
-                    );
+                        statement.setInt(
+                                3, metadata.aggregateVersion()
+                        );
 
-                    statement.setInt(
-                            5, metadata.eventSchemaVersion()
-                    );
+                        statement.setString(
+                                4, event.eventType()
+                        );
 
-                    statement.setString(6, payload);
+                        statement.setInt(
+                                5, metadata.eventSchemaVersion()
+                        );
 
-                    statement.setObject(
-                            7,
-                            metadata.occurredAt()
-                                    .atOffset(ZoneOffset.UTC),
-                            Types.TIMESTAMP_WITH_TIMEZONE
-                    );
+                        statement.setString(6, payload);
 
-                    statement.setString(
-                            8, metadata.actorId()
-                    );
+                        statement.setObject(
+                                7,
+                                metadata.occurredAt()
+                                        .atOffset(ZoneOffset.UTC),
+                                Types.TIMESTAMP_WITH_TIMEZONE
+                        );
 
-                    statement.setString(
-                            9, metadata.commandId().toString()
-                    );
-                }
-        );
+                        statement.setString(
+                                8, metadata.actorId()
+                        );
+
+                        statement.setString(
+                                9, metadata.commandId().toString()
+                        );
+                    }
+            );
+
+        } catch (DuplicateKeyException exception) {
+
+            int actualVersion = load(metadata.deliveryId())
+                    .map(Delivery::version)
+                    .orElse(0);
+
+            if (actualVersion != expectedVersion) {
+
+                throw new DeliveryVersionConflictException(
+                        expectedVersion,
+                        actualVersion
+                );
+            }
+
+            throw exception;
+        }
     }
 
     // ==================================================
