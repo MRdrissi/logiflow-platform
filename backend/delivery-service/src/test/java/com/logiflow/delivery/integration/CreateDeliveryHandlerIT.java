@@ -1,0 +1,430 @@
+package com.logiflow.delivery.integration;
+
+import com.logiflow.delivery.application.command.CommandResult;
+import com.logiflow.delivery.application.command.CreateDeliveryHandler;
+import com.logiflow.delivery.application.idempotency.IdempotencyConflictException;
+import com.logiflow.delivery.domain.command.CancelDelivery;
+import com.logiflow.delivery.domain.command.CreateDelivery;
+import com.logiflow.delivery.domain.event.DeliveryCancelled;
+import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.model.Address;
+import com.logiflow.delivery.domain.model.Delivery;
+import com.logiflow.delivery.domain.model.DeliveryStatus;
+import com.logiflow.delivery.domain.model.Parcel;
+import com.logiflow.delivery.domain.repository.DeliveryEventStore;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.NONE
+)
+@Transactional
+class CreateDeliveryHandlerIT {
+
+    @Autowired
+    private CreateDeliveryHandler handler;
+
+    @Autowired
+    private DeliveryEventStore eventStore;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    private static final Address PICKUP_ADDRESS =
+            new Address(
+                    "Avenue Mohammed V",
+                    "Rabat",
+                    "10000",
+                    "MA"
+            );
+
+    private static final Address DESTINATION_ADDRESS =
+            new Address(
+                    "Avenue Hassan II",
+                    "Sale",
+                    null,
+                    "MA"
+            );
+
+    private CreateDelivery command(
+            UUID commandId,
+            String actorId,
+            String weight
+    ) {
+
+        return new CreateDelivery(
+                commandId,
+                actorId,
+                PICKUP_ADDRESS,
+                DESTINATION_ADDRESS,
+                new Parcel(
+                        "Documents",
+                        new BigDecimal(weight)
+                ),
+                "Call before arrival"
+        );
+    }
+
+    private CreateDelivery newCommand() {
+
+        return command(
+                UUID.randomUUID(),
+                UUID.randomUUID().toString(),
+                "0.500"
+        );
+    }
+
+    private int countReceipts(CreateDelivery command) {
+
+        return jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM DELIVERY_COMMAND_RECEIPTS
+                WHERE ACTOR_ID = ?
+                  AND COMMAND_ID = ?
+                """,
+                Integer.class,
+                command.actorId(),
+                command.commandId().toString()
+        );
+    }
+
+    @Test
+    void shouldCreateDeliveryAndPersistEvent() {
+
+        CreateDelivery command = newCommand();
+
+        CommandResult result = handler.handle(command);
+
+        Delivery delivery = result.delivery();
+
+        assertFalse(result.replayed());
+
+        DeliveryCreated event = assertInstanceOf(
+                DeliveryCreated.class,
+                result.newEvent().orElseThrow()
+        );
+
+        assertEquals(command.actorId(), delivery.clientId());
+        assertEquals(DeliveryStatus.REQUESTED, delivery.status());
+        assertEquals(1, delivery.version());
+
+        assertEquals(
+                command.commandId(),
+                event.metadata().commandId()
+        );
+
+        assertEquals(
+                delivery.id(),
+                event.metadata().deliveryId()
+        );
+
+        assertEquals(
+                1,
+                eventStore.loadEvents(delivery.id()).size()
+        );
+
+        assertEquals(1, countReceipts(command));
+
+        Delivery persisted = eventStore.load(
+                delivery.id()
+        ).orElseThrow();
+
+        assertEquals(delivery.id(), persisted.id());
+        assertEquals(delivery.status(), persisted.status());
+        assertEquals(delivery.createdAt(), persisted.createdAt());
+    }
+
+    @Test
+    void shouldReplayIdenticalCommand() {
+
+        CreateDelivery command = newCommand();
+
+        CommandResult first = handler.handle(command);
+        CommandResult second = handler.handle(command);
+
+        assertFalse(first.replayed());
+        assertTrue(second.replayed());
+        assertTrue(second.newEvent().isEmpty());
+
+        assertEquals(
+                first.delivery().id(),
+                second.delivery().id()
+        );
+
+        assertEquals(
+                first.delivery().createdAt(),
+                second.delivery().createdAt()
+        );
+
+        assertEquals(
+                1,
+                eventStore.loadEvents(
+                        first.delivery().id()
+                ).size()
+        );
+
+        assertEquals(1, countReceipts(command));
+    }
+
+    @Test
+    void shouldRejectSameKeyWithDifferentRequest() {
+
+        CreateDelivery original = newCommand();
+
+        CommandResult first = handler.handle(original);
+
+        CreateDelivery modified = command(
+                original.commandId(),
+                original.actorId(),
+                "2.000"
+        );
+
+        assertThrows(
+                IdempotencyConflictException.class,
+                () -> handler.handle(modified)
+        );
+
+        assertEquals(1, countReceipts(original));
+
+        assertEquals(
+                1,
+                eventStore.loadEvents(
+                        first.delivery().id()
+                ).size()
+        );
+    }
+
+    @Test
+    void shouldAllowSameCommandIdForDifferentActors() {
+
+        UUID commandId = UUID.randomUUID();
+
+        CreateDelivery firstCommand = command(
+                commandId,
+                UUID.randomUUID().toString(),
+                "0.500"
+        );
+
+        CreateDelivery secondCommand = command(
+                commandId,
+                UUID.randomUUID().toString(),
+                "0.500"
+        );
+
+        CommandResult first = handler.handle(firstCommand);
+        CommandResult second = handler.handle(secondCommand);
+
+        assertFalse(first.replayed());
+        assertFalse(second.replayed());
+
+        assertNotEquals(
+                first.delivery().id(),
+                second.delivery().id()
+        );
+
+        assertEquals(
+                firstCommand.actorId(),
+                first.delivery().clientId()
+        );
+
+        assertEquals(
+                secondCommand.actorId(),
+                second.delivery().clientId()
+        );
+
+        assertEquals(1, countReceipts(firstCommand));
+        assertEquals(1, countReceipts(secondCommand));
+    }
+
+    @Test
+    void shouldTreatEquivalentDecimalWeightsAsSameRequest() {
+
+        CreateDelivery original = newCommand();
+
+        CommandResult first = handler.handle(original);
+
+        CreateDelivery equivalent = command(
+                original.commandId(),
+                original.actorId(),
+                "0.5"
+        );
+
+        CommandResult second = handler.handle(equivalent);
+
+        assertTrue(second.replayed());
+
+        assertEquals(
+                first.delivery().id(),
+                second.delivery().id()
+        );
+
+        assertEquals(
+                0,
+                first.delivery().parcel().weightKg()
+                        .compareTo(
+                                second.delivery()
+                                        .parcel().weightKg()
+                        )
+        );
+
+        assertEquals(1, countReceipts(original));
+    }
+
+    @Test
+    void shouldReplayOriginalResultAfterCancellation() {
+
+        CreateDelivery command = newCommand();
+
+        Delivery created = handler.handle(command)
+                .delivery();
+
+        CancelDelivery cancellation = new CancelDelivery(
+                UUID.randomUUID(),
+                created.id(),
+                created.clientId(),
+                created.version()
+        );
+
+        DeliveryCancelled cancelled = created.cancel(
+                cancellation,
+                UUID.randomUUID(),
+                created.createdAt().plusSeconds(60)
+        );
+
+        eventStore.append(cancelled);
+
+        CommandResult replay = handler.handle(command);
+
+        assertTrue(replay.replayed());
+
+        assertEquals(
+                created.id(),
+                replay.delivery().id()
+        );
+
+        assertEquals(
+                DeliveryStatus.REQUESTED,
+                replay.delivery().status()
+        );
+
+        assertEquals(1, replay.delivery().version());
+
+        assertEquals(
+                created.createdAt(),
+                replay.delivery().updatedAt()
+        );
+
+        Delivery current = eventStore.load(
+                created.id()
+        ).orElseThrow();
+
+        assertEquals(
+                DeliveryStatus.CANCELLED,
+                current.status()
+        );
+
+        assertEquals(2, current.version());
+
+        assertEquals(
+                2,
+                eventStore.loadEvents(created.id()).size()
+        );
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldReplayCommandAcrossCommittedTransactions() {
+
+        CreateDelivery command = newCommand();
+
+        try {
+
+            CommandResult first = handler.handle(command);
+
+            CommandResult second = handler.handle(command);
+
+            assertFalse(first.replayed());
+            assertTrue(second.replayed());
+
+            assertEquals(
+                    first.delivery().id(),
+                    second.delivery().id()
+            );
+
+            assertEquals(1, countReceipts(command));
+
+            assertEquals(
+                    1,
+                    eventStore.loadEvents(
+                            first.delivery().id()
+                    ).size()
+            );
+
+        } finally {
+
+            cleanupCommittedData(command);
+        }
+    }
+
+    private void cleanupCommittedData(
+            CreateDelivery command
+    ) {
+
+        TransactionTemplate transaction =
+                new TransactionTemplate(
+                        transactionManager
+                );
+
+        transaction.executeWithoutResult(status -> {
+
+            var deliveryIds = jdbcTemplate.queryForList(
+                    """
+                    SELECT DELIVERY_ID
+                    FROM DELIVERY_COMMAND_RECEIPTS
+                    WHERE ACTOR_ID = ?
+                      AND COMMAND_ID = ?
+                    """,
+                    String.class,
+                    command.actorId(),
+                    command.commandId().toString()
+            );
+
+            jdbcTemplate.update(
+                    """
+                    DELETE FROM DELIVERY_COMMAND_RECEIPTS
+                    WHERE ACTOR_ID = ?
+                      AND COMMAND_ID = ?
+                    """,
+                    command.actorId(),
+                    command.commandId().toString()
+            );
+
+            for (String deliveryId : deliveryIds) {
+
+                jdbcTemplate.update(
+                        """
+                        DELETE FROM DELIVERY_EVENTS
+                        WHERE DELIVERY_ID = ?
+                        """,
+                        deliveryId
+                );
+            }
+        });
+    }
+}
