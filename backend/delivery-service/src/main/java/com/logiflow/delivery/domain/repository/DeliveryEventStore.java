@@ -25,4 +25,36 @@ public interface DeliveryEventStore {
                 Delivery.rehydrate(events)
         );
     }
+
+    List<DeliveryEvent> loadEventsThroughVersion(
+            UUID deliveryId,
+            int version
+    );
+
+    default Optional<Delivery> loadAtVersion(
+            UUID deliveryId,
+            int version
+    ) {
+
+        if (version < 1) {
+            throw new IllegalArgumentException(
+                    "Version must be strictly positive"
+            );
+        }
+
+        List<DeliveryEvent> events =
+                loadEventsThroughVersion(deliveryId, version);
+
+        if (events.isEmpty()) {
+            return Optional.empty();
+        }
+
+        Delivery delivery = Delivery.rehydrate(events);
+
+        if (delivery.version() != version) {
+            return Optional.empty();
+        }
+
+        return Optional.of(delivery);
+    }
 }
