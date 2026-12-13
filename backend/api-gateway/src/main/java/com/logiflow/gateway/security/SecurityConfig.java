@@ -10,6 +10,7 @@ import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
 import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher;
+import org.springframework.security.web.server.authentication.ServerAuthenticationEntryPointFailureHandler;
 import org.springframework.web.cors.reactive.CorsUtils;
 
 @Configuration
@@ -34,7 +35,8 @@ public class SecurityConfig {
     @Bean
     public SecurityWebFilterChain securityWebFilterChain(
             ServerHttpSecurity http,
-            ReactiveJwtAuthenticationConverterAdapter jwtAuthenticationConverter
+            ReactiveJwtAuthenticationConverterAdapter jwtAuthenticationConverter,
+            SecurityErrorHandler securityErrorHandler
     ) {
 
         return http
@@ -62,10 +64,38 @@ public class SecurityConfig {
                                 "/actuator/health/readiness"
                         ).permitAll()
 
+                        .pathMatchers("/api/me")
+                        .authenticated()
+
+                        .pathMatchers("/api/client/test")
+                        .hasRole("CLIENT")
+
+                        .pathMatchers("/api/driver/test")
+                        .hasRole("DRIVER")
+
+                        .pathMatchers("/api/admin/test")
+                        .hasRole("ADMIN")
+
                         .anyExchange().authenticated()
                 )
 
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(securityErrorHandler)
+                        .accessDeniedHandler(securityErrorHandler)
+                )
+
                 .oauth2ResourceServer(oauth2 -> oauth2
+
+                        .authenticationEntryPoint(securityErrorHandler)
+
+                        .authenticationFailureHandler(
+                                new ServerAuthenticationEntryPointFailureHandler(
+                                        securityErrorHandler
+                                )
+                        )
+
+                        .accessDeniedHandler(securityErrorHandler)
+
                         .jwt(jwt -> jwt
                                 .jwtAuthenticationConverter(
                                         jwtAuthenticationConverter

@@ -29,7 +29,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            JwtAuthenticationConverter jwtAuthenticationConverter
+            JwtAuthenticationConverter jwtAuthenticationConverter,
+            SecurityErrorHandler securityErrorHandler
     ) throws Exception {
 
         http
@@ -42,15 +43,36 @@ public class SecurityConfig {
                 )
 
                 .authorizeHttpRequests(auth -> auth
+
                         .requestMatchers(
                                 "/actuator/health",
                                 "/actuator/health/liveness",
                                 "/actuator/health/readiness"
                         ).permitAll()
+
+                        .requestMatchers("/api/me")
+                        .authenticated()
+
+                        .requestMatchers("/api/client/test")
+                        .hasRole("CLIENT")
+
+                        .requestMatchers("/api/driver/test")
+                        .hasRole("DRIVER")
+
+                        .requestMatchers("/api/admin/test")
+                        .hasRole("ADMIN")
+
                         .anyRequest().authenticated()
                 )
 
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(securityErrorHandler)
+                        .accessDeniedHandler(securityErrorHandler)
+                )
+
                 .oauth2ResourceServer(oauth2 -> oauth2
+                        .authenticationEntryPoint(securityErrorHandler)
+                        .accessDeniedHandler(securityErrorHandler)
                         .jwt(jwt -> jwt
                                 .jwtAuthenticationConverter(
                                         jwtAuthenticationConverter

@@ -3,11 +3,13 @@ package com.logiflow.api.integration;
 import com.logiflow.api.support.TestJwtIssuer;
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
+
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -41,11 +43,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class IdentityControllerIT {
 
-    private static final TestJwtIssuer ISSUER = new TestJwtIssuer();
+    private static final TestJwtIssuer ISSUER =
+            new TestJwtIssuer();
 
-    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
-            .build();
+    private static final HttpClient HTTP_CLIENT =
+            HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(5))
+                    .build();
 
     @LocalServerPort
     private int port;
@@ -53,8 +57,15 @@ class IdentityControllerIT {
     @MockitoBean
     private JdbcTemplate jdbcTemplate;
 
+    // ==================================================
+    // TEST INFRASTRUCTURE
+    // ==================================================
+
     @DynamicPropertySource
-    static void configureJwtEndpoints(DynamicPropertyRegistry registry) {
+    static void configureJwtEndpoints(
+            DynamicPropertyRegistry registry
+    ) {
+
         registry.add(
                 "spring.security.oauth2.resourceserver.jwt.issuer-uri",
                 ISSUER::issuer
@@ -90,7 +101,8 @@ class IdentityControllerIT {
     }
 
     @Test
-    void shouldReturnSortedAndUniqueBusinessRoles() throws Exception {
+    void shouldReturnSortedAndUniqueBusinessRoles()
+            throws Exception {
 
         JWTClaimsSet claims = withRoles(
                 "multi-role-user",
@@ -111,7 +123,8 @@ class IdentityControllerIT {
     }
 
     @Test
-    void shouldExcludeTechnicalRolesAndScopes() throws Exception {
+    void shouldExcludeTechnicalRolesAndScopes()
+            throws Exception {
 
         JWTClaimsSet claims = withRoles(
                 "client1",
@@ -126,20 +139,29 @@ class IdentityControllerIT {
                 .claim("scope", "openid profile email ADMIN")
                 .build();
 
-        assertMe(claims, "client1", List.of("CLIENT"));
+        assertMe(
+                claims,
+                "client1",
+                List.of("CLIENT")
+        );
     }
 
     @Test
-    void shouldReturnEmptyRolesWhenRealmAccessIsAbsent() throws Exception {
+    void shouldReturnEmptyRolesWhenRealmAccessIsAbsent()
+            throws Exception {
 
-        JWTClaimsSet claims = validClaims("user-without-role")
-                .build();
+        JWTClaimsSet claims =
+                validClaims("user-without-role").build();
 
-        assertMe(claims, "user-without-role", List.of());
+        assertMe(
+                claims,
+                "user-without-role",
+                List.of()
+        );
     }
 
     // ==================================================
-    // ROLE VALIDATION ENDPOINTS
+    // AUTHORIZED ACCESS
     // ==================================================
 
     @ParameterizedTest
@@ -164,7 +186,11 @@ class IdentityControllerIT {
                 ISSUER.sign(claims)
         );
 
-        assertEquals(200, response.statusCode());
+        assertEquals(
+                200,
+                response.statusCode(),
+                "Authorized request must return HTTP 200"
+        );
 
         assertEquals(
                 Map.of("message", expectedMessage),
@@ -173,7 +199,99 @@ class IdentityControllerIT {
     }
 
     // ==================================================
-    // AUTHENTICATION VALIDATION
+    // FORBIDDEN ACCESS
+    // ==================================================
+
+    @ParameterizedTest
+    @CsvSource({
+            "/api/client/test, DRIVER",
+            "/api/client/test, ADMIN",
+            "/api/driver/test, CLIENT",
+            "/api/driver/test, ADMIN",
+            "/api/admin/test, CLIENT",
+            "/api/admin/test, DRIVER"
+    })
+    void shouldRejectAccessWithIncorrectRole(
+            String endpoint,
+            String role
+    ) throws Exception {
+
+        JWTClaimsSet claims = withRoles(
+                "test-user",
+                List.of(role)
+        ).build();
+
+        assertRejected(
+                endpoint,
+                ISSUER.sign(claims),
+                403
+        );
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/api/client/test",
+            "/api/driver/test",
+            "/api/admin/test"
+    })
+    void shouldRejectAccessWithoutBusinessRole(
+            String endpoint
+    ) throws Exception {
+
+        JWTClaimsSet claims = validClaims(
+                "user-without-role"
+        )
+                .claim("scope", "openid CLIENT DRIVER ADMIN")
+                .build();
+
+        assertRejected(
+                endpoint,
+                ISSUER.sign(claims),
+                403
+        );
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "/api/client/test, 200",
+            "/api/driver/test, 200",
+            "/api/admin/test, 403"
+    })
+    void shouldAuthorizeAccordingToMultipleRoles(
+            String endpoint,
+            int expectedStatus
+    ) throws Exception {
+
+        JWTClaimsSet claims = withRoles(
+                "multi-role-user",
+                List.of("CLIENT", "DRIVER")
+        ).build();
+
+        String token = ISSUER.sign(claims);
+
+        if (expectedStatus == 200) {
+
+            HttpResponse<String> response =
+                    request(endpoint, token);
+
+            assertEquals(
+                    200,
+                    response.statusCode(),
+                    "Authorized request must return HTTP 200"
+            );
+
+        } else {
+
+            assertRejected(
+                    endpoint,
+                    token,
+                    expectedStatus
+            );
+        }
+    }
+
+    // ==================================================
+    // AUTHENTICATION FAILURES
     // ==================================================
 
     @ParameterizedTest
@@ -187,9 +305,11 @@ class IdentityControllerIT {
             String endpoint
     ) throws Exception {
 
-        HttpResponse<String> response = request(endpoint, null);
-
-        assertEquals(401, response.statusCode());
+        assertRejected(
+                endpoint,
+                null,
+                401
+        );
     }
 
     @ParameterizedTest
@@ -203,7 +323,11 @@ class IdentityControllerIT {
             String endpoint
     ) throws Exception {
 
-        assertInvalidToken(endpoint, "invalid-token");
+        assertRejected(
+                endpoint,
+                "invalid-token",
+                401
+        );
     }
 
     @ParameterizedTest
@@ -222,16 +346,23 @@ class IdentityControllerIT {
                 List.of("ADMIN")
         ).build();
 
-        String token = ISSUER.signWithIncorrectKey(claims);
+        String token =
+                ISSUER.signWithIncorrectKey(claims);
 
-        assertInvalidToken(endpoint, token);
+        assertRejected(
+                endpoint,
+                token,
+                401
+        );
     }
 
     // ==================================================
-    // TEST UTILITIES
+    // JWT UTILITIES
     // ==================================================
 
-    private JWTClaimsSet.Builder validClaims(String username) {
+    private JWTClaimsSet.Builder validClaims(
+            String username
+    ) {
 
         Instant now = Instant.now();
 
@@ -255,6 +386,39 @@ class IdentityControllerIT {
                 .claim("realm_access", Map.of("roles", roles));
     }
 
+    // ==================================================
+    // HTTP UTILITIES
+    // ==================================================
+
+    private HttpResponse<String> request(
+            String endpoint,
+            String token
+    ) throws Exception {
+
+        HttpRequest.Builder request = HttpRequest.newBuilder()
+
+                .uri(URI.create(
+                        "http://127.0.0.1:" + port + endpoint
+                ))
+
+                .timeout(Duration.ofSeconds(10))
+
+                .GET();
+
+        if (token != null) {
+
+            request.header(
+                    "Authorization",
+                    "Bearer " + token
+            );
+        }
+
+        return HTTP_CLIENT.send(
+                request.build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
+    }
+
     private void assertMe(
             JWTClaimsSet claims,
             String username,
@@ -266,7 +430,10 @@ class IdentityControllerIT {
                 ISSUER.sign(claims)
         );
 
-        assertEquals(200, response.statusCode());
+        assertEquals(
+                200,
+                response.statusCode()
+        );
 
         assertEquals(
                 Map.of(
@@ -277,50 +444,122 @@ class IdentityControllerIT {
                 JSONObjectUtils.parse(response.body())
         );
 
-        assertTrue(ISSUER.jwksRequestCount() > 0);
-    }
-
-    private void assertInvalidToken(
-            String endpoint,
-            String token
-    ) throws Exception {
-
-        HttpResponse<String> response = request(endpoint, token);
-
-        assertEquals(401, response.statusCode());
-
         assertTrue(
-                response.headers()
-                        .firstValue("WWW-Authenticate")
-                        .orElse("")
-                        .contains("invalid_token")
+                ISSUER.jwksRequestCount() > 0,
+                "Backend must retrieve the public signing key"
         );
     }
 
-    private HttpResponse<String> request(
+    private void assertRejected(
             String endpoint,
-            String token
+            String token,
+            int expectedStatus
     ) throws Exception {
 
-        HttpRequest.Builder request = HttpRequest.newBuilder()
-                .uri(URI.create(
-                        "http://127.0.0.1:" + port + endpoint
-                ))
-                .timeout(Duration.ofSeconds(10))
-                .GET();
+        HttpResponse<String> response =
+                request(endpoint, token);
 
-        if (token != null) {
-            request.header("Authorization", "Bearer " + token);
+        // Verify HTTP status.
+
+        assertEquals(
+                expectedStatus,
+                response.statusCode(),
+                "Unexpected HTTP status for " + endpoint
+        );
+
+        // Verify the OAuth2 Bearer authentication challenge.
+
+        if (expectedStatus == 401) {
+
+            String challenge = response.headers()
+                    .firstValue("WWW-Authenticate")
+                    .orElse("");
+
+            assertTrue(
+                    challenge.startsWith("Bearer"),
+                    "Unexpected WWW-Authenticate header: "
+                            + challenge
+            );
+
+            if (token != null) {
+
+                assertTrue(
+                        challenge.contains("invalid_token"),
+                        "Expected invalid_token in WWW-Authenticate: "
+                                + challenge
+                );
+
+            } else {
+
+                assertTrue(
+                        !challenge.contains("invalid_token"),
+                        "Missing token must not produce invalid_token: "
+                                + challenge
+                );
+            }
         }
 
-        return HTTP_CLIENT.send(
-                request.build(),
-                HttpResponse.BodyHandlers.ofString()
+        // Verify the JSON content type.
+
+        String contentType = response.headers()
+                .firstValue("Content-Type")
+                .orElse("");
+
+        assertTrue(
+                contentType.startsWith("application/json"),
+                "Unexpected Content-Type: " + contentType
+                        + " | Response body: " + response.body()
+        );
+
+        // Parse the standardized security error response.
+
+        Map<String, Object> body =
+                JSONObjectUtils.parse(response.body());
+
+        // Verify the status field.
+
+        assertEquals(
+                expectedStatus,
+                ((Number) body.get("status")).intValue(),
+                "Unexpected JSON status field"
+        );
+
+        // Verify the error field.
+
+        assertEquals(
+                expectedStatus == 401
+                        ? "UNAUTHORIZED"
+                        : "FORBIDDEN",
+                body.get("error"),
+                "Unexpected JSON error field"
+        );
+
+        // Verify the message field.
+
+        assertEquals(
+                expectedStatus == 401
+                        ? "Authentication required or invalid token"
+                        : "Access denied",
+                body.get("message"),
+                "Unexpected JSON message field"
+        );
+
+        // Ensure that no additional information is exposed.
+
+        assertEquals(
+                3,
+                body.size(),
+                "Security error response must contain exactly three fields"
         );
     }
+
+    // ==================================================
+    // CLEANUP
+    // ==================================================
 
     @AfterAll
     static void stopIssuer() {
+
         ISSUER.close();
     }
 }
