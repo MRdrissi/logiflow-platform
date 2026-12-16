@@ -8,10 +8,8 @@ import com.logiflow.delivery.domain.event.DeliveryEvent;
 import com.logiflow.delivery.domain.event.EventMetadata;
 import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.exception.InvalidDeliveryStateException;
-import com.logiflow.delivery.domain.model.Address;
 import com.logiflow.delivery.domain.model.Delivery;
 import com.logiflow.delivery.domain.model.DeliveryStatus;
-import com.logiflow.delivery.domain.model.Parcel;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 
 import org.junit.jupiter.api.Test;
@@ -20,11 +18,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static com.logiflow.delivery.DeliveryFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(
@@ -47,37 +45,14 @@ class JdbcDeliveryEventStoreIT {
     private static final Instant CANCELLED_AT =
             Instant.parse("2026-12-09T10:15:00.987654321Z");
 
-    private static final Address PICKUP_ADDRESS =
-            new Address(
-                    "Avenue Mohammed V",
-                    "Rabat",
-                    "10000",
-                    "MA"
-            );
-
-    private static final Address DESTINATION_ADDRESS =
-            new Address(
-                    "Avenue Hassan II",
-                    "Sale",
-                    null,
-                    "MA"
-            );
-
-    private static final Parcel PARCEL =
-            new Parcel(
-                    "Documents",
-                    new BigDecimal("0.500")
-            );
-
     private DeliveryCreated createEvent(UUID deliveryId) {
 
         CreateDelivery command = new CreateDelivery(
                 UUID.randomUUID(),
                 CLIENT_ID,
-                PICKUP_ADDRESS,
-                DESTINATION_ADDRESS,
-                PARCEL,
-                "Call before arrival"
+                PICKUP,
+                DESTINATION,
+                PARCEL
         );
 
         return Delivery.create(
@@ -125,29 +100,14 @@ class JdbcDeliveryEventStoreIT {
 
         assertEquals(original.metadata(), stored.metadata());
         assertEquals(original.clientId(), stored.clientId());
-        assertEquals(original.pickupAddress(), stored.pickupAddress());
+        assertEquals(original.pickup(), stored.pickup());
 
         assertEquals(
-                original.destinationAddress(),
-                stored.destinationAddress()
+                original.destination(),
+                stored.destination()
         );
 
-        assertEquals(
-                original.parcel().description(),
-                stored.parcel().description()
-        );
-
-        assertEquals(
-                0,
-                original.parcel().weightKg().compareTo(
-                        stored.parcel().weightKg()
-                )
-        );
-
-        assertEquals(
-                original.instructions(),
-                stored.instructions()
-        );
+        assertEquals(original.parcel(), stored.parcel());
 
         String eventType = jdbcTemplate.queryForObject(
                 """
@@ -174,11 +134,11 @@ class JdbcDeliveryEventStoreIT {
 
         assertEquals(deliveryId, delivery.id());
         assertEquals(CLIENT_ID, delivery.clientId());
-        assertEquals(PICKUP_ADDRESS, delivery.pickupAddress());
+        assertEquals(PICKUP, delivery.pickup());
 
         assertEquals(
-                DESTINATION_ADDRESS,
-                delivery.destinationAddress()
+                DESTINATION,
+                delivery.destination()
         );
 
         assertEquals(DeliveryStatus.REQUESTED, delivery.status());
@@ -237,11 +197,11 @@ class JdbcDeliveryEventStoreIT {
         assertEquals(CANCELLED_AT, reconstructed.updatedAt());
 
         assertEquals(CLIENT_ID, reconstructed.clientId());
-        assertEquals(PICKUP_ADDRESS, reconstructed.pickupAddress());
+        assertEquals(PICKUP, reconstructed.pickup());
 
         assertEquals(
-                DESTINATION_ADDRESS,
-                reconstructed.destinationAddress()
+                DESTINATION,
+                reconstructed.destination()
         );
     }
 
@@ -304,7 +264,7 @@ class JdbcDeliveryEventStoreIT {
                         UUID.randomUUID(),
                         deliveryId,
                         3,
-                        1,
+                        2,
                         CANCELLED_AT,
                         CLIENT_ID,
                         UUID.randomUUID()
@@ -363,7 +323,7 @@ class JdbcDeliveryEventStoreIT {
                         UUID.randomUUID(),
                         deliveryId,
                         3,
-                        1,
+                        2,
                         CANCELLED_AT,
                         CLIENT_ID,
                         UUID.randomUUID()

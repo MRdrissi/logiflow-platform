@@ -153,3 +153,18 @@ decisions that all contributors must follow.
 - Centralize visual decisions and component conventions.
 - Maintain visual parity between equivalent components.
 - Follow the shared [Design System](design.md).
+
+## 9. Geocoding and Geographic Coordinates Strategy
+
+- Allow address entry without geographic coordinates.
+- Support address autocomplete and map-based location
+  selection with manual marker adjustment.
+- Resolve or verify both pickup and destination coordinates
+  before calculating distances and delivery prices.
+- Require valid geographic coordinates for delivery
+  confirmation, creation, courier assignment and route
+  optimization.
+- Use the WGS84 geographic coordinate system.
+- Allow clients to correct or manually select locations
+  when geocoding fails.
+- Persist both resolved locations at creation and reuse them during replay.

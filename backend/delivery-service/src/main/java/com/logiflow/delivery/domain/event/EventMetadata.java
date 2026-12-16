@@ -14,6 +14,8 @@ public record EventMetadata(
         UUID commandId
 ) {
 
+    public static final int SCHEMA_VERSION = 2;
+
     public EventMetadata {
 
         Objects.requireNonNull(eventId, "eventId");
@@ -27,9 +29,9 @@ public record EventMetadata(
             );
         }
 
-        if (eventSchemaVersion < 1) {
+        if (eventSchemaVersion != SCHEMA_VERSION) {
             throw new IllegalArgumentException(
-                    "Event schema version must be strictly positive"
+                    "Unsupported event schema version: " + eventSchemaVersion
             );
         }
 

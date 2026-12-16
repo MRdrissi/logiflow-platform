@@ -12,10 +12,8 @@ import com.logiflow.delivery.domain.exception.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.exception.DeliveryOwnershipException;
 import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.exception.InvalidDeliveryStateException;
-import com.logiflow.delivery.domain.model.Address;
 import com.logiflow.delivery.domain.model.Delivery;
 import com.logiflow.delivery.domain.model.DeliveryStatus;
-import com.logiflow.delivery.domain.model.Parcel;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 
 import org.junit.jupiter.api.AfterEach;
@@ -28,9 +26,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
+import static com.logiflow.delivery.DeliveryFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(
@@ -63,23 +61,9 @@ class CancelDeliveryHandlerIT {
         createCommand = new CreateDelivery(
                 UUID.randomUUID(),
                 UUID.randomUUID().toString(),
-                new Address(
-                        "Avenue Mohammed V",
-                        "Rabat",
-                        "10000",
-                        "MA"
-                ),
-                new Address(
-                        "Avenue Hassan II",
-                        "Sale",
-                        null,
-                        "MA"
-                ),
-                new Parcel(
-                        "Documents",
-                        new BigDecimal("0.500")
-                ),
-                "Call before arrival"
+                PICKUP,
+                DESTINATION,
+                PARCEL
         );
 
         delivery = createHandler.handle(createCommand)

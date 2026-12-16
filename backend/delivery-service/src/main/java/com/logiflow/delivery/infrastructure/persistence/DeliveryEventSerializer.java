@@ -4,7 +4,7 @@ import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
 import com.logiflow.delivery.domain.event.EventMetadata;
-import com.logiflow.delivery.domain.model.Address;
+import com.logiflow.delivery.domain.model.DeliveryPoint;
 import com.logiflow.delivery.domain.model.Parcel;
 
 import org.springframework.stereotype.Component;
@@ -24,17 +24,14 @@ public class DeliveryEventSerializer {
 
         Objects.requireNonNull(event, "event");
 
-        validateSchemaVersion(event.metadata());
-
         if (event instanceof DeliveryCreated created) {
 
             DeliveryCreatedPayload payload =
                     new DeliveryCreatedPayload(
                             created.clientId(),
-                            created.pickupAddress(),
-                            created.destinationAddress(),
-                            created.parcel(),
-                            created.instructions()
+                            created.pickup(),
+                            created.destination(),
+                            created.parcel()
                     );
 
             return jsonMapper.writeValueAsString(payload);
@@ -58,8 +55,6 @@ public class DeliveryEventSerializer {
         Objects.requireNonNull(eventType, "eventType");
         Objects.requireNonNull(metadata, "metadata");
         Objects.requireNonNull(payload, "payload");
-
-        validateSchemaVersion(metadata);
 
         return switch (eventType) {
 
@@ -94,10 +89,9 @@ public class DeliveryEventSerializer {
         return new DeliveryCreated(
                 metadata,
                 data.clientId(),
-                data.pickupAddress(),
-                data.destinationAddress(),
-                data.parcel(),
-                data.instructions()
+                data.pickup(),
+                data.destination(),
+                data.parcel()
         );
     }
 
@@ -117,22 +111,11 @@ public class DeliveryEventSerializer {
         return new DeliveryCancelled(metadata);
     }
 
-    private void validateSchemaVersion(EventMetadata metadata) {
-
-        if (metadata.eventSchemaVersion() != 1) {
-            throw new IllegalArgumentException(
-                    "Unsupported event schema version: "
-                            + metadata.eventSchemaVersion()
-            );
-        }
-    }
-
-    public record DeliveryCreatedPayload(
+    private record DeliveryCreatedPayload(
             String clientId,
-            Address pickupAddress,
-            Address destinationAddress,
-            Parcel parcel,
-            String instructions
+            DeliveryPoint pickup,
+            DeliveryPoint destination,
+            Parcel parcel
     ) {
     }
 }
