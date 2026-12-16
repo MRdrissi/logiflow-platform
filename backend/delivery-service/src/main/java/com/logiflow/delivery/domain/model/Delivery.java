@@ -10,6 +10,7 @@ import com.logiflow.delivery.domain.exception.DeliveryOwnershipException;
 import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.exception.InvalidDeliveryStateException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -19,14 +20,11 @@ import java.util.UUID;
 
 public final class Delivery {
 
-    private static final int EVENT_SCHEMA_VERSION = 1;
-
     private final UUID id;
     private final String clientId;
-    private final Address pickupAddress;
-    private final Address destinationAddress;
+    private final DeliveryPoint pickup;
+    private final DeliveryPoint destination;
     private final Parcel parcel;
-    private final String instructions;
     private final DeliveryStatus status;
     private final int version;
     private final Instant createdAt;
@@ -35,10 +33,9 @@ public final class Delivery {
     private Delivery(
             UUID id,
             String clientId,
-            Address pickupAddress,
-            Address destinationAddress,
+            DeliveryPoint pickup,
+            DeliveryPoint destination,
             Parcel parcel,
-            String instructions,
             DeliveryStatus status,
             int version,
             Instant createdAt,
@@ -46,10 +43,9 @@ public final class Delivery {
     ) {
         this.id = id;
         this.clientId = clientId;
-        this.pickupAddress = pickupAddress;
-        this.destinationAddress = destinationAddress;
+        this.pickup = pickup;
+        this.destination = destination;
         this.parcel = parcel;
-        this.instructions = instructions;
         this.status = status;
         this.version = version;
         this.createdAt = createdAt;
@@ -60,6 +56,41 @@ public final class Delivery {
     // COMMAND DECISIONS
     // ==================================================
 
+    // Validate input before a delivery exists, without consulting the system clock.
+    public static void validateOrder(DeliveryPoint pickup, DeliveryPoint destination, Parcel parcel) {
+        if (parcel == null) {
+            throw new IllegalArgumentException("Complete parcel details are required");
+        }
+        if (availableTime(pickup, destination).isNegative()) {
+            throw new IllegalArgumentException("Destination closes before pickup can start");
+        }
+    }
+
+    public static boolean canArriveInTime(
+            DeliveryPoint pickup, DeliveryPoint destination, Duration travelTime
+    ) {
+        if (travelTime == null || travelTime.isNegative()) {
+            throw new IllegalArgumentException("Travel time must be nonnegative");
+        }
+        return travelTime.compareTo(availableTime(pickup, destination)) <= 0;
+    }
+
+    private static Duration availableTime(DeliveryPoint pickup, DeliveryPoint destination) {
+        if (pickup == null || destination == null) {
+            throw new IllegalArgumentException("Both delivery points are required");
+        }
+        return Duration.between(pickup.timeWindow().startAt(), destination.timeWindow().endAt());
+    }
+
+    private static void validateConfirmedPoints(
+            DeliveryPoint pickup, DeliveryPoint destination, Parcel parcel
+    ) {
+        validateOrder(pickup, destination, parcel);
+        if (!pickup.address().hasCoordinates() || !destination.address().hasCoordinates()) {
+            throw new IllegalArgumentException("Both delivery points require coordinates");
+        }
+    }
+
     public static DeliveryCreated create(
             CreateDelivery command,
             UUID deliveryId,
@@ -69,11 +100,13 @@ public final class Delivery {
 
         Objects.requireNonNull(command, "command");
 
+        validateConfirmedPoints(command.pickup(), command.destination(), command.parcel());
+
         EventMetadata metadata = new EventMetadata(
                 eventId,
                 deliveryId,
                 1,
-                EVENT_SCHEMA_VERSION,
+                EventMetadata.SCHEMA_VERSION,
                 occurredAt,
                 command.actorId(),
                 command.commandId()
@@ -82,10 +115,9 @@ public final class Delivery {
         return new DeliveryCreated(
                 metadata,
                 command.actorId(),
-                command.pickupAddress(),
-                command.destinationAddress(),
-                command.parcel(),
-                command.instructions()
+                command.pickup(),
+                command.destination(),
+                command.parcel()
         );
     }
 
@@ -124,7 +156,7 @@ public final class Delivery {
                 eventId,
                 id,
                 version + 1,
-                EVENT_SCHEMA_VERSION,
+                EventMetadata.SCHEMA_VERSION,
                 occurredAt,
                 command.actorId(),
                 command.commandId()
@@ -141,9 +173,8 @@ public final class Delivery {
 
         Objects.requireNonNull(event, "event");
 
+        validateConfirmedPoints(event.pickup(), event.destination(), event.parcel());
         EventMetadata metadata = event.metadata();
-
-        validateSchemaVersion(metadata);
 
         if (metadata.aggregateVersion() != 1) {
             throw new IllegalArgumentException(
@@ -160,10 +191,9 @@ public final class Delivery {
         return new Delivery(
                 metadata.deliveryId(),
                 event.clientId(),
-                event.pickupAddress(),
-                event.destinationAddress(),
+                event.pickup(),
+                event.destination(),
                 event.parcel(),
-                event.instructions(),
                 DeliveryStatus.REQUESTED,
                 metadata.aggregateVersion(),
                 metadata.occurredAt(),
@@ -176,8 +206,6 @@ public final class Delivery {
         Objects.requireNonNull(event, "event");
 
         EventMetadata metadata = event.metadata();
-
-        validateSchemaVersion(metadata);
 
         if (!id.equals(metadata.deliveryId())) {
             throw new IllegalArgumentException(
@@ -206,10 +234,9 @@ public final class Delivery {
             return new Delivery(
                     id,
                     clientId,
-                    pickupAddress,
-                    destinationAddress,
+                    pickup,
+                    destination,
                     parcel,
-                    instructions,
                     DeliveryStatus.CANCELLED,
                     metadata.aggregateVersion(),
                     createdAt,
@@ -267,18 +294,6 @@ public final class Delivery {
         return delivery;
     }
 
-    private static void validateSchemaVersion(
-            EventMetadata metadata
-    ) {
-
-        if (metadata.eventSchemaVersion() != EVENT_SCHEMA_VERSION) {
-            throw new IllegalArgumentException(
-                    "Unsupported event schema version: "
-                            + metadata.eventSchemaVersion()
-            );
-        }
-    }
-
     // ==================================================
     // READ-ONLY ACCESSORS
     // ==================================================
@@ -291,20 +306,16 @@ public final class Delivery {
         return clientId;
     }
 
-    public Address pickupAddress() {
-        return pickupAddress;
+    public DeliveryPoint pickup() {
+        return pickup;
     }
 
-    public Address destinationAddress() {
-        return destinationAddress;
+    public DeliveryPoint destination() {
+        return destination;
     }
 
     public Parcel parcel() {
         return parcel;
-    }
-
-    public String instructions() {
-        return instructions;
     }
 
     public DeliveryStatus status() {

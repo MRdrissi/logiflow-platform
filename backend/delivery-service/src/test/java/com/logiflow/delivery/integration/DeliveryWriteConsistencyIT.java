@@ -8,10 +8,8 @@ import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
-import com.logiflow.delivery.domain.model.Address;
 import com.logiflow.delivery.domain.model.Delivery;
 import com.logiflow.delivery.domain.model.DeliveryStatus;
-import com.logiflow.delivery.domain.model.Parcel;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 
 import org.junit.jupiter.api.AfterEach;
@@ -25,7 +23,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -38,6 +35,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import static com.logiflow.delivery.DeliveryFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(
@@ -77,23 +75,9 @@ class DeliveryWriteConsistencyIT {
         return new CreateDelivery(
                 UUID.randomUUID(),
                 actorId,
-                new Address(
-                        "Avenue Mohammed V",
-                        "Rabat",
-                        "10000",
-                        "MA"
-                ),
-                new Address(
-                        "Avenue Hassan II",
-                        "Sale",
-                        null,
-                        "MA"
-                ),
-                new Parcel(
-                        "Documents",
-                        new BigDecimal("0.500")
-                ),
-                "Call before arrival"
+                PICKUP,
+                DESTINATION,
+                PARCEL
         );
     }
 

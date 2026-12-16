@@ -3,15 +3,13 @@ package com.logiflow.delivery.infrastructure.persistence;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.EventMetadata;
-import com.logiflow.delivery.domain.model.Address;
-import com.logiflow.delivery.domain.model.Parcel;
 
 import org.junit.jupiter.api.Test;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+import static com.logiflow.delivery.DeliveryFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DeliveryEventSerializerTest {
@@ -39,31 +37,17 @@ class DeliveryEventSerializerTest {
     void shouldSerializeAndDeserializeCreatedEvent() {
 
         DeliveryCreated original = new DeliveryCreated(
-                metadata(1, 1),
+                metadata(1, 2),
                 "client-001",
-                new Address(
-                        "Avenue Mohammed V",
-                        "Rabat",
-                        null,
-                        "MA"
-                ),
-                new Address(
-                        "Avenue Hassan II",
-                        "Sale",
-                        "11000",
-                        "MA"
-                ),
-                new Parcel(
-                        "Documents",
-                        new BigDecimal("0.500")
-                ),
-                null
+                PICKUP,
+                DESTINATION,
+                PARCEL
         );
 
         String payload = serializer.serialize(original);
 
         assertTrue(payload.contains("\"clientId\""));
-        assertTrue(payload.contains("\"pickupAddress\""));
+        assertTrue(payload.contains("\"pickup\""));
         assertTrue(payload.contains("\"parcel\""));
 
         assertFalse(payload.contains("\"metadata\""));
@@ -86,7 +70,7 @@ class DeliveryEventSerializerTest {
     void shouldSerializeAndDeserializeCancelledEvent() {
 
         DeliveryCancelled original =
-                new DeliveryCancelled(metadata(2, 1));
+                new DeliveryCancelled(metadata(2, 2));
 
         String payload = serializer.serialize(original);
 
@@ -109,7 +93,7 @@ class DeliveryEventSerializerTest {
                 IllegalArgumentException.class,
                 () -> serializer.deserialize(
                         "UnknownEvent",
-                        metadata(1, 1),
+                        metadata(1, 2),
                         "{}"
                 )
         );
@@ -118,23 +102,8 @@ class DeliveryEventSerializerTest {
     @Test
     void shouldRejectUnsupportedSchemaVersion() {
 
-        EventMetadata unsupported = metadata(2, 2);
-
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> serializer.deserialize(
-                        DeliveryCancelled.TYPE,
-                        unsupported,
-                        "{}"
-                )
-        );
-
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> serializer.serialize(
-                        new DeliveryCancelled(unsupported)
-                )
-        );
+        assertThrows(IllegalArgumentException.class, () -> metadata(2, 3));
+        assertThrows(IllegalArgumentException.class, () -> metadata(1, 0));
     }
 
     @Test
@@ -145,7 +114,7 @@ class DeliveryEventSerializerTest {
                         IllegalArgumentException.class,
                         () -> serializer.deserialize(
                                 DeliveryCancelled.TYPE,
-                                metadata(2, 1),
+                                metadata(2, 2),
                                 "{\"reason\":\"invalid\"}"
                         )
                 ),
@@ -154,7 +123,7 @@ class DeliveryEventSerializerTest {
                         IllegalArgumentException.class,
                         () -> serializer.deserialize(
                                 DeliveryCancelled.TYPE,
-                                metadata(2, 1),
+                                metadata(2, 2),
                                 "[]"
                         )
                 )

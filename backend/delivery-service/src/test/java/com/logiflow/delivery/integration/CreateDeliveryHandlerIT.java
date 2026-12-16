@@ -7,10 +7,8 @@ import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
-import com.logiflow.delivery.domain.model.Address;
 import com.logiflow.delivery.domain.model.Delivery;
 import com.logiflow.delivery.domain.model.DeliveryStatus;
-import com.logiflow.delivery.domain.model.Parcel;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 
 import org.junit.jupiter.api.Test;
@@ -22,9 +20,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 
+import static com.logiflow.delivery.DeliveryFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(
@@ -45,22 +43,6 @@ class CreateDeliveryHandlerIT {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    private static final Address PICKUP_ADDRESS =
-            new Address(
-                    "Avenue Mohammed V",
-                    "Rabat",
-                    "10000",
-                    "MA"
-            );
-
-    private static final Address DESTINATION_ADDRESS =
-            new Address(
-                    "Avenue Hassan II",
-                    "Sale",
-                    null,
-                    "MA"
-            );
-
     private CreateDelivery command(
             UUID commandId,
             String actorId,
@@ -70,13 +52,9 @@ class CreateDeliveryHandlerIT {
         return new CreateDelivery(
                 commandId,
                 actorId,
-                PICKUP_ADDRESS,
-                DESTINATION_ADDRESS,
-                new Parcel(
-                        "Documents",
-                        new BigDecimal(weight)
-                ),
-                "Call before arrival"
+                PICKUP,
+                DESTINATION,
+                parcel(weight)
         );
     }
 

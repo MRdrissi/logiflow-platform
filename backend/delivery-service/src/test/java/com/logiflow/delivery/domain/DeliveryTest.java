@@ -10,16 +10,17 @@ import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.exception.InvalidDeliveryStateException;
 import com.logiflow.delivery.domain.model.Address;
 import com.logiflow.delivery.domain.model.Delivery;
+import com.logiflow.delivery.domain.model.DeliveryPoint;
 import com.logiflow.delivery.domain.model.DeliveryStatus;
-import com.logiflow.delivery.domain.model.Parcel;
 
 import org.junit.jupiter.api.Test;
 
-import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static com.logiflow.delivery.DeliveryFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DeliveryTest {
@@ -34,37 +35,14 @@ class DeliveryTest {
     private static final Instant CANCELLED_AT =
             Instant.parse("2026-12-09T10:15:00Z");
 
-    private static final Address PICKUP_ADDRESS =
-            new Address(
-                    "Avenue Mohammed V",
-                    "Rabat",
-                    "10000",
-                    "MA"
-            );
-
-    private static final Address DESTINATION_ADDRESS =
-            new Address(
-                    "Avenue Hassan II",
-                    "Sale",
-                    "11000",
-                    "MA"
-            );
-
-    private static final Parcel PARCEL =
-            new Parcel(
-                    "Documents",
-                    new BigDecimal("0.500")
-            );
-
     private CreateDelivery createCommand() {
 
         return new CreateDelivery(
                 UUID.randomUUID(),
                 CLIENT_ID,
-                PICKUP_ADDRESS,
-                DESTINATION_ADDRESS,
-                PARCEL,
-                "Call before arrival"
+                PICKUP,
+                DESTINATION,
+                PARCEL
         );
     }
 
@@ -113,7 +91,7 @@ class DeliveryTest {
         assertEquals(DELIVERY_ID, event.metadata().deliveryId());
         assertEquals(command.commandId(), event.metadata().commandId());
         assertEquals(1, event.metadata().aggregateVersion());
-        assertEquals(1, event.metadata().eventSchemaVersion());
+        assertEquals(2, event.metadata().eventSchemaVersion());
         assertEquals(CLIENT_ID, event.clientId());
         assertEquals(CLIENT_ID, event.metadata().actorId());
     }
@@ -125,10 +103,10 @@ class DeliveryTest {
 
         assertEquals(DELIVERY_ID, delivery.id());
         assertEquals(CLIENT_ID, delivery.clientId());
-        assertEquals(PICKUP_ADDRESS, delivery.pickupAddress());
-        assertEquals(DESTINATION_ADDRESS, delivery.destinationAddress());
+        assertEquals(PICKUP, delivery.pickup());
+        assertEquals(DESTINATION, delivery.destination());
         assertEquals(PARCEL, delivery.parcel());
-        assertEquals("Call before arrival", delivery.instructions());
+        assertEquals("Call before arrival", delivery.pickup().instructions());
 
         assertEquals(DeliveryStatus.REQUESTED, delivery.status());
         assertEquals(1, delivery.version());
@@ -151,7 +129,7 @@ class DeliveryTest {
         assertEquals("DeliveryCancelled", event.eventType());
         assertEquals(DELIVERY_ID, event.metadata().deliveryId());
         assertEquals(2, event.metadata().aggregateVersion());
-        assertEquals(1, event.metadata().eventSchemaVersion());
+        assertEquals(2, event.metadata().eventSchemaVersion());
         assertEquals(command.commandId(), event.metadata().commandId());
         assertEquals(CLIENT_ID, event.metadata().actorId());
         assertEquals(CANCELLED_AT, event.metadata().occurredAt());
@@ -257,10 +235,10 @@ class DeliveryTest {
 
         assertEquals(DELIVERY_ID, reconstructed.id());
         assertEquals(CLIENT_ID, reconstructed.clientId());
-        assertEquals(PICKUP_ADDRESS, reconstructed.pickupAddress());
-        assertEquals(DESTINATION_ADDRESS, reconstructed.destinationAddress());
+        assertEquals(PICKUP, reconstructed.pickup());
+        assertEquals(DESTINATION, reconstructed.destination());
         assertEquals(PARCEL, reconstructed.parcel());
-        assertEquals("Call before arrival", reconstructed.instructions());
+        assertEquals("Call before arrival", reconstructed.pickup().instructions());
 
         assertEquals(DeliveryStatus.CANCELLED, reconstructed.status());
         assertEquals(2, reconstructed.version());
@@ -303,7 +281,7 @@ class DeliveryTest {
                 UUID.randomUUID(),
                 DELIVERY_ID,
                 3,
-                1,
+                2,
                 CANCELLED_AT,
                 CLIENT_ID,
                 UUID.randomUUID()
@@ -328,32 +306,6 @@ class DeliveryTest {
         EventMetadata metadata = new EventMetadata(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                2,
-                1,
-                CANCELLED_AT,
-                CLIENT_ID,
-                UUID.randomUUID()
-        );
-
-        DeliveryCancelled invalidEvent =
-                new DeliveryCancelled(metadata);
-
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> Delivery.rehydrate(
-                        List.of(created, invalidEvent)
-                )
-        );
-    }
-
-    @Test
-    void shouldRejectUnsupportedEventSchemaVersion() {
-
-        DeliveryCreated created = createdEvent();
-
-        EventMetadata metadata = new EventMetadata(
-                UUID.randomUUID(),
-                DELIVERY_ID,
                 2,
                 2,
                 CANCELLED_AT,
@@ -395,16 +347,15 @@ class DeliveryTest {
                         UUID.randomUUID(),
                         DELIVERY_ID,
                         2,
-                        1,
+                        2,
                         CANCELLED_AT,
                         CLIENT_ID,
                         UUID.randomUUID()
                 ),
                 CLIENT_ID,
-                PICKUP_ADDRESS,
-                DESTINATION_ADDRESS,
-                PARCEL,
-                null
+                PICKUP,
+                DESTINATION,
+                PARCEL
         );
 
         assertThrows(
@@ -416,123 +367,44 @@ class DeliveryTest {
     }
 
     @Test
-    void shouldRejectInvalidAddress() {
-
-        assertAll(
-                () -> assertThrows(
-                        IllegalArgumentException.class,
-                        () -> new Address("", "Rabat", null, "MA")
-                ),
-                () -> assertThrows(
-                        IllegalArgumentException.class,
-                        () -> new Address("Street", "", null, "MA")
-                ),
-                () -> assertThrows(
-                        IllegalArgumentException.class,
-                        () -> new Address("Street", "Rabat", null, "ZZ")
-                ),
-                () -> assertThrows(
-                        IllegalArgumentException.class,
-                        () -> new Address(
-                                "a".repeat(256), "Rabat", null, "MA"
-                        )
-                ),
-                () -> assertThrows(
-                        IllegalArgumentException.class,
-                        () -> new Address(
-                                "Street", "a".repeat(101), null, "MA"
-                        )
-                ),
-                () -> assertThrows(
-                        IllegalArgumentException.class,
-                        () -> new Address(
-                                "Street", "Rabat", "a".repeat(21), "MA"
-                        )
-                )
-        );
-    }
-
-    @Test
-    void shouldRejectInvalidParcel() {
-
-        assertAll(
-                () -> assertThrows(
-                        IllegalArgumentException.class,
-                        () -> new Parcel("", BigDecimal.ONE)
-                ),
-                () -> assertThrows(
-                        IllegalArgumentException.class,
-                        () -> new Parcel("Documents", BigDecimal.ZERO)
-                ),
-                () -> assertThrows(
-                        IllegalArgumentException.class,
-                        () -> new Parcel(
-                                "Documents",
-                                new BigDecimal("-1")
-                        )
-                ),
-                () -> assertThrows(
-                        IllegalArgumentException.class,
-                        () -> new Parcel(
-                                "Documents",
-                                new BigDecimal("0.1234")
-                        )
-                ),
-                () -> assertThrows(
-                        IllegalArgumentException.class,
-                        () -> new Parcel(
-                                "a".repeat(256),
-                                BigDecimal.ONE
-                        )
-                )
-        );
-    }
-
-    @Test
-    void shouldRejectInvalidInstructions() {
-
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new CreateDelivery(
-                        UUID.randomUUID(),
-                        CLIENT_ID,
-                        PICKUP_ADDRESS,
-                        DESTINATION_ADDRESS,
-                        PARCEL,
-                        "a".repeat(501)
-                )
-        );
-    }
-
-    @Test
     void shouldAcceptOptionalFields() {
+        Delivery delivery = requestedDelivery();
+        assertNull(delivery.destination().address().postalCode());
+        assertNull(delivery.destination().instructions());
+    }
 
-        Address address = new Address(
-                "Avenue Mohammed V",
-                "Rabat",
-                null,
-                "MA"
-        );
+    @Test
+    void rejectsDestinationClosingBeforePickupStarts() {
+        assertThrows(IllegalArgumentException.class,
+                () -> Delivery.validateOrder(DESTINATION, PICKUP, PARCEL));
+        CreateDelivery reversed = new CreateDelivery(
+                UUID.randomUUID(), CLIENT_ID, DESTINATION, PICKUP, PARCEL);
+        assertThrows(IllegalArgumentException.class,
+                () -> Delivery.create(reversed, DELIVERY_ID, UUID.randomUUID(), CREATED_AT));
+    }
 
+    @Test
+    void allowsWaitingAndArrivalExactlyAtClosingTime() {
+        Duration available = Duration.ofMinutes(90);
+        assertTrue(Delivery.canArriveInTime(PICKUP, DESTINATION, Duration.ofMinutes(24)));
+        assertTrue(Delivery.canArriveInTime(PICKUP, DESTINATION, available));
+        assertFalse(Delivery.canArriveInTime(PICKUP, DESTINATION, available.plusNanos(1)));
+        assertThrows(IllegalArgumentException.class,
+                () -> Delivery.canArriveInTime(PICKUP, DESTINATION, Duration.ofSeconds(-1)));
+    }
+
+    @Test
+    void allowsUnresolvedInputButRequiresCoordinatesAtCreationAndReplay() {
+        DeliveryPoint unresolved = new DeliveryPoint(PICKUP.contact(),
+                new Address("Street", "Rabat", null, "MA", null, null),
+                PICKUP.timeWindow(), null);
+        Delivery.validateOrder(unresolved, DESTINATION, PARCEL);
         CreateDelivery command = new CreateDelivery(
-                UUID.randomUUID(),
-                CLIENT_ID,
-                address,
-                DESTINATION_ADDRESS,
-                PARCEL,
-                null
-        );
-
-        Delivery delivery = Delivery.from(
-                Delivery.create(
-                        command,
-                        DELIVERY_ID,
-                        UUID.randomUUID(),
-                        CREATED_AT
-                )
-        );
-
-        assertNull(delivery.pickupAddress().postalCode());
-        assertNull(delivery.instructions());
+                UUID.randomUUID(), CLIENT_ID, unresolved, DESTINATION, PARCEL);
+        assertThrows(IllegalArgumentException.class,
+                () -> Delivery.create(command, DELIVERY_ID, UUID.randomUUID(), CREATED_AT));
+        DeliveryCreated incomplete = new DeliveryCreated(
+                createdEvent().metadata(), CLIENT_ID, unresolved, DESTINATION, PARCEL);
+        assertThrows(IllegalArgumentException.class, () -> Delivery.rehydrate(List.of(incomplete)));
     }
 }

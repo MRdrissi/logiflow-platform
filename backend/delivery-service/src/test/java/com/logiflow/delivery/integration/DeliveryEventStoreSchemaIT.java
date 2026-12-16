@@ -30,23 +30,24 @@ class DeliveryEventStoreSchemaIT {
     private static final String CREATED_PAYLOAD = """
             {
                 "clientId": "client-001",
-                "pickupAddress": {
-                    "street": "Avenue Mohammed V",
-                    "city": "Rabat",
-                    "postalCode": null,
-                    "countryCode": "MA"
+                "pickup": {
+                    "contact": {"fullName": "Amal Test", "phoneNumber": "+212600000001"},
+                    "address": {"street": "Avenue Mohammed V", "city": "Rabat",
+                                "countryCode": "MA", "latitude": 34.016, "longitude": -6.835},
+                    "timeWindow": {"startAt": "2027-01-11T09:45:00Z", "endAt": "2027-01-11T10:15:00Z"},
+                    "instructions": "Call before arrival"
                 },
-                "destinationAddress": {
-                    "street": "Avenue Hassan II",
-                    "city": "Sale",
-                    "postalCode": null,
-                    "countryCode": "MA"
+                "destination": {
+                    "contact": {"fullName": "Sami Test", "phoneNumber": "0600000002"},
+                    "address": {"street": "Avenue Hassan II", "city": "Sale",
+                                "countryCode": "MA", "latitude": 34.038, "longitude": -6.807},
+                    "timeWindow": {"startAt": "2027-01-11T10:45:00Z", "endAt": "2027-01-11T11:15:00Z"},
+                    "instructions": null
                 },
                 "parcel": {
-                    "description": "Documents",
-                    "weightKg": 0.5
-                },
-                "instructions": null
+                    "category": "DOCUMENTS", "description": "Documents", "fragile": false,
+                    "weightKg": 0.5, "lengthCm": 32, "widthCm": 24, "heightCm": 2
+                }
             }
             """;
 
@@ -98,7 +99,7 @@ class DeliveryEventStoreSchemaIT {
                 eventId,
                 deliveryId,
                 1,
-                1,
+                2,
                 "DeliveryCreated",
                 CREATED_PAYLOAD
         );
@@ -177,7 +178,7 @@ class DeliveryEventStoreSchemaIT {
                 UUID.randomUUID(),
                 deliveryId,
                 2,
-                1,
+                2,
                 "DeliveryCancelled",
                 "{}"
         );
@@ -285,7 +286,7 @@ class DeliveryEventStoreSchemaIT {
                         UUID.randomUUID(),
                         UUID.randomUUID(),
                         0,
-                        1,
+                        2,
                         "DeliveryCreated",
                         CREATED_PAYLOAD
                 )
@@ -319,7 +320,7 @@ class DeliveryEventStoreSchemaIT {
                         UUID.randomUUID(),
                         deliveryId,
                         1,
-                        1,
+                        2,
                         "DeliveryCreated",
                         "{"
                 )

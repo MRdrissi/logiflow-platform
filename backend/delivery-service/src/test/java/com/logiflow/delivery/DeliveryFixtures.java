@@ -1,0 +1,41 @@
+package com.logiflow.delivery;
+
+import com.logiflow.delivery.domain.model.Address;
+import com.logiflow.delivery.domain.model.DeliveryPoint;
+import com.logiflow.delivery.domain.model.DeliveryPoint.Contact;
+import com.logiflow.delivery.domain.model.DeliveryPoint.TimeWindow;
+import com.logiflow.delivery.domain.model.Parcel;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+public final class DeliveryFixtures {
+
+    private DeliveryFixtures() {
+    }
+
+    public static final DeliveryPoint PICKUP = new DeliveryPoint(
+            new Contact("Amal Test", "+212600000001"),
+            new Address("Avenue Mohammed V", "Rabat", "10000", "MA",
+                    new BigDecimal("34.016"), new BigDecimal("-6.835")),
+            new TimeWindow(Instant.parse("2027-01-11T09:45:00Z"),
+                    Instant.parse("2027-01-11T10:15:00Z")),
+            "Call before arrival"
+    );
+
+    public static final DeliveryPoint DESTINATION = new DeliveryPoint(
+            new Contact("Sami Test", "0600000002"),
+            new Address("Avenue Hassan II", "Sale", null, "MA",
+                    new BigDecimal("34.038"), new BigDecimal("-6.807")),
+            new TimeWindow(Instant.parse("2027-01-11T10:45:00Z"),
+                    Instant.parse("2027-01-11T11:15:00Z")),
+            null
+    );
+
+    public static final Parcel PARCEL = parcel("0.500");
+
+    public static Parcel parcel(String weight) {
+        return new Parcel("DOCUMENTS", "Documents", false, new BigDecimal(weight),
+                BigDecimal.valueOf(32), BigDecimal.valueOf(24), BigDecimal.valueOf(2));
+    }
+}

@@ -3,6 +3,8 @@ package com.logiflow.delivery.application.idempotency;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.model.Address;
+import com.logiflow.delivery.domain.model.DeliveryPoint;
+import com.logiflow.delivery.domain.model.Parcel;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -21,20 +23,16 @@ public final class CommandFingerprint {
 
         add(digest, "CreateDelivery");
 
-        addAddress(digest, command.pickupAddress());
-        addAddress(digest, command.destinationAddress());
-
-        add(digest, command.parcel().description());
-
-        add(
-                digest,
-                command.parcel()
-                        .weightKg()
-                        .stripTrailingZeros()
-                        .toString()
-        );
-
-        add(digest, command.instructions());
+        addPoint(digest, command.pickup());
+        addPoint(digest, command.destination());
+        Parcel parcel = command.parcel();
+        add(digest, parcel.category());
+        add(digest, parcel.description());
+        add(digest, parcel.fragile().toString());
+        add(digest, parcel.weightKg().toString());
+        add(digest, parcel.lengthCm().toString());
+        add(digest, parcel.widthCm().toString());
+        add(digest, parcel.heightCm().toString());
 
         return HexFormat.of().formatHex(digest.digest());
     }
@@ -55,16 +53,20 @@ public final class CommandFingerprint {
         return HexFormat.of().formatHex(digest.digest());
     }
 
-    //
-    private static void addAddress(
-            MessageDigest digest,
-            Address address
-    ) {
+    private static void addPoint(MessageDigest digest, DeliveryPoint point) {
+        add(digest, point.contact().fullName());
+        add(digest, point.contact().phoneNumber());
+        Address address = point.address();
 
         add(digest, address.street());
         add(digest, address.city());
         add(digest, address.postalCode());
         add(digest, address.countryCode());
+        add(digest, address.hasCoordinates() ? address.latitude().toString() : null);
+        add(digest, address.hasCoordinates() ? address.longitude().toString() : null);
+        add(digest, point.timeWindow().startAt().toString());
+        add(digest, point.timeWindow().endAt().toString());
+        add(digest, point.instructions());
     }
 
     private static void add(

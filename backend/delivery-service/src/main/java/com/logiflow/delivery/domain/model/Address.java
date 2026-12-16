@@ -1,5 +1,6 @@
 package com.logiflow.delivery.domain.model;
 
+import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Set;
 
@@ -7,7 +8,9 @@ public record Address(
         String street,
         String city,
         String postalCode,
-        String countryCode
+        String countryCode,
+        BigDecimal latitude,
+        BigDecimal longitude
 ) {
 
     private static final Set<String> COUNTRY_CODES =
@@ -41,5 +44,22 @@ public record Address(
                     "Invalid country code"
             );
         }
+
+        if ((latitude == null) != (longitude == null)) {
+            throw new IllegalArgumentException("Both coordinates must be supplied together");
+        }
+
+        if (latitude != null) {
+            if (latitude.abs().compareTo(BigDecimal.valueOf(90)) > 0
+                    || longitude.abs().compareTo(BigDecimal.valueOf(180)) > 0) {
+                throw new IllegalArgumentException("Invalid geographic coordinates");
+            }
+            latitude = latitude.stripTrailingZeros();
+            longitude = longitude.stripTrailingZeros();
+        }
+    }
+
+    public boolean hasCoordinates() {
+        return latitude != null;
     }
 }
