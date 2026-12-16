@@ -89,7 +89,8 @@ class DeliveryWriteConsistencyIT {
                 UUID.randomUUID(),
                 delivery.id(),
                 actorId,
-                delivery.version()
+                delivery.version(),
+                CANCELLATION
         );
     }
 

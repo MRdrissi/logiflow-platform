@@ -29,6 +29,7 @@ public final class Delivery {
     private final UUID quoteId;
     private final Money price;
     private final DeliveryStatus status;
+    private final CancellationDetails cancellation;
     private final int version;
     private final Instant createdAt;
     private final Instant updatedAt;
@@ -43,6 +44,7 @@ public final class Delivery {
             UUID quoteId,
             Money price,
             DeliveryStatus status,
+            CancellationDetails cancellation,
             int version,
             Instant createdAt,
             Instant updatedAt
@@ -56,6 +58,7 @@ public final class Delivery {
         this.quoteId = quoteId;
         this.price = price;
         this.status = status;
+        this.cancellation = cancellation;
         this.version = version;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -175,7 +178,7 @@ public final class Delivery {
                 command.commandId()
         );
 
-        return new DeliveryCancelled(metadata);
+        return new DeliveryCancelled(metadata, command.cancellation());
     }
 
     // ==================================================
@@ -211,6 +214,7 @@ public final class Delivery {
                 event.quoteId(),
                 event.price(),
                 DeliveryStatus.REQUESTED,
+                null,
                 metadata.aggregateVersion(),
                 metadata.occurredAt(),
                 metadata.occurredAt()
@@ -235,7 +239,7 @@ public final class Delivery {
             );
         }
 
-        if (event instanceof DeliveryCancelled) {
+        if (event instanceof DeliveryCancelled cancelled) {
 
             if (status != DeliveryStatus.REQUESTED) {
                 throw new InvalidDeliveryStateException(
@@ -257,6 +261,7 @@ public final class Delivery {
                     quoteId,
                     price,
                     DeliveryStatus.CANCELLED,
+                    cancelled.cancellation(),
                     metadata.aggregateVersion(),
                     createdAt,
                     metadata.occurredAt()
@@ -351,6 +356,11 @@ public final class Delivery {
 
     public DeliveryStatus status() {
         return status;
+    }
+
+    // Null until the delivery is cancelled.
+    public CancellationDetails cancellation() {
+        return cancellation;
     }
 
     public int version() {

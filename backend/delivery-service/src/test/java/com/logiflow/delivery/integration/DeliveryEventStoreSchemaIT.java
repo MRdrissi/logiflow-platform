@@ -183,7 +183,9 @@ class DeliveryEventStoreSchemaIT {
                 2,
                 2,
                 "DeliveryCancelled",
-                "{}"
+                """
+                {"reason": "OTHER", "comment": "The recipient is unavailable."}
+                """
         );
 
         assertEquals(2, countEvents(deliveryId));

@@ -70,7 +70,8 @@ class JdbcDeliveryEventStoreIT {
                 UUID.randomUUID(),
                 delivery.id(),
                 CLIENT_ID,
-                delivery.version()
+                delivery.version(),
+                CANCELLATION
         );
 
         return delivery.cancel(
@@ -269,7 +270,8 @@ class JdbcDeliveryEventStoreIT {
                         CANCELLED_AT,
                         CLIENT_ID,
                         UUID.randomUUID()
-                )
+                ),
+                CANCELLATION
         );
 
         assertThrows(
@@ -328,7 +330,8 @@ class JdbcDeliveryEventStoreIT {
                         CANCELLED_AT,
                         CLIENT_ID,
                         UUID.randomUUID()
-                )
+                ),
+                CANCELLATION
         );
 
         assertThrows(

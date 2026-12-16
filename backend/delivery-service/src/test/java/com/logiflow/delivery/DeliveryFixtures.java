@@ -2,6 +2,8 @@ package com.logiflow.delivery;
 
 import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.model.Address;
+import com.logiflow.delivery.domain.model.CancellationDetails;
+import com.logiflow.delivery.domain.model.CancellationReason;
 import com.logiflow.delivery.domain.model.DeliveryPoint;
 import com.logiflow.delivery.domain.model.DeliveryPoint.Contact;
 import com.logiflow.delivery.domain.model.DeliveryPoint.TimeWindow;
@@ -43,6 +45,9 @@ public final class DeliveryFixtures {
     public static final Money PRICE = Money.mad(new BigDecimal("35"));
 
     public static final String REFERENCE = "LF-20270110-0042";
+
+    public static final CancellationDetails CANCELLATION = new CancellationDetails(
+            CancellationReason.OTHER, "The recipient is unavailable.");
 
     public static CreateDelivery createCommand(
             UUID commandId, String actorId,

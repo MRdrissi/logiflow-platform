@@ -367,7 +367,8 @@ class CreateDeliveryHandlerIT {
                 UUID.randomUUID(),
                 created.id(),
                 created.clientId(),
-                created.version()
+                created.version(),
+                CANCELLATION
         );
 
         DeliveryCancelled cancelled = created.cancel(

@@ -112,11 +112,14 @@ class DeliveryEventSerializerTest {
     void shouldSerializeAndDeserializeCancelledEvent() {
 
         DeliveryCancelled original =
-                new DeliveryCancelled(metadata(2, 2));
+                new DeliveryCancelled(metadata(2, 2), CANCELLATION);
 
         String payload = serializer.serialize(original);
 
-        assertEquals("{}", payload);
+        assertEquals(
+                "{\"reason\":\"OTHER\",\"comment\":\"The recipient is unavailable.\"}",
+                payload
+        );
 
         assertEquals(
                 original,
@@ -158,6 +161,24 @@ class DeliveryEventSerializerTest {
                                 DeliveryCancelled.TYPE,
                                 metadata(2, 2),
                                 "{\"reason\":\"invalid\"}"
+                        )
+                ),
+
+                () -> assertThrows(
+                        IllegalArgumentException.class,
+                        () -> serializer.deserialize(
+                                DeliveryCancelled.TYPE,
+                                metadata(2, 2),
+                                "{}"
+                        )
+                ),
+
+                () -> assertThrows(
+                        IllegalArgumentException.class,
+                        () -> serializer.deserialize(
+                                DeliveryCancelled.TYPE,
+                                metadata(2, 2),
+                                "{\"reason\":\"OTHER\",\"comment\":null}"
                         )
                 ),
 
