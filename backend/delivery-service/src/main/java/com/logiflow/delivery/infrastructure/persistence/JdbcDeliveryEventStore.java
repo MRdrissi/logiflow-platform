@@ -3,6 +3,7 @@ package com.logiflow.delivery.infrastructure.persistence;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
 import com.logiflow.delivery.domain.event.EventMetadata;
 import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
+import com.logiflow.delivery.domain.exception.UnsupportedEventSchemaException;
 import com.logiflow.delivery.domain.model.Delivery;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 
@@ -232,11 +233,24 @@ public class JdbcDeliveryEventStore
             int rowNumber
     ) throws SQLException {
 
+        UUID eventId = UUID.fromString(
+                resultSet.getString("EVENT_ID")
+        );
+
+        int schemaVersion =
+                resultSet.getInt("EVENT_SCHEMA_VERSION");
+
+        // Contract v2 §5: reject the schema before interpreting the payload.
+        if (schemaVersion != EventMetadata.SCHEMA_VERSION) {
+            throw new UnsupportedEventSchemaException(
+                    eventId,
+                    schemaVersion
+            );
+        }
+
         EventMetadata metadata = new EventMetadata(
 
-                UUID.fromString(
-                        resultSet.getString("EVENT_ID")
-                ),
+                eventId,
 
                 UUID.fromString(
                         resultSet.getString("DELIVERY_ID")
@@ -244,7 +258,7 @@ public class JdbcDeliveryEventStore
 
                 resultSet.getInt("AGGREGATE_VERSION"),
 
-                resultSet.getInt("EVENT_SCHEMA_VERSION"),
+                schemaVersion,
 
                 resultSet.getObject(
                         "OCCURRED_AT",
