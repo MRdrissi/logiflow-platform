@@ -1,13 +1,16 @@
 package com.logiflow.delivery;
 
+import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.model.Address;
 import com.logiflow.delivery.domain.model.DeliveryPoint;
 import com.logiflow.delivery.domain.model.DeliveryPoint.Contact;
 import com.logiflow.delivery.domain.model.DeliveryPoint.TimeWindow;
+import com.logiflow.delivery.domain.model.Money;
 import com.logiflow.delivery.domain.model.Parcel;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.UUID;
 
 public final class DeliveryFixtures {
 
@@ -33,6 +36,21 @@ public final class DeliveryFixtures {
     );
 
     public static final Parcel PARCEL = parcel("0.500");
+
+    public static final UUID QUOTE_ID =
+            UUID.fromString("09cb28f9-56af-4847-9286-21450964b61a");
+
+    public static final Money PRICE = Money.mad(new BigDecimal("35"));
+
+    public static final String REFERENCE = "LF-20270110-0042";
+
+    public static CreateDelivery createCommand(
+            UUID commandId, String actorId,
+            DeliveryPoint pickup, DeliveryPoint destination, Parcel parcel
+    ) {
+        return new CreateDelivery(commandId, actorId, QUOTE_ID,
+                pickup, destination, parcel, PRICE);
+    }
 
     public static Parcel parcel(String weight) {
         return new Parcel("DOCUMENTS", "Documents", false, new BigDecimal(weight),

@@ -23,6 +23,8 @@ public final class CommandFingerprint {
 
         add(digest, "CreateDelivery");
 
+        // Price is server-derived from the quote, so the quote ID covers it.
+        add(digest, command.quoteId().toString());
         addPoint(digest, command.pickup());
         addPoint(digest, command.destination());
         Parcel parcel = command.parcel();

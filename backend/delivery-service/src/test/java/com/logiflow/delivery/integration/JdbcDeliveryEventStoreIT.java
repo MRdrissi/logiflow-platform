@@ -47,7 +47,7 @@ class JdbcDeliveryEventStoreIT {
 
     private DeliveryCreated createEvent(UUID deliveryId) {
 
-        CreateDelivery command = new CreateDelivery(
+        CreateDelivery command = createCommand(
                 UUID.randomUUID(),
                 CLIENT_ID,
                 PICKUP,
@@ -58,6 +58,7 @@ class JdbcDeliveryEventStoreIT {
         return Delivery.create(
                 command,
                 deliveryId,
+                REFERENCE,
                 UUID.randomUUID(),
                 CREATED_AT
         );

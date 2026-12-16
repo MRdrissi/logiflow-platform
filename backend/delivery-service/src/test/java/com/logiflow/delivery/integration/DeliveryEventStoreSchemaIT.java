@@ -30,6 +30,7 @@ class DeliveryEventStoreSchemaIT {
     private static final String CREATED_PAYLOAD = """
             {
                 "clientId": "client-001",
+                "reference": "LF-20270110-0042",
                 "pickup": {
                     "contact": {"fullName": "Amal Test", "phoneNumber": "+212600000001"},
                     "address": {"street": "Avenue Mohammed V", "city": "Rabat",
@@ -47,7 +48,9 @@ class DeliveryEventStoreSchemaIT {
                 "parcel": {
                     "category": "DOCUMENTS", "description": "Documents", "fragile": false,
                     "weightKg": 0.5, "lengthCm": 32, "widthCm": 24, "heightCm": 2
-                }
+                },
+                "quoteId": "09cb28f9-56af-4847-9286-21450964b61a",
+                "price": {"amount": 35, "currency": "MAD"}
             }
             """;
 

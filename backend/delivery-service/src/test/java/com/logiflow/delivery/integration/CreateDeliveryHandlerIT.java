@@ -9,6 +9,7 @@ import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.model.Delivery;
 import com.logiflow.delivery.domain.model.DeliveryStatus;
+import com.logiflow.delivery.domain.model.Money;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 import static com.logiflow.delivery.DeliveryFixtures.*;
@@ -49,7 +51,7 @@ class CreateDeliveryHandlerIT {
             String weight
     ) {
 
-        return new CreateDelivery(
+        return createCommand(
                 commandId,
                 actorId,
                 PICKUP,
@@ -126,6 +128,95 @@ class CreateDeliveryHandlerIT {
         assertEquals(delivery.id(), persisted.id());
         assertEquals(delivery.status(), persisted.status());
         assertEquals(delivery.createdAt(), persisted.createdAt());
+    }
+
+    @Test
+    void shouldPersistConfirmedDataAndRestoreItOnReplay() {
+
+        CreateDelivery command = newCommand();
+
+        Delivery created = handler.handle(command).delivery();
+
+        assertTrue(created.reference().matches("LF-\\d{8}-\\d{4,}"));
+        assertEquals(QUOTE_ID, created.quoteId());
+        assertEquals(Money.mad(new BigDecimal("35.00")), created.price());
+
+        String storedPrice = jdbcTemplate.queryForObject(
+                """
+                SELECT JSON_VALUE(PAYLOAD, '$.price.amount')
+                       || ' ' || JSON_VALUE(PAYLOAD, '$.price.currency')
+                FROM DELIVERY_EVENTS
+                WHERE DELIVERY_ID = ?
+                  AND EVENT_TYPE = 'DeliveryCreated'
+                """,
+                String.class,
+                created.id().toString()
+        );
+
+        assertEquals("35 MAD", storedPrice);
+
+        // Rebuilt from Oracle only: no quote or price lookup is involved.
+        Delivery replayed = eventStore.load(created.id()).orElseThrow();
+
+        assertEquals(created.reference(), replayed.reference());
+        assertEquals(created.quoteId(), replayed.quoteId());
+        assertEquals(created.price(), replayed.price());
+        assertEquals(created.pickup(), replayed.pickup());
+        assertEquals(created.destination(), replayed.destination());
+        assertEquals(created.parcel(), replayed.parcel());
+    }
+
+    @Test
+    void shouldProduceSingleEventAndKeepReferenceAndPriceOnRetry() {
+
+        CreateDelivery command = newCommand();
+
+        CommandResult first = handler.handle(command);
+        CommandResult second = handler.handle(command);
+
+        assertTrue(second.replayed());
+        assertTrue(second.newEvent().isEmpty());
+
+        assertEquals(first.delivery().reference(), second.delivery().reference());
+        assertEquals(first.delivery().price(), second.delivery().price());
+        assertEquals(first.delivery().quoteId(), second.delivery().quoteId());
+
+        assertEquals(1, eventStore.loadEvents(first.delivery().id()).size());
+        assertEquals(1, countReceipts(command));
+    }
+
+    @Test
+    void shouldRejectSameKeyWithAnotherQuote() {
+
+        CreateDelivery original = newCommand();
+
+        CommandResult first = handler.handle(original);
+
+        CreateDelivery requoted = new CreateDelivery(
+                original.commandId(),
+                original.actorId(),
+                UUID.randomUUID(),
+                original.pickup(),
+                original.destination(),
+                original.parcel(),
+                original.price()
+        );
+
+        assertThrows(
+                IdempotencyConflictException.class,
+                () -> handler.handle(requoted)
+        );
+
+        assertEquals(1, eventStore.loadEvents(first.delivery().id()).size());
+    }
+
+    @Test
+    void shouldGenerateDistinctReferencesForDistinctCommands() {
+
+        Delivery first = handler.handle(newCommand()).delivery();
+        Delivery second = handler.handle(newCommand()).delivery();
+
+        assertNotEquals(first.reference(), second.reference());
     }
 
     @Test
