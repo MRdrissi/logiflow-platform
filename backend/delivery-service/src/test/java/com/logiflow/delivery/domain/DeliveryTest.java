@@ -10,6 +10,8 @@ import com.logiflow.delivery.domain.exception.DeliveryOwnershipException;
 import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.exception.InvalidDeliveryStateException;
 import com.logiflow.delivery.domain.model.Address;
+import com.logiflow.delivery.domain.model.CancellationDetails;
+import com.logiflow.delivery.domain.model.CancellationReason;
 import com.logiflow.delivery.domain.model.Delivery;
 import com.logiflow.delivery.domain.model.DeliveryPoint;
 import com.logiflow.delivery.domain.model.DeliveryStatus;
@@ -71,7 +73,8 @@ class DeliveryTest {
                 UUID.randomUUID(),
                 DELIVERY_ID,
                 actorId,
-                expectedVersion
+                expectedVersion,
+                CANCELLATION
         );
     }
 
@@ -118,6 +121,7 @@ class DeliveryTest {
         assertEquals(PRICE, delivery.price());
 
         assertEquals(DeliveryStatus.REQUESTED, delivery.status());
+        assertNull(delivery.cancellation());
         assertEquals(1, delivery.version());
         assertEquals(CREATED_AT, delivery.createdAt());
         assertEquals(CREATED_AT, delivery.updatedAt());
@@ -142,6 +146,7 @@ class DeliveryTest {
         assertEquals(command.commandId(), event.metadata().commandId());
         assertEquals(CLIENT_ID, event.metadata().actorId());
         assertEquals(CANCELLED_AT, event.metadata().occurredAt());
+        assertEquals(CANCELLATION, event.cancellation());
 
         assertEquals(DeliveryStatus.REQUESTED, delivery.status());
         assertEquals(1, delivery.version());
@@ -161,6 +166,7 @@ class DeliveryTest {
         Delivery cancelled = delivery.apply(event);
 
         assertEquals(DeliveryStatus.CANCELLED, cancelled.status());
+        assertEquals(CANCELLATION, cancelled.cancellation());
         assertEquals(2, cancelled.version());
         assertEquals(CREATED_AT, cancelled.createdAt());
         assertEquals(CANCELLED_AT, cancelled.updatedAt());
@@ -256,6 +262,8 @@ class DeliveryTest {
         assertEquals(PRICE, reconstructed.price());
 
         assertEquals(DeliveryStatus.CANCELLED, reconstructed.status());
+        assertEquals(CancellationReason.OTHER, reconstructed.cancellation().reason());
+        assertEquals("The recipient is unavailable.", reconstructed.cancellation().comment());
         assertEquals(2, reconstructed.version());
         assertEquals(CREATED_AT, reconstructed.createdAt());
         assertEquals(CANCELLED_AT, reconstructed.updatedAt());
@@ -303,7 +311,7 @@ class DeliveryTest {
         );
 
         DeliveryCancelled invalidEvent =
-                new DeliveryCancelled(metadata);
+                new DeliveryCancelled(metadata, CANCELLATION);
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -329,7 +337,7 @@ class DeliveryTest {
         );
 
         DeliveryCancelled invalidEvent =
-                new DeliveryCancelled(metadata);
+                new DeliveryCancelled(metadata, CANCELLATION);
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -424,6 +432,27 @@ class DeliveryTest {
         DeliveryCreated incomplete = new DeliveryCreated(createdEvent().metadata(), CLIENT_ID,
                 REFERENCE, unresolved, DESTINATION, PARCEL, QUOTE_ID, PRICE);
         assertThrows(IllegalArgumentException.class, () -> Delivery.rehydrate(List.of(incomplete)));
+    }
+
+    @Test
+    void requiresCancellationDetails() {
+        assertThrows(NullPointerException.class, () -> new CancelDelivery(
+                UUID.randomUUID(), DELIVERY_ID, CLIENT_ID, 1, null));
+        assertThrows(NullPointerException.class, () -> new DeliveryCancelled(
+                createdEvent().metadata(), null));
+    }
+
+    @Test
+    void recordsReasonWithoutComment() {
+        Delivery delivery = requestedDelivery();
+        CancellationDetails details = new CancellationDetails(CancellationReason.CHANGE_OF_PLANS, null);
+        DeliveryCancelled event = delivery.cancel(new CancelDelivery(
+                UUID.randomUUID(), DELIVERY_ID, CLIENT_ID, 1, details), UUID.randomUUID(), CANCELLED_AT);
+
+        Delivery cancelled = delivery.apply(event);
+
+        assertEquals(CancellationReason.CHANGE_OF_PLANS, cancelled.cancellation().reason());
+        assertNull(cancelled.cancellation().comment());
     }
 
     @Test

@@ -12,6 +12,8 @@ import com.logiflow.delivery.domain.exception.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.exception.DeliveryOwnershipException;
 import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.exception.InvalidDeliveryStateException;
+import com.logiflow.delivery.domain.model.CancellationDetails;
+import com.logiflow.delivery.domain.model.CancellationReason;
 import com.logiflow.delivery.domain.model.Delivery;
 import com.logiflow.delivery.domain.model.DeliveryStatus;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
@@ -76,7 +78,8 @@ class CancelDeliveryHandlerIT {
                 UUID.randomUUID(),
                 delivery.id(),
                 delivery.clientId(),
-                delivery.version()
+                delivery.version(),
+                CANCELLATION
         );
     }
 
@@ -182,6 +185,59 @@ class CancelDeliveryHandlerIT {
         assertEquals(1, countReceipts(command));
     }
 
+    @Test
+    void shouldPersistReasonAndCommentAndRestoreThemOnReplay() {
+
+        CancelDelivery command = newCommand();
+
+        Delivery cancelled = cancelHandler.handle(command).delivery();
+
+        assertEquals(CANCELLATION, cancelled.cancellation());
+
+        String storedPayload = jdbcTemplate.queryForObject(
+                """
+                SELECT JSON_VALUE(PAYLOAD, '$.reason')
+                       || '|' || JSON_VALUE(PAYLOAD, '$.comment')
+                FROM DELIVERY_EVENTS
+                WHERE DELIVERY_ID = ?
+                  AND EVENT_TYPE = 'DeliveryCancelled'
+                """,
+                String.class,
+                delivery.id().toString()
+        );
+
+        assertEquals("OTHER|The recipient is unavailable.", storedPayload);
+
+        Delivery replayed = eventStore.load(delivery.id()).orElseThrow();
+
+        assertEquals(DeliveryStatus.CANCELLED, replayed.status());
+        assertEquals(CANCELLATION, replayed.cancellation());
+        assertEquals(delivery.reference(), replayed.reference());
+        assertEquals(delivery.price(), replayed.price());
+    }
+
+    @Test
+    void shouldRecordListedReasonWithoutComment() {
+
+        CancelDelivery command = new CancelDelivery(
+                UUID.randomUUID(),
+                delivery.id(),
+                delivery.clientId(),
+                delivery.version(),
+                new CancellationDetails(CancellationReason.CHANGE_OF_PLANS, null)
+        );
+
+        cancelHandler.handle(command);
+
+        Delivery replayed = eventStore.load(delivery.id()).orElseThrow();
+
+        assertEquals(
+                CancellationReason.CHANGE_OF_PLANS,
+                replayed.cancellation().reason()
+        );
+        assertNull(replayed.cancellation().comment());
+    }
+
     // ==================================================
     // BUSINESS RULES
     // ==================================================
@@ -193,7 +249,8 @@ class CancelDeliveryHandlerIT {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 delivery.clientId(),
-                1
+                1,
+                CANCELLATION
         );
 
         assertThrows(
@@ -219,7 +276,8 @@ class CancelDeliveryHandlerIT {
                 UUID.randomUUID(),
                 delivery.id(),
                 UUID.randomUUID().toString(),
-                1
+                1,
+                CANCELLATION
         );
 
         assertThrows(
@@ -239,7 +297,8 @@ class CancelDeliveryHandlerIT {
                 UUID.randomUUID(),
                 delivery.id(),
                 delivery.clientId(),
-                2
+                2,
+                CANCELLATION
         );
 
         assertThrows(
@@ -261,7 +320,8 @@ class CancelDeliveryHandlerIT {
                 UUID.randomUUID(),
                 delivery.id(),
                 delivery.clientId(),
-                2
+                2,
+                CANCELLATION
         );
 
         assertThrows(
@@ -312,6 +372,11 @@ class CancelDeliveryHandlerIT {
 
         assertEquals(2, second.delivery().version());
 
+        assertEquals(
+                first.delivery().cancellation(),
+                second.delivery().cancellation()
+        );
+
         assertEquals(1, countReceipts(command));
 
         assertEquals(
@@ -331,7 +396,8 @@ class CancelDeliveryHandlerIT {
                 original.commandId(),
                 original.deliveryId(),
                 original.actorId(),
-                2
+                2,
+                CANCELLATION
         );
 
         assertThrows(
@@ -358,7 +424,8 @@ class CancelDeliveryHandlerIT {
                 original.commandId(),
                 UUID.randomUUID(),
                 original.actorId(),
-                original.expectedVersion()
+                original.expectedVersion(),
+                CANCELLATION
         );
 
         assertThrows(
@@ -381,7 +448,8 @@ class CancelDeliveryHandlerIT {
                 createCommand.commandId(),
                 delivery.id(),
                 delivery.clientId(),
-                1
+                1,
+                CANCELLATION
         );
 
         assertThrows(
@@ -392,6 +460,53 @@ class CancelDeliveryHandlerIT {
         assertEquals(1, countReceipts(command));
 
         assertRequestedDelivery();
+    }
+
+    @Test
+    void shouldRejectSameKeyWithDifferentReasonOrComment() {
+
+        CancelDelivery original = newCommand();
+
+        cancelHandler.handle(original);
+
+        CancelDelivery otherReason = new CancelDelivery(
+                original.commandId(),
+                original.deliveryId(),
+                original.actorId(),
+                original.expectedVersion(),
+                new CancellationDetails(
+                        CancellationReason.CHANGE_OF_PLANS,
+                        original.cancellation().comment()
+                )
+        );
+
+        CancelDelivery otherComment = new CancelDelivery(
+                original.commandId(),
+                original.deliveryId(),
+                original.actorId(),
+                original.expectedVersion(),
+                new CancellationDetails(
+                        CancellationReason.OTHER,
+                        "Another comment"
+                )
+        );
+
+        assertThrows(
+                IdempotencyConflictException.class,
+                () -> cancelHandler.handle(otherReason)
+        );
+
+        assertThrows(
+                IdempotencyConflictException.class,
+                () -> cancelHandler.handle(otherComment)
+        );
+
+        assertEquals(1, countReceipts(original));
+
+        assertEquals(
+                2,
+                eventStore.loadEvents(delivery.id()).size()
+        );
     }
 
     // ==================================================

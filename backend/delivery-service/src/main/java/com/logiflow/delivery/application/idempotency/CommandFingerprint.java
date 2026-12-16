@@ -52,6 +52,9 @@ public final class CommandFingerprint {
                 Integer.toString(command.expectedVersion())
         );
 
+        add(digest, command.cancellation().reason().name());
+        add(digest, command.cancellation().comment());
+
         return HexFormat.of().formatHex(digest.digest());
     }
 

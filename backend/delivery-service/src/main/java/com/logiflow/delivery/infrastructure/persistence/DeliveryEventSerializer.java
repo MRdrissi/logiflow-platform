@@ -4,13 +4,15 @@ import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
 import com.logiflow.delivery.domain.event.EventMetadata;
+import com.logiflow.delivery.domain.model.CancellationDetails;
+import com.logiflow.delivery.domain.model.CancellationReason;
 import com.logiflow.delivery.domain.model.DeliveryPoint;
 import com.logiflow.delivery.domain.model.Money;
 import com.logiflow.delivery.domain.model.Parcel;
 
 import org.springframework.stereotype.Component;
 
-import tools.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Objects;
@@ -42,8 +44,15 @@ public class DeliveryEventSerializer {
             return jsonMapper.writeValueAsString(payload);
         }
 
-        if (event instanceof DeliveryCancelled) {
-            return "{}";
+        if (event instanceof DeliveryCancelled cancelled) {
+
+            DeliveryCancelledPayload payload =
+                    new DeliveryCancelledPayload(
+                            cancelled.cancellation().reason(),
+                            cancelled.cancellation().comment()
+                    );
+
+            return jsonMapper.writeValueAsString(payload);
         }
 
         throw new IllegalArgumentException(
@@ -80,10 +89,8 @@ public class DeliveryEventSerializer {
             String payload
     ) {
 
-        DeliveryCreatedPayload data = jsonMapper.readValue(
-                payload,
-                DeliveryCreatedPayload.class
-        );
+        DeliveryCreatedPayload data =
+                read(payload, DeliveryCreatedPayload.class);
 
         if (data == null) {
             throw new IllegalArgumentException(
@@ -108,15 +115,36 @@ public class DeliveryEventSerializer {
             String payload
     ) {
 
-        JsonNode data = jsonMapper.readTree(payload);
+        DeliveryCancelledPayload data =
+                read(payload, DeliveryCancelledPayload.class);
 
-        if (data == null || !data.isObject() || !data.isEmpty()) {
+        if (data == null) {
             throw new IllegalArgumentException(
-                    "Cancellation payload must be an empty JSON object"
+                    "Cancellation payload cannot be null"
             );
         }
 
-        return new DeliveryCancelled(metadata);
+        return new DeliveryCancelled(
+                metadata,
+                new CancellationDetails(data.reason(), data.comment())
+        );
+    }
+
+    // Malformed JSON or an unknown code is an invalid stored payload, not a technical failure.
+    private <T> T read(String payload, Class<T> type) {
+        try {
+            return jsonMapper.readValue(payload, type);
+        } catch (JacksonException exception) {
+            throw new IllegalArgumentException(
+                    "Invalid event payload", exception
+            );
+        }
+    }
+
+    private record DeliveryCancelledPayload(
+            CancellationReason reason,
+            String comment
+    ) {
     }
 
     private record DeliveryCreatedPayload(

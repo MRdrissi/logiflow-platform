@@ -1,6 +1,9 @@
 package com.logiflow.delivery.application.idempotency;
 
+import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
+import com.logiflow.delivery.domain.model.CancellationDetails;
+import com.logiflow.delivery.domain.model.CancellationReason;
 import com.logiflow.delivery.domain.model.DeliveryPoint;
 import com.logiflow.delivery.domain.model.Money;
 import com.logiflow.delivery.domain.model.Parcel;
@@ -17,6 +20,25 @@ class CommandFingerprintTest {
     private String fingerprint(DeliveryPoint pickup, DeliveryPoint destination, Parcel parcel) {
         return CommandFingerprint.forCreate(createCommand(
                 UUID.randomUUID(), "client", pickup, destination, parcel));
+    }
+
+    private static final UUID DELIVERY_ID = UUID.randomUUID();
+
+    private String cancelFingerprint(CancellationReason reason, String comment) {
+        return CommandFingerprint.forCancel(new CancelDelivery(UUID.randomUUID(), DELIVERY_ID,
+                "client", 1, new CancellationDetails(reason, comment)));
+    }
+
+    @Test
+    void distinguishesCancellationReasonAndComment() {
+        String original = cancelFingerprint(CancellationReason.OTHER, "The recipient is unavailable.");
+        assertEquals(original, cancelFingerprint(CancellationReason.OTHER, "The recipient is unavailable."));
+        assertNotEquals(original, cancelFingerprint(CancellationReason.OTHER, "Another comment"));
+        assertNotEquals(original, cancelFingerprint(
+                CancellationReason.CHANGE_OF_PLANS, "The recipient is unavailable."));
+        assertEquals(cancelFingerprint(CancellationReason.CHANGE_OF_PLANS, null),
+                cancelFingerprint(CancellationReason.CHANGE_OF_PLANS, " "));
+        assertEquals(original, cancelFingerprint(CancellationReason.OTHER, "  The recipient is unavailable. \n"));
     }
 
     @Test
