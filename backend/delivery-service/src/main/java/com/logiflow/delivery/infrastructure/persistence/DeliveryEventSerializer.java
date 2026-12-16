@@ -98,6 +98,14 @@ public class DeliveryEventSerializer {
             );
         }
 
+        // A stored payload missing schema 2 data is invalid, not a programming error.
+        if (data.pickup() == null || data.destination() == null || data.parcel() == null
+                || data.quoteId() == null || data.price() == null) {
+            throw new IllegalArgumentException(
+                    "Creation payload is incomplete for schema " + metadata.eventSchemaVersion()
+            );
+        }
+
         return new DeliveryCreated(
                 metadata,
                 data.clientId(),
