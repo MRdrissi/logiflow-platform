@@ -58,7 +58,7 @@ class CancelDeliveryHandlerIT {
     @BeforeEach
     void setup() {
 
-        createCommand = new CreateDelivery(
+        createCommand = createCommand(
                 UUID.randomUUID(),
                 UUID.randomUUID().toString(),
                 PICKUP,

@@ -2,9 +2,11 @@ package com.logiflow.delivery.application.idempotency;
 
 import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.model.DeliveryPoint;
+import com.logiflow.delivery.domain.model.Money;
 import com.logiflow.delivery.domain.model.Parcel;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 import static com.logiflow.delivery.DeliveryFixtures.*;
@@ -13,8 +15,18 @@ import static org.junit.jupiter.api.Assertions.*;
 class CommandFingerprintTest {
 
     private String fingerprint(DeliveryPoint pickup, DeliveryPoint destination, Parcel parcel) {
-        return CommandFingerprint.forCreate(new CreateDelivery(
+        return CommandFingerprint.forCreate(createCommand(
                 UUID.randomUUID(), "client", pickup, destination, parcel));
+    }
+
+    @Test
+    void includesQuoteIdButNotServerDerivedPrice() {
+        String original = fingerprint(PICKUP, DESTINATION, PARCEL);
+        assertNotEquals(original, CommandFingerprint.forCreate(new CreateDelivery(
+                UUID.randomUUID(), "client", UUID.randomUUID(), PICKUP, DESTINATION, PARCEL, PRICE)));
+        assertEquals(original, CommandFingerprint.forCreate(new CreateDelivery(
+                UUID.randomUUID(), "client", QUOTE_ID, PICKUP, DESTINATION, PARCEL,
+                Money.mad(new BigDecimal("40")))));
     }
 
     @Test

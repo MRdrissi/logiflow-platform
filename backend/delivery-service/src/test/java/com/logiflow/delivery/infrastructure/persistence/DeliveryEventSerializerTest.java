@@ -39,16 +39,22 @@ class DeliveryEventSerializerTest {
         DeliveryCreated original = new DeliveryCreated(
                 metadata(1, 2),
                 "client-001",
+                REFERENCE,
                 PICKUP,
                 DESTINATION,
-                PARCEL
+                PARCEL,
+                QUOTE_ID,
+                PRICE
         );
 
         String payload = serializer.serialize(original);
 
         assertTrue(payload.contains("\"clientId\""));
+        assertTrue(payload.contains("\"reference\":\"LF-20270110-0042\""));
         assertTrue(payload.contains("\"pickup\""));
         assertTrue(payload.contains("\"parcel\""));
+        assertTrue(payload.contains("\"quoteId\":\"" + QUOTE_ID + "\""));
+        assertTrue(payload.contains("\"price\":{\"amount\":35.00,\"currency\":\"MAD\"}"));
 
         assertFalse(payload.contains("\"metadata\""));
         assertFalse(payload.contains("\"eventId\""));
@@ -64,6 +70,42 @@ class DeliveryEventSerializerTest {
         );
 
         assertEquals(original, reconstructed);
+    }
+
+    @Test
+    void shouldRestorePriceWithoutRecalculation() {
+
+        DeliveryCreated original = new DeliveryCreated(metadata(1, 2), "client-001",
+                REFERENCE, PICKUP, DESTINATION, PARCEL, QUOTE_ID, PRICE);
+        String stored = serializer.serialize(original);
+
+        DeliveryCreated replayed = assertInstanceOf(DeliveryCreated.class,
+                serializer.deserialize(DeliveryCreated.TYPE, original.metadata(), stored));
+
+        assertEquals(PRICE, replayed.price());
+        assertEquals(stored, serializer.serialize(replayed));
+    }
+
+    @Test
+    void shouldRejectCreationPayloadWithoutConfirmedData() {
+
+        DeliveryCreated original = new DeliveryCreated(metadata(1, 2), "client-001",
+                REFERENCE, PICKUP, DESTINATION, PARCEL, QUOTE_ID, PRICE);
+        String payload = serializer.serialize(original);
+
+        for (String field : new String[] {
+                ",\"quoteId\":\"" + QUOTE_ID + "\"",
+                ",\"price\":{\"amount\":35.00,\"currency\":\"MAD\"}",
+                "\"reference\":\"" + REFERENCE + "\","}) {
+            assertTrue(payload.contains(field), field);
+            String incomplete = payload.replace(field, "");
+            assertThrows(RuntimeException.class, () -> serializer.deserialize(
+                    DeliveryCreated.TYPE, original.metadata(), incomplete), field);
+        }
+
+        String otherCurrency = payload.replace("\"MAD\"", "\"EUR\"");
+        assertThrows(RuntimeException.class, () -> serializer.deserialize(
+                DeliveryCreated.TYPE, original.metadata(), otherCurrency));
     }
 
     @Test

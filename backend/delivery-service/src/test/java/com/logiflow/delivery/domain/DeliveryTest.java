@@ -1,5 +1,6 @@
 package com.logiflow.delivery.domain;
 
+import com.logiflow.delivery.DeliveryFixtures;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
@@ -37,7 +38,7 @@ class DeliveryTest {
 
     private CreateDelivery createCommand() {
 
-        return new CreateDelivery(
+        return DeliveryFixtures.createCommand(
                 UUID.randomUUID(),
                 CLIENT_ID,
                 PICKUP,
@@ -51,6 +52,7 @@ class DeliveryTest {
         return Delivery.create(
                 createCommand(),
                 DELIVERY_ID,
+                REFERENCE,
                 UUID.randomUUID(),
                 CREATED_AT
         );
@@ -82,6 +84,7 @@ class DeliveryTest {
         DeliveryCreated event = Delivery.create(
                 command,
                 DELIVERY_ID,
+                REFERENCE,
                 eventId,
                 CREATED_AT
         );
@@ -94,6 +97,9 @@ class DeliveryTest {
         assertEquals(2, event.metadata().eventSchemaVersion());
         assertEquals(CLIENT_ID, event.clientId());
         assertEquals(CLIENT_ID, event.metadata().actorId());
+        assertEquals(REFERENCE, event.reference());
+        assertEquals(QUOTE_ID, event.quoteId());
+        assertEquals(PRICE, event.price());
     }
 
     @Test
@@ -107,6 +113,9 @@ class DeliveryTest {
         assertEquals(DESTINATION, delivery.destination());
         assertEquals(PARCEL, delivery.parcel());
         assertEquals("Call before arrival", delivery.pickup().instructions());
+        assertEquals(REFERENCE, delivery.reference());
+        assertEquals(QUOTE_ID, delivery.quoteId());
+        assertEquals(PRICE, delivery.price());
 
         assertEquals(DeliveryStatus.REQUESTED, delivery.status());
         assertEquals(1, delivery.version());
@@ -159,6 +168,9 @@ class DeliveryTest {
         assertEquals(delivery.id(), cancelled.id());
         assertEquals(delivery.clientId(), cancelled.clientId());
         assertEquals(delivery.parcel(), cancelled.parcel());
+        assertEquals(delivery.reference(), cancelled.reference());
+        assertEquals(delivery.quoteId(), cancelled.quoteId());
+        assertEquals(delivery.price(), cancelled.price());
 
         assertEquals(DeliveryStatus.REQUESTED, delivery.status());
     }
@@ -239,6 +251,9 @@ class DeliveryTest {
         assertEquals(DESTINATION, reconstructed.destination());
         assertEquals(PARCEL, reconstructed.parcel());
         assertEquals("Call before arrival", reconstructed.pickup().instructions());
+        assertEquals(REFERENCE, reconstructed.reference());
+        assertEquals(QUOTE_ID, reconstructed.quoteId());
+        assertEquals(PRICE, reconstructed.price());
 
         assertEquals(DeliveryStatus.CANCELLED, reconstructed.status());
         assertEquals(2, reconstructed.version());
@@ -353,9 +368,12 @@ class DeliveryTest {
                         UUID.randomUUID()
                 ),
                 CLIENT_ID,
+                REFERENCE,
                 PICKUP,
                 DESTINATION,
-                PARCEL
+                PARCEL,
+                QUOTE_ID,
+                PRICE
         );
 
         assertThrows(
@@ -377,10 +395,10 @@ class DeliveryTest {
     void rejectsDestinationClosingBeforePickupStarts() {
         assertThrows(IllegalArgumentException.class,
                 () -> Delivery.validateOrder(DESTINATION, PICKUP, PARCEL));
-        CreateDelivery reversed = new CreateDelivery(
+        CreateDelivery reversed = DeliveryFixtures.createCommand(
                 UUID.randomUUID(), CLIENT_ID, DESTINATION, PICKUP, PARCEL);
         assertThrows(IllegalArgumentException.class,
-                () -> Delivery.create(reversed, DELIVERY_ID, UUID.randomUUID(), CREATED_AT));
+                () -> Delivery.create(reversed, DELIVERY_ID, REFERENCE, UUID.randomUUID(), CREATED_AT));
     }
 
     @Test
@@ -399,12 +417,33 @@ class DeliveryTest {
                 new Address("Street", "Rabat", null, "MA", null, null),
                 PICKUP.timeWindow(), null);
         Delivery.validateOrder(unresolved, DESTINATION, PARCEL);
-        CreateDelivery command = new CreateDelivery(
+        CreateDelivery command = DeliveryFixtures.createCommand(
                 UUID.randomUUID(), CLIENT_ID, unresolved, DESTINATION, PARCEL);
         assertThrows(IllegalArgumentException.class,
-                () -> Delivery.create(command, DELIVERY_ID, UUID.randomUUID(), CREATED_AT));
-        DeliveryCreated incomplete = new DeliveryCreated(
-                createdEvent().metadata(), CLIENT_ID, unresolved, DESTINATION, PARCEL);
+                () -> Delivery.create(command, DELIVERY_ID, REFERENCE, UUID.randomUUID(), CREATED_AT));
+        DeliveryCreated incomplete = new DeliveryCreated(createdEvent().metadata(), CLIENT_ID,
+                REFERENCE, unresolved, DESTINATION, PARCEL, QUOTE_ID, PRICE);
         assertThrows(IllegalArgumentException.class, () -> Delivery.rehydrate(List.of(incomplete)));
+    }
+
+    @Test
+    void requiresConfirmedQuoteAndPrice() {
+        assertThrows(NullPointerException.class, () -> new CreateDelivery(
+                UUID.randomUUID(), CLIENT_ID, null, PICKUP, DESTINATION, PARCEL, PRICE));
+        assertThrows(NullPointerException.class, () -> new CreateDelivery(
+                UUID.randomUUID(), CLIENT_ID, QUOTE_ID, PICKUP, DESTINATION, PARCEL, null));
+    }
+
+    @Test
+    void requiresReferenceAndConfirmedDataInCreationEvent() {
+        EventMetadata metadata = createdEvent().metadata();
+        assertThrows(IllegalArgumentException.class, () -> Delivery.create(
+                createCommand(), DELIVERY_ID, " ", UUID.randomUUID(), CREATED_AT));
+        assertThrows(IllegalArgumentException.class, () -> new DeliveryCreated(metadata, CLIENT_ID,
+                null, PICKUP, DESTINATION, PARCEL, QUOTE_ID, PRICE));
+        assertThrows(NullPointerException.class, () -> new DeliveryCreated(metadata, CLIENT_ID,
+                REFERENCE, PICKUP, DESTINATION, PARCEL, null, PRICE));
+        assertThrows(NullPointerException.class, () -> new DeliveryCreated(metadata, CLIENT_ID,
+                REFERENCE, PICKUP, DESTINATION, PARCEL, QUOTE_ID, null));
     }
 }

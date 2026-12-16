@@ -7,6 +7,7 @@ import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.model.Delivery;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
+import com.logiflow.delivery.domain.repository.DeliveryReferenceGenerator;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -25,13 +26,16 @@ public class CreateDeliveryHandler {
 
     private final DeliveryEventStore eventStore;
     private final CommandIdempotency idempotency;
+    private final DeliveryReferenceGenerator referenceGenerator;
 
     public CreateDeliveryHandler(
             DeliveryEventStore eventStore,
-            CommandIdempotency idempotency
+            CommandIdempotency idempotency,
+            DeliveryReferenceGenerator referenceGenerator
     ) {
         this.eventStore = eventStore;
         this.idempotency = idempotency;
+        this.referenceGenerator = referenceGenerator;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -61,11 +65,15 @@ public class CreateDeliveryHandler {
             return replay.get();
         }
 
+        // Generated only for a fresh command: a retry keeps the original reference.
+        Instant occurredAt = Instant.now();
+
         DeliveryCreated event = Delivery.create(
                 command,
                 deliveryId,
+                referenceGenerator.nextReference(occurredAt),
                 UUID.randomUUID(),
-                Instant.now()
+                occurredAt
         );
 
         eventStore.append(event);

@@ -5,6 +5,7 @@ import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
 import com.logiflow.delivery.domain.event.EventMetadata;
 import com.logiflow.delivery.domain.model.DeliveryPoint;
+import com.logiflow.delivery.domain.model.Money;
 import com.logiflow.delivery.domain.model.Parcel;
 
 import org.springframework.stereotype.Component;
@@ -13,6 +14,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Objects;
+import java.util.UUID;
 
 @Component
 public class DeliveryEventSerializer {
@@ -29,9 +31,12 @@ public class DeliveryEventSerializer {
             DeliveryCreatedPayload payload =
                     new DeliveryCreatedPayload(
                             created.clientId(),
+                            created.reference(),
                             created.pickup(),
                             created.destination(),
-                            created.parcel()
+                            created.parcel(),
+                            created.quoteId(),
+                            created.price()
                     );
 
             return jsonMapper.writeValueAsString(payload);
@@ -89,9 +94,12 @@ public class DeliveryEventSerializer {
         return new DeliveryCreated(
                 metadata,
                 data.clientId(),
+                data.reference(),
                 data.pickup(),
                 data.destination(),
-                data.parcel()
+                data.parcel(),
+                data.quoteId(),
+                data.price()
         );
     }
 
@@ -113,9 +121,12 @@ public class DeliveryEventSerializer {
 
     private record DeliveryCreatedPayload(
             String clientId,
+            String reference,
             DeliveryPoint pickup,
             DeliveryPoint destination,
-            Parcel parcel
+            Parcel parcel,
+            UUID quoteId,
+            Money price
     ) {
     }
 }

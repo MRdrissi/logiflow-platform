@@ -22,9 +22,12 @@ public final class Delivery {
 
     private final UUID id;
     private final String clientId;
+    private final String reference;
     private final DeliveryPoint pickup;
     private final DeliveryPoint destination;
     private final Parcel parcel;
+    private final UUID quoteId;
+    private final Money price;
     private final DeliveryStatus status;
     private final int version;
     private final Instant createdAt;
@@ -33,9 +36,12 @@ public final class Delivery {
     private Delivery(
             UUID id,
             String clientId,
+            String reference,
             DeliveryPoint pickup,
             DeliveryPoint destination,
             Parcel parcel,
+            UUID quoteId,
+            Money price,
             DeliveryStatus status,
             int version,
             Instant createdAt,
@@ -43,9 +49,12 @@ public final class Delivery {
     ) {
         this.id = id;
         this.clientId = clientId;
+        this.reference = reference;
         this.pickup = pickup;
         this.destination = destination;
         this.parcel = parcel;
+        this.quoteId = quoteId;
+        this.price = price;
         this.status = status;
         this.version = version;
         this.createdAt = createdAt;
@@ -94,6 +103,7 @@ public final class Delivery {
     public static DeliveryCreated create(
             CreateDelivery command,
             UUID deliveryId,
+            String reference,
             UUID eventId,
             Instant occurredAt
     ) {
@@ -115,9 +125,12 @@ public final class Delivery {
         return new DeliveryCreated(
                 metadata,
                 command.actorId(),
+                reference,
                 command.pickup(),
                 command.destination(),
-                command.parcel()
+                command.parcel(),
+                command.quoteId(),
+                command.price()
         );
     }
 
@@ -191,9 +204,12 @@ public final class Delivery {
         return new Delivery(
                 metadata.deliveryId(),
                 event.clientId(),
+                event.reference(),
                 event.pickup(),
                 event.destination(),
                 event.parcel(),
+                event.quoteId(),
+                event.price(),
                 DeliveryStatus.REQUESTED,
                 metadata.aggregateVersion(),
                 metadata.occurredAt(),
@@ -234,9 +250,12 @@ public final class Delivery {
             return new Delivery(
                     id,
                     clientId,
+                    reference,
                     pickup,
                     destination,
                     parcel,
+                    quoteId,
+                    price,
                     DeliveryStatus.CANCELLED,
                     metadata.aggregateVersion(),
                     createdAt,
@@ -306,6 +325,10 @@ public final class Delivery {
         return clientId;
     }
 
+    public String reference() {
+        return reference;
+    }
+
     public DeliveryPoint pickup() {
         return pickup;
     }
@@ -316,6 +339,14 @@ public final class Delivery {
 
     public Parcel parcel() {
         return parcel;
+    }
+
+    public UUID quoteId() {
+        return quoteId;
+    }
+
+    public Money price() {
+        return price;
     }
 
     public DeliveryStatus status() {

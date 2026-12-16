@@ -72,7 +72,7 @@ class DeliveryWriteConsistencyIT {
 
     private CreateDelivery newCreateCommand() {
 
-        return new CreateDelivery(
+        return createCommand(
                 UUID.randomUUID(),
                 actorId,
                 PICKUP,
