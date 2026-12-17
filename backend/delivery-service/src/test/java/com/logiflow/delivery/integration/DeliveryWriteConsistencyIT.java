@@ -39,7 +39,8 @@ import static com.logiflow.delivery.DeliveryFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.NONE
+        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        properties = "eureka.client.enabled=false"
 )
 class DeliveryWriteConsistencyIT {
 

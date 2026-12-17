@@ -50,7 +50,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * with every transaction really committed in Oracle.
  */
 @SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.NONE
+        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        properties = "eureka.client.enabled=false"
 )
 class DeliveryIdempotencyRecoveryIT {
 

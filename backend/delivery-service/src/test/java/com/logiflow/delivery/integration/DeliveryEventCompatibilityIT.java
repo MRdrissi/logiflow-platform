@@ -36,7 +36,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * rejected without being rewritten. Valid histories replay deterministically.
  */
 @SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.NONE
+        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        properties = "eureka.client.enabled=false"
 )
 @Transactional
 class DeliveryEventCompatibilityIT {
