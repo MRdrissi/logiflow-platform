@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.net.URI;
@@ -20,13 +21,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
                 "spring.autoconfigure.exclude=" +
                         "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration",
                 "spring.flyway.enabled=false",
-                "spring.datasource.password=unused"
+                "spring.datasource.password=unused",
+                "eureka.client.enabled=false"
         }
 )
 class DeliveryServiceApplicationTests {
 
     @MockitoBean
     private JdbcTemplate jdbcTemplate;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
 
     @LocalServerPort
     private int port;
