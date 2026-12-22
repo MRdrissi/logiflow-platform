@@ -114,7 +114,30 @@ flutter analyze
 flutter test
 ```
 
-## 6. Development Guidelines
+## 6. Docker
+
+The multi-stage `Dockerfile` runs the tests, builds Flutter Web
+and serves it with a non-root Nginx on port 6062.
+
+From the repository root:
+
+```powershell
+docker compose up -d --build --wait flutter-web
+```
+
+The API Gateway and Keycloak URLs are compiled into the
+application: rebuild the image after changing them.
+Never pass secrets as build arguments.
+
+The container and `flutter run` share port 6062.
+Stop the container before local development or before
+running the scripts in `tests/oidc/`:
+
+```powershell
+docker compose stop flutter-web
+```
+
+## 7. Development Guidelines
 
 - Maintain a single codebase for Android, iOS and Web.
 - Use Flutter Web for daily development.

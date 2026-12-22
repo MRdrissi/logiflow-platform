@@ -1,0 +1,14 @@
+build/
+.dart_tool/
+.flutter-plugins-dependencies
+android/
+ios/
+.idea/
+*.iml
+.git/
+.env
+.env.*
+*.log
+Dockerfile
+.dockerignore
+README.md
