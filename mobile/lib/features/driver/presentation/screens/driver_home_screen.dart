@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import '../../../../core/widgets/workspace_shell.dart';
 
 class DriverHomeScreen extends StatelessWidget {
+  final Widget profileCard;
   final int refreshCount;
   final VoidCallback onRefresh;
   final VoidCallback onSignOut;
 
   const DriverHomeScreen({
     super.key,
+    required this.profileCard,
     required this.refreshCount,
     required this.onRefresh,
     required this.onSignOut,
@@ -24,6 +26,7 @@ class DriverHomeScreen extends StatelessWidget {
       activityTitle: 'Assigned deliveries',
       activityDescription: 'View your delivery assignments.',
       activityIcon: Icons.local_shipping_outlined,
+      profileCard: profileCard,
       refreshCount: refreshCount,
       onRefresh: onRefresh,
       onSignOut: onSignOut,

@@ -96,6 +96,22 @@ class SessionController extends ChangeNotifier {
     retry: refresh,
   );
 
+  /// Renews the access token without leaving the current screen.
+  ///
+  /// Returns null when renewal fails. An ended Keycloak session is
+  /// handled by [_onEvent], which returns the user to the login screen.
+  Future<String?> renewAccessToken() async {
+    if (_busy || _disposed || _status != SessionStatus.signedIn) return null;
+
+    try {
+      await _service!.refresh();
+
+      return accessToken;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> signOut() => _run(
     action: () => _service!.signOut(),
     loadingMessage: 'Signing out...',

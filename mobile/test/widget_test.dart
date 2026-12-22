@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:oidc/oidc.dart';
 
 import 'package:mobile/app.dart';
@@ -13,6 +15,7 @@ class FakeOidcService implements OidcService {
     this.restoreSession = false,
     this.failInitialization = false,
     this.failSignIn = false,
+    this.endedSession = false,
     this.signInGate,
     List<String> roles = const ['CLIENT'],
   }) : _roles = List<String>.of(roles);
@@ -20,6 +23,7 @@ class FakeOidcService implements OidcService {
   final bool restoreSession;
   final bool failInitialization;
   final bool failSignIn;
+  final bool endedSession;
   final Completer<void>? signInGate;
 
   final _userController = StreamController<OidcUser?>.broadcast();
@@ -86,6 +90,21 @@ class FakeOidcService implements OidcService {
 
   @override
   Future<void> refresh() async {
+    if (endedSession) {
+      final error = StateError('Session ended');
+
+      _eventController.add(
+        OidcTokenRefreshFailedEvent.now(
+          error: error,
+          source: OidcTokenRefreshSource.manual,
+          kind: OidcTokenRefreshFailureKind.terminal,
+          willRetry: false,
+        ),
+      );
+
+      throw error;
+    }
+
     _renewals++;
     _token = _createToken();
   }
@@ -115,8 +134,30 @@ class FakeOidcService implements OidcService {
   }
 }
 
-Future<void> startApp(WidgetTester tester, FakeOidcService service) async {
-  await tester.pumpWidget(LogiFlowApp(createService: () => service));
+http.Response profileResponse(String username, String role) {
+  return http.Response(
+    jsonEncode({
+      'subject': 'test-subject',
+      'username': username,
+      'roles': [role],
+    }),
+    200,
+  );
+}
+
+Future<void> startApp(
+  WidgetTester tester,
+  FakeOidcService service, {
+  MockClientHandler? gateway,
+}) async {
+  await tester.pumpWidget(
+    LogiFlowApp(
+      createService: () => service,
+      createHttpClient: () => MockClient(
+        gateway ?? (_) async => profileResponse('client1', 'CLIENT'),
+      ),
+    ),
+  );
 
   await tester.pumpAndSettle();
 }
@@ -193,6 +234,7 @@ void main() {
 
     expect(find.text('0'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Refresh session'));
     await tester.tap(find.text('Refresh session'));
     await tester.pumpAndSettle();
 
@@ -345,5 +387,83 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Client Dashboard'), findsOneWidget);
+  });
+
+  // --------------------------------------------------
+  // Backend identity
+  // --------------------------------------------------
+
+  testWidgets('Displays the identity verified by the backend', (tester) async {
+    await startApp(
+      tester,
+      FakeOidcService(restoreSession: true, roles: ['DRIVER']),
+      gateway: (_) async => profileResponse('driver1', 'DRIVER'),
+    );
+
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('driver1'), findsOneWidget);
+    expect(find.text('Verified roles: DRIVER'), findsOneWidget);
+  });
+
+  testWidgets('Recovers from a network error', (tester) async {
+    var available = false;
+
+    await startApp(
+      tester,
+      FakeOidcService(restoreSession: true),
+      gateway: (_) async => available
+          ? profileResponse('client1', 'CLIENT')
+          : throw http.ClientException('Connection refused'),
+    );
+
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unable to load your profile'), findsOneWidget);
+    expect(find.textContaining('Unable to reach the server'), findsOneWidget);
+    expect(find.text('Session active'), findsOneWidget);
+
+    available = true;
+
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('client1'), findsOneWidget);
+    expect(find.text('Unable to load your profile'), findsNothing);
+  });
+
+  testWidgets('Renews the token silently after 401', (tester) async {
+    var calls = 0;
+
+    await startApp(
+      tester,
+      FakeOidcService(restoreSession: true),
+      gateway: (_) async => ++calls == 1
+          ? http.Response('', 401)
+          : profileResponse('client1', 'CLIENT'),
+    );
+
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
+
+    expect(calls, 2);
+    expect(find.text('Your account'), findsOneWidget);
+    expect(find.text('client1'), findsOneWidget);
+  });
+
+  testWidgets('Returns to login when the session has ended', (tester) async {
+    await startApp(
+      tester,
+      FakeOidcService(restoreSession: true, endedSession: true),
+      gateway: (_) async => http.Response('', 401),
+    );
+
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Your account'), findsNothing);
   });
 }
