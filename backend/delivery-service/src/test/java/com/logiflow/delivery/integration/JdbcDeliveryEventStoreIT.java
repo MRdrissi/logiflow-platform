@@ -60,6 +60,7 @@ class JdbcDeliveryEventStoreIT {
                 command,
                 deliveryId,
                 REFERENCE,
+                PRICE,
                 UUID.randomUUID(),
                 CREATED_AT
         );

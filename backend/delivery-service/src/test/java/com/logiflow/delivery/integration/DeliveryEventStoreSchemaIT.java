@@ -36,14 +36,14 @@ class DeliveryEventStoreSchemaIT {
                     "contact": {"fullName": "Amal Test", "phoneNumber": "+212600000001"},
                     "address": {"street": "Avenue Mohammed V", "city": "Rabat",
                                 "countryCode": "MA", "latitude": 34.016, "longitude": -6.835},
-                    "timeWindow": {"startAt": "2027-01-11T09:45:00Z", "endAt": "2027-01-11T10:15:00Z"},
+                    "timeWindow": {"startAt": "2099-01-11T09:45:00Z", "endAt": "2099-01-11T10:15:00Z"},
                     "instructions": "Call before arrival"
                 },
                 "destination": {
                     "contact": {"fullName": "Sami Test", "phoneNumber": "0600000002"},
                     "address": {"street": "Avenue Hassan II", "city": "Sale",
                                 "countryCode": "MA", "latitude": 34.038, "longitude": -6.807},
-                    "timeWindow": {"startAt": "2027-01-11T10:45:00Z", "endAt": "2027-01-11T11:15:00Z"},
+                    "timeWindow": {"startAt": "2099-01-11T10:45:00Z", "endAt": "2099-01-11T11:15:00Z"},
                     "instructions": null
                 },
                 "parcel": {

@@ -3,6 +3,7 @@ package com.logiflow.delivery.domain.service;
 import com.logiflow.delivery.domain.exception.DeliveryNotFeasibleException;
 import com.logiflow.delivery.domain.exception.InvalidTimeWindowException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.model.enums.ParcelCategory;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 import com.logiflow.delivery.domain.model.valueobjects.RouteEstimate;
@@ -59,6 +60,10 @@ public final class TransportRules {
     }
 
     private static void checkParcel(Parcel parcel) {
+
+        if (!ParcelCategory.isSupported(parcel.category())) {
+            throw new IllegalArgumentException("Unsupported parcel category");
+        }
 
         if (parcel.weightKg().compareTo(MAX_WEIGHT_KG) > 0) {
             throw new DeliveryNotFeasibleException("The parcel must not exceed 500 kg.");

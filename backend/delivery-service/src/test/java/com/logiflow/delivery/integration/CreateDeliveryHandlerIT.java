@@ -11,6 +11,7 @@ import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
+import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +42,9 @@ class CreateDeliveryHandlerIT {
     private DeliveryEventStore eventStore;
 
     @Autowired
+    private DeliveryQuoteStore quoteStore;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -63,11 +67,19 @@ class CreateDeliveryHandlerIT {
 
     private CreateDelivery newCommand() {
 
-        return command(
+        return withQuote(quoteStore, command(
                 UUID.randomUUID(),
                 UUID.randomUUID().toString(),
                 "0.500"
-        );
+        ));
+    }
+
+    // The same confirmation, sent again with another weight.
+    private CreateDelivery withWeight(CreateDelivery original, String weight) {
+
+        return new CreateDelivery(
+                original.commandId(), original.actorId(), original.quoteId(),
+                original.pickup(), original.destination(), parcel(weight));
     }
 
     private int countReceipts(CreateDelivery command) {
@@ -139,7 +151,7 @@ class CreateDeliveryHandlerIT {
         Delivery created = handler.handle(command).delivery();
 
         assertTrue(created.reference().matches("LF-\\d{8}-\\d{4,}"));
-        assertEquals(QUOTE_ID, created.quoteId());
+        assertEquals(command.quoteId(), created.quoteId());
         assertEquals(Money.mad(new BigDecimal("35.00")), created.price());
 
         String storedPrice = jdbcTemplate.queryForObject(
@@ -199,8 +211,7 @@ class CreateDeliveryHandlerIT {
                 UUID.randomUUID(),
                 original.pickup(),
                 original.destination(),
-                original.parcel(),
-                original.price()
+                original.parcel()
         );
 
         assertThrows(
@@ -259,11 +270,7 @@ class CreateDeliveryHandlerIT {
 
         CommandResult first = handler.handle(original);
 
-        CreateDelivery modified = command(
-                original.commandId(),
-                original.actorId(),
-                "2.000"
-        );
+        CreateDelivery modified = withWeight(original, "2.000");
 
         assertThrows(
                 IdempotencyConflictException.class,
@@ -285,17 +292,17 @@ class CreateDeliveryHandlerIT {
 
         UUID commandId = UUID.randomUUID();
 
-        CreateDelivery firstCommand = command(
+        CreateDelivery firstCommand = withQuote(quoteStore, command(
                 commandId,
                 UUID.randomUUID().toString(),
                 "0.500"
-        );
+        ));
 
-        CreateDelivery secondCommand = command(
+        CreateDelivery secondCommand = withQuote(quoteStore, command(
                 commandId,
                 UUID.randomUUID().toString(),
                 "0.500"
-        );
+        ));
 
         CommandResult first = handler.handle(firstCommand);
         CommandResult second = handler.handle(secondCommand);
@@ -329,11 +336,7 @@ class CreateDeliveryHandlerIT {
 
         CommandResult first = handler.handle(original);
 
-        CreateDelivery equivalent = command(
-                original.commandId(),
-                original.actorId(),
-                "0.5"
-        );
+        CreateDelivery equivalent = withWeight(original, "0.5");
 
         CommandResult second = handler.handle(equivalent);
 
@@ -484,6 +487,11 @@ class CreateDeliveryHandlerIT {
                     """,
                     command.actorId(),
                     command.commandId().toString()
+            );
+
+            jdbcTemplate.update(
+                    "DELETE FROM DELIVERY_QUOTES WHERE CLIENT_ID = ?",
+                    command.actorId()
             );
 
             for (String deliveryId : deliveryIds) {

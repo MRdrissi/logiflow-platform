@@ -112,6 +112,7 @@ public final class Delivery {
             CreateDelivery command,
             UUID deliveryId,
             String reference,
+            Money price,
             UUID eventId,
             Instant occurredAt
     ) {
@@ -138,7 +139,7 @@ public final class Delivery {
                 command.destination(),
                 command.parcel(),
                 command.quoteId(),
-                command.price()
+                price
         );
     }
 

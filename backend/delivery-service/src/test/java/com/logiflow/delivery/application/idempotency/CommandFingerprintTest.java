@@ -5,7 +5,6 @@ import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
-import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 import org.junit.jupiter.api.Test;
 
@@ -42,13 +41,10 @@ class CommandFingerprintTest {
     }
 
     @Test
-    void includesQuoteIdButNotServerDerivedPrice() {
+    void includesQuoteId() {
         String original = fingerprint(PICKUP, DESTINATION, PARCEL);
         assertNotEquals(original, CommandFingerprint.forCreate(new CreateDelivery(
-                UUID.randomUUID(), "client", UUID.randomUUID(), PICKUP, DESTINATION, PARCEL, PRICE)));
-        assertEquals(original, CommandFingerprint.forCreate(new CreateDelivery(
-                UUID.randomUUID(), "client", QUOTE_ID, PICKUP, DESTINATION, PARCEL,
-                Money.mad(new BigDecimal("40")))));
+                UUID.randomUUID(), "client", UUID.randomUUID(), PICKUP, DESTINATION, PARCEL)));
     }
 
     @Test

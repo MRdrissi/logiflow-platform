@@ -18,9 +18,11 @@ import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
+import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
 import com.logiflow.delivery.infrastructure.persistence.DeliveryEventSerializer;
 import com.logiflow.delivery.infrastructure.persistence.JdbcCommandReceiptStore;
 import com.logiflow.delivery.infrastructure.persistence.JdbcDeliveryEventStore;
+import com.logiflow.delivery.infrastructure.persistence.JdbcDeliveryQuoteStore;
 import com.logiflow.delivery.infrastructure.persistence.JdbcDeliveryReferenceGenerator;
 
 import org.junit.jupiter.api.AfterEach;
@@ -33,6 +35,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -65,6 +68,9 @@ class DeliveryIdempotencyRecoveryIT {
     private DeliveryEventStore eventStore;
 
     @Autowired
+    private DeliveryQuoteStore quoteStore;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -82,8 +88,8 @@ class DeliveryIdempotencyRecoveryIT {
     // ==================================================
 
     private CreateDelivery createCommand(UUID commandId, String weight) {
-        return DeliveryFixtures.createCommand(
-                commandId, actorId, PICKUP, DESTINATION, parcel(weight));
+        return withQuote(quoteStore, DeliveryFixtures.createCommand(
+                commandId, actorId, PICKUP, DESTINATION, parcel(weight)));
     }
 
     private CancelDelivery cancelCommand(
@@ -263,7 +269,8 @@ class DeliveryIdempotencyRecoveryIT {
                 new JdbcCommandReceiptStore(jdbcTemplate), restartedStore);
         CreateDeliveryHandler restartedCreate = new CreateDeliveryHandler(
                 restartedStore, restartedIdempotency,
-                new JdbcDeliveryReferenceGenerator(jdbcTemplate));
+                new JdbcDeliveryReferenceGenerator(jdbcTemplate),
+                new JdbcDeliveryQuoteStore(jdbcTemplate), Clock.systemUTC());
         CancelDeliveryHandler restartedCancel =
                 new CancelDeliveryHandler(restartedStore, restartedIdempotency);
 
@@ -332,6 +339,8 @@ class DeliveryIdempotencyRecoveryIT {
                     "DELETE FROM DELIVERY_COMMAND_RECEIPTS WHERE ACTOR_ID = ?", actorId);
             jdbcTemplate.update(
                     "DELETE FROM DELIVERY_EVENTS WHERE ACTOR_ID = ?", actorId);
+            jdbcTemplate.update(
+                    "DELETE FROM DELIVERY_QUOTES WHERE CLIENT_ID = ?", actorId);
         });
     }
 }

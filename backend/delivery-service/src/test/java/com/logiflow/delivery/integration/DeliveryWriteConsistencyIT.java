@@ -11,6 +11,7 @@ import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
+import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,6 +55,9 @@ class DeliveryWriteConsistencyIT {
     private DeliveryEventStore eventStore;
 
     @Autowired
+    private DeliveryQuoteStore quoteStore;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -73,13 +77,13 @@ class DeliveryWriteConsistencyIT {
 
     private CreateDelivery newCreateCommand() {
 
-        return createCommand(
+        return withQuote(quoteStore, createCommand(
                 UUID.randomUUID(),
                 actorId,
                 PICKUP,
                 DESTINATION,
                 PARCEL
-        );
+        ));
     }
 
     private CancelDelivery newCancelCommand(
@@ -721,6 +725,11 @@ class DeliveryWriteConsistencyIT {
         }
 
         transaction().executeWithoutResult(status -> {
+
+            jdbcTemplate.update(
+                    "DELETE FROM DELIVERY_QUOTES WHERE CLIENT_ID = ?",
+                    actorId
+            );
 
             jdbcTemplate.update(
                     """

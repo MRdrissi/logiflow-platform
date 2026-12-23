@@ -1,0 +1,119 @@
+package com.logiflow.delivery.controller;
+
+import com.logiflow.delivery.domain.exception.AddressNotResolvedException;
+import com.logiflow.delivery.domain.exception.DeliveryNotFeasibleException;
+import com.logiflow.delivery.domain.exception.InvalidParcelDimensionsException;
+import com.logiflow.delivery.domain.exception.InvalidTimeWindowException;
+import com.logiflow.delivery.domain.exception.QuoteInvalidException;
+import com.logiflow.delivery.domain.exception.QuoteMismatchException;
+import com.logiflow.delivery.domain.exception.RoutingServiceUnavailableException;
+import com.logiflow.delivery.dto.ApiError;
+
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.time.Clock;
+
+// Error codes of the Delivery Service contract, section 9.
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    private final Clock clock;
+
+    public ApiExceptionHandler(Clock clock) {
+        this.clock = clock;
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiError> invalidInput(
+            IllegalArgumentException exception, HttpServletRequest request
+    ) {
+        String code = "VALIDATION_ERROR";
+
+        if (exception instanceof InvalidTimeWindowException) {
+            code = "INVALID_TIME_WINDOW";
+        } else if (exception instanceof InvalidParcelDimensionsException) {
+            code = "INVALID_PARCEL_DIMENSIONS";
+        }
+
+        return error(HttpStatus.BAD_REQUEST, code, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> unreadableBody(HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                "The request body is missing or malformed.", request);
+    }
+
+    @ExceptionHandler(QuoteInvalidException.class)
+    public ResponseEntity<ApiError> quoteInvalid(
+            QuoteInvalidException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "QUOTE_INVALID", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(QuoteMismatchException.class)
+    public ResponseEntity<ApiError> quoteMismatch(
+            QuoteMismatchException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "QUOTE_MISMATCH", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(AddressNotResolvedException.class)
+    public ResponseEntity<ApiError> addressNotResolved(
+            AddressNotResolvedException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.UNPROCESSABLE_CONTENT, "ADDRESS_NOT_RESOLVED",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(DeliveryNotFeasibleException.class)
+    public ResponseEntity<ApiError> notFeasible(
+            DeliveryNotFeasibleException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.UNPROCESSABLE_CONTENT, "DELIVERY_NOT_FEASIBLE",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(RoutingServiceUnavailableException.class)
+    public ResponseEntity<ApiError> routingUnavailable(
+            RoutingServiceUnavailableException exception, HttpServletRequest request
+    ) {
+        LOGGER.warn("Quote refused: {}", exception.getMessage(), exception);
+
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "ROUTING_SERVICE_UNAVAILABLE",
+                "The route cannot be calculated right now. Please try again.", request);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiError> unexpected(
+            Exception exception, HttpServletRequest request
+    ) throws Exception {
+
+        // Spring already gives its own errors (404, 405, 415) the right status.
+        if (exception instanceof ErrorResponse) {
+            throw exception;
+        }
+
+        LOGGER.error("Unexpected error", exception);
+
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
+                "An unexpected error occurred.", request);
+    }
+
+    private ResponseEntity<ApiError> error(
+            HttpStatus status, String code, String message, HttpServletRequest request
+    ) {
+        return ResponseEntity.status(status).body(new ApiError(
+                status.value(), code, message, request.getRequestURI(), clock.instant()));
+    }
+}

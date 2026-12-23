@@ -65,14 +65,14 @@ class DeliveryEventCompatibilityIT {
               },
               "destination": {
                 "instructions": null,
-                "timeWindow": {"endAt": "2027-01-11T11:15:00Z", "startAt": "2027-01-11T10:45:00Z"},
+                "timeWindow": {"endAt": "2099-01-11T11:15:00Z", "startAt": "2099-01-11T10:45:00Z"},
                 "address": {"longitude": -6.807, "latitude": 34.038, "countryCode": "MA",
                             "postalCode": "11000", "city": "Salé", "street": "Avenue Hassan II"},
                 "contact": {"phoneNumber": "+212600000002", "fullName": "Sami Test"}
               },
               "pickup": {
                 "instructions": "Call before arrival",
-                "timeWindow": {"endAt": "2027-01-11T10:15:00Z", "startAt": "2027-01-11T09:45:00Z"},
+                "timeWindow": {"endAt": "2099-01-11T10:15:00Z", "startAt": "2099-01-11T09:45:00Z"},
                 "address": {"longitude": -6.835, "latitude": 34.016, "countryCode": "MA",
                             "postalCode": "10000", "city": "Rabat", "street": "Avenue Mohammed V"},
                 "contact": {"phoneNumber": "+212600000001", "fullName": "Amal Test"}

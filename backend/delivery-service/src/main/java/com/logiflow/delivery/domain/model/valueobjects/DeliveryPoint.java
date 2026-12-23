@@ -1,5 +1,7 @@
 package com.logiflow.delivery.domain.model.valueobjects;
 
+import com.logiflow.delivery.domain.exception.InvalidTimeWindowException;
+
 import java.time.Duration;
 import java.time.Instant;
 
@@ -50,7 +52,7 @@ public record DeliveryPoint(
         public TimeWindow {
             if (startAt == null || endAt == null
                     || !Duration.between(startAt, endAt).equals(Duration.ofMinutes(30))) {
-                throw new IllegalArgumentException("A time window must span exactly 30 minutes");
+                throw new InvalidTimeWindowException("A time window must span exactly 30 minutes");
             }
         }
     }

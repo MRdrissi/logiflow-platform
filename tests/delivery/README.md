@@ -51,3 +51,18 @@ The Gateway refreshes its registry periodically; the script waits
 up to 90 seconds for the delivery route after startup.
 
 Access tokens are never printed or stored.
+
+## Real quote
+
+Requires `OPENROUTESERVICE_API_KEY` in `.env`. Uses the real route provider.
+
+```powershell
+python -B .\tests\delivery\test_delivery_quote.py
+```
+
+Authenticate `client1`, then `admin1`. The script requests one valid quote, then checks
+an unsupported category (400), a parcel over 500 kg (422) and the `ADMIN` role (403).
+
+```text
+ALL TESTS PASSED: 4/4
+```

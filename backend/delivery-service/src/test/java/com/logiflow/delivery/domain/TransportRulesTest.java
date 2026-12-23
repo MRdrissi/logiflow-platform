@@ -26,10 +26,10 @@ class TransportRulesTest {
 
     @Test
     void buildsAThirtyMinuteWindowAroundTheSelectedTime() {
-        TimeWindow window = TimeWindow.centeredOn(Instant.parse("2027-01-11T10:00:00Z"));
+        TimeWindow window = TimeWindow.centeredOn(Instant.parse("2099-01-11T10:00:00Z"));
 
-        assertEquals(Instant.parse("2027-01-11T09:45:00Z"), window.startAt());
-        assertEquals(Instant.parse("2027-01-11T10:15:00Z"), window.endAt());
+        assertEquals(Instant.parse("2099-01-11T09:45:00Z"), window.startAt());
+        assertEquals(Instant.parse("2099-01-11T10:15:00Z"), window.endAt());
     }
 
     @Test
@@ -44,7 +44,16 @@ class TransportRulesTest {
     @Test
     void rejectsADestinationClosingBeforeThePickupStarts() {
         assertThrows(DeliveryNotFeasibleException.class, () -> TransportRules.checkRequest(
-                PICKUP, destinationClosingAt("2027-01-11T09:44:00Z"), PARCEL, PICKUP_START));
+                PICKUP, destinationClosingAt("2099-01-11T09:44:00Z"), PARCEL, PICKUP_START));
+    }
+
+    @Test
+    void refusesAnUnsupportedCategoryOnNewOrdersOnly() {
+        Parcel parcel = assertDoesNotThrow(() -> new Parcel("FURNITURE", "Chair", false,
+                BigDecimal.ONE, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN));
+
+        assertThrows(IllegalArgumentException.class, () -> TransportRules.checkRequest(
+                PICKUP, DESTINATION, parcel, PICKUP_START));
     }
 
     // The pickup starts at 09:45 and the trip lasts 24 minutes.
@@ -54,10 +63,10 @@ class TransportRulesTest {
                 PICKUP.address(), DESTINATION.address(), new BigDecimal("6.4"), 24);
 
         assertDoesNotThrow(() -> TransportRules.checkTrip(
-                PICKUP, destinationClosingAt("2027-01-11T10:09:00Z"), trip));
+                PICKUP, destinationClosingAt("2099-01-11T10:09:00Z"), trip));
 
         assertThrows(DeliveryNotFeasibleException.class, () -> TransportRules.checkTrip(
-                PICKUP, destinationClosingAt("2027-01-11T10:08:00Z"), trip));
+                PICKUP, destinationClosingAt("2099-01-11T10:08:00Z"), trip));
     }
 
     @ParameterizedTest

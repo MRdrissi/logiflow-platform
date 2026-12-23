@@ -55,6 +55,7 @@ class DeliveryTest {
                 createCommand(),
                 DELIVERY_ID,
                 REFERENCE,
+                PRICE,
                 UUID.randomUUID(),
                 CREATED_AT
         );
@@ -88,6 +89,7 @@ class DeliveryTest {
                 command,
                 DELIVERY_ID,
                 REFERENCE,
+                PRICE,
                 eventId,
                 CREATED_AT
         );
@@ -406,7 +408,7 @@ class DeliveryTest {
         CreateDelivery reversed = DeliveryFixtures.createCommand(
                 UUID.randomUUID(), CLIENT_ID, DESTINATION, PICKUP, PARCEL);
         assertThrows(IllegalArgumentException.class,
-                () -> Delivery.create(reversed, DELIVERY_ID, REFERENCE, UUID.randomUUID(), CREATED_AT));
+                () -> Delivery.create(reversed, DELIVERY_ID, REFERENCE, PRICE, UUID.randomUUID(), CREATED_AT));
     }
 
     @Test
@@ -428,7 +430,7 @@ class DeliveryTest {
         CreateDelivery command = DeliveryFixtures.createCommand(
                 UUID.randomUUID(), CLIENT_ID, unresolved, DESTINATION, PARCEL);
         assertThrows(IllegalArgumentException.class,
-                () -> Delivery.create(command, DELIVERY_ID, REFERENCE, UUID.randomUUID(), CREATED_AT));
+                () -> Delivery.create(command, DELIVERY_ID, REFERENCE, PRICE, UUID.randomUUID(), CREATED_AT));
         DeliveryCreated incomplete = new DeliveryCreated(createdEvent().metadata(), CLIENT_ID,
                 REFERENCE, unresolved, DESTINATION, PARCEL, QUOTE_ID, PRICE);
         assertThrows(IllegalArgumentException.class, () -> Delivery.rehydrate(List.of(incomplete)));
@@ -456,18 +458,16 @@ class DeliveryTest {
     }
 
     @Test
-    void requiresConfirmedQuoteAndPrice() {
+    void requiresConfirmedQuote() {
         assertThrows(NullPointerException.class, () -> new CreateDelivery(
-                UUID.randomUUID(), CLIENT_ID, null, PICKUP, DESTINATION, PARCEL, PRICE));
-        assertThrows(NullPointerException.class, () -> new CreateDelivery(
-                UUID.randomUUID(), CLIENT_ID, QUOTE_ID, PICKUP, DESTINATION, PARCEL, null));
+                UUID.randomUUID(), CLIENT_ID, null, PICKUP, DESTINATION, PARCEL));
     }
 
     @Test
     void requiresReferenceAndConfirmedDataInCreationEvent() {
         EventMetadata metadata = createdEvent().metadata();
         assertThrows(IllegalArgumentException.class, () -> Delivery.create(
-                createCommand(), DELIVERY_ID, " ", UUID.randomUUID(), CREATED_AT));
+                createCommand(), DELIVERY_ID, " ", PRICE, UUID.randomUUID(), CREATED_AT));
         assertThrows(IllegalArgumentException.class, () -> new DeliveryCreated(metadata, CLIENT_ID,
                 null, PICKUP, DESTINATION, PARCEL, QUOTE_ID, PRICE));
         assertThrows(NullPointerException.class, () -> new DeliveryCreated(metadata, CLIENT_ID,

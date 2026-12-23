@@ -48,7 +48,7 @@ Both stops require coordinates at creation and replay. The pickup window must al
 
 ### Confirmed quote
 
-`CreateDelivery` carries the `quoteId` and the `price` validated on CLI-03. The client never submits the price. `DeliveryCreated` stores them so that replay restores the accepted price without recalculation.
+`CreateDelivery` carries the `quoteId` validated on CLI-03. The client never submits the price: it is read from the stored quote. `DeliveryCreated` stores both so that replay restores the accepted price without recalculation.
 
 The handler generates the public reference from the Oracle sequence `DELIVERY_REFERENCE_SEQ` only for a fresh command. A retry keeps the original reference.
 

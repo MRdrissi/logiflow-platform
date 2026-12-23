@@ -17,6 +17,7 @@ import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
+import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +50,9 @@ class CancelDeliveryHandlerIT {
     private DeliveryEventStore eventStore;
 
     @Autowired
+    private DeliveryQuoteStore quoteStore;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -61,13 +65,13 @@ class CancelDeliveryHandlerIT {
     @BeforeEach
     void setup() {
 
-        createCommand = createCommand(
+        createCommand = withQuote(quoteStore, createCommand(
                 UUID.randomUUID(),
                 UUID.randomUUID().toString(),
                 PICKUP,
                 DESTINATION,
                 PARCEL
-        );
+        ));
 
         delivery = createHandler.handle(createCommand)
                 .delivery();
@@ -526,6 +530,11 @@ class CancelDeliveryHandlerIT {
                 new TransactionTemplate(transactionManager);
 
         transaction.executeWithoutResult(status -> {
+
+            jdbcTemplate.update(
+                    "DELETE FROM DELIVERY_QUOTES WHERE CLIENT_ID = ?",
+                    delivery.clientId()
+            );
 
             jdbcTemplate.update(
                     """

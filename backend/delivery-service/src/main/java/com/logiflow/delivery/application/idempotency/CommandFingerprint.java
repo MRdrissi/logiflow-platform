@@ -25,16 +25,19 @@ public final class CommandFingerprint {
 
         // Price is server-derived from the quote, so the quote ID covers it.
         add(digest, command.quoteId().toString());
-        addPoint(digest, command.pickup());
-        addPoint(digest, command.destination());
-        Parcel parcel = command.parcel();
-        add(digest, parcel.category());
-        add(digest, parcel.description());
-        add(digest, parcel.fragile().toString());
-        add(digest, parcel.weightKg().toString());
-        add(digest, parcel.lengthCm().toString());
-        add(digest, parcel.widthCm().toString());
-        add(digest, parcel.heightCm().toString());
+        addOrder(digest, command.pickup(), command.destination(), command.parcel());
+
+        return HexFormat.of().formatHex(digest.digest());
+    }
+
+    // Detects any change between the quoted order and the confirmed one.
+    public static String forOrder(
+            DeliveryPoint pickup, DeliveryPoint destination, Parcel parcel
+    ) {
+        MessageDigest digest = newDigest();
+
+        add(digest, "DeliveryOrder");
+        addOrder(digest, pickup, destination, parcel);
 
         return HexFormat.of().formatHex(digest.digest());
     }
@@ -56,6 +59,20 @@ public final class CommandFingerprint {
         add(digest, command.cancellation().comment());
 
         return HexFormat.of().formatHex(digest.digest());
+    }
+
+    private static void addOrder(
+            MessageDigest digest, DeliveryPoint pickup, DeliveryPoint destination, Parcel parcel
+    ) {
+        addPoint(digest, pickup);
+        addPoint(digest, destination);
+        add(digest, parcel.category());
+        add(digest, parcel.description());
+        add(digest, parcel.fragile().toString());
+        add(digest, parcel.weightKg().toString());
+        add(digest, parcel.lengthCm().toString());
+        add(digest, parcel.widthCm().toString());
+        add(digest, parcel.heightCm().toString());
     }
 
     private static void addPoint(MessageDigest digest, DeliveryPoint point) {

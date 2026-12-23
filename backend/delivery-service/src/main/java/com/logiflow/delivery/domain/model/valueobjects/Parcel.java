@@ -1,5 +1,7 @@
 package com.logiflow.delivery.domain.model.valueobjects;
 
+import com.logiflow.delivery.domain.exception.InvalidParcelDimensionsException;
+
 import java.math.BigDecimal;
 
 public record Parcel(
@@ -50,7 +52,7 @@ public record Parcel(
 
     private static BigDecimal positive(BigDecimal value, String dimension) {
         if (value == null || value.signum() <= 0) {
-            throw new IllegalArgumentException("Invalid parcel " + dimension);
+            throw new InvalidParcelDimensionsException("Invalid parcel " + dimension);
         }
         return value.stripTrailingZeros();
     }

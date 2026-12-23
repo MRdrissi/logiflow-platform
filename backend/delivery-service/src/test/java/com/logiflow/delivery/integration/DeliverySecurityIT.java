@@ -1,10 +1,13 @@
 package com.logiflow.delivery.integration;
 
+import com.logiflow.delivery.domain.model.valueobjects.RouteEstimate;
+import com.logiflow.delivery.domain.repository.RouteEstimator;
 import com.logiflow.delivery.support.TestJwtIssuer;
 import com.nimbusds.jose.util.JSONObjectUtils;
 import com.nimbusds.jwt.JWTClaimsSet;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -17,6 +20,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -27,14 +31,21 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
+import static com.logiflow.delivery.DeliveryFixtures.DESTINATION;
+import static com.logiflow.delivery.DeliveryFixtures.PICKUP;
+import static com.logiflow.delivery.DeliveryFixtures.QUOTE_REQUEST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * Validates the Delivery Service security boundary independently of the
  * Gateway, using locally signed JWTs and a local JWKS endpoint.
  */
+@Tag("security")
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
@@ -51,6 +62,9 @@ class DeliverySecurityIT {
     private static final String DISCOVERY_ENDPOINT =
             "/api/deliveries/discovery/test";
 
+    private static final String QUOTE_ENDPOINT =
+            "/api/deliveries/quote";
+
     private static final TestJwtIssuer ISSUER =
             new TestJwtIssuer();
 
@@ -64,6 +78,9 @@ class DeliverySecurityIT {
 
     @MockitoBean
     private JdbcTemplate jdbcTemplate;
+
+    @MockitoBean
+    private RouteEstimator routeEstimator;
 
     // ==================================================
     // TEST INFRASTRUCTURE
@@ -112,6 +129,19 @@ class DeliverySecurityIT {
     }
 
     @Test
+    void shouldAllowClientToRequestQuote() throws Exception {
+
+        when(routeEstimator.estimate(any(), any())).thenReturn(new RouteEstimate(
+                PICKUP.address(), DESTINATION.address(), new BigDecimal("6.4"), 24));
+
+        HttpResponse<String> response = postQuote(
+                ISSUER.sign(withRoles(List.of("CLIENT")).build()));
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("\"quoteId\""));
+    }
+
+    @Test
     void shouldPermitHealthWithoutToken() throws Exception {
 
         HttpResponse<String> response =
@@ -124,6 +154,24 @@ class DeliverySecurityIT {
     // ==================================================
     // FORBIDDEN ACCESS
     // ==================================================
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "DRIVER"})
+    void shouldRejectQuoteForOtherRoles(String role) throws Exception {
+
+        assertEquals(403, postQuote(
+                ISSUER.sign(withRoles(List.of(role)).build())).statusCode());
+
+        verifyNoInteractions(routeEstimator);
+    }
+
+    @Test
+    void shouldRejectQuoteWithoutToken() throws Exception {
+
+        assertEquals(401, postQuote(null).statusCode());
+
+        verifyNoInteractions(routeEstimator);
+    }
 
     @Test
     void shouldRejectDriverRole() throws Exception {
@@ -273,6 +321,24 @@ class DeliverySecurityIT {
                 .uri(URI.create("http://127.0.0.1:" + port + endpoint))
                 .timeout(Duration.ofSeconds(10))
                 .GET();
+
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+
+        return HTTP_CLIENT.send(
+                request.build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
+    }
+
+    private HttpResponse<String> postQuote(String token) throws Exception {
+
+        HttpRequest.Builder request = HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + port + QUOTE_ENDPOINT))
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(QUOTE_REQUEST));
 
         if (token != null) {
             request.header("Authorization", "Bearer " + token);
