@@ -51,7 +51,7 @@ refusals between CLIENT, DRIVER and ADMIN.
 | 8 containers healthy | PASS |
 | Oracle and Keycloak data kept after a restart | PASS |
 | Requests without a token rejected with HTTP 401 | PASS |
-| CI pipeline | PENDING |
+| CI pipeline, all jobs | PASS ([evidence](../../screenshots/epic-01/us-01-07/01-ci-pipeline.png)) |
 
 The CLIENT, DRIVER and ADMIN journeys were validated in
 [US-01-04](us-01-04-api-gateway-security.md),
