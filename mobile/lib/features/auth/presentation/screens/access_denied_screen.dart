@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../widgets/auth_layout.dart';
 
@@ -15,7 +16,7 @@ class AccessDeniedScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Icon(
-            Icons.gpp_bad_outlined,
+            LucideIcons.shieldX,
             size: 80,
             color: Theme.of(context).colorScheme.error,
           ),
@@ -34,7 +35,7 @@ class AccessDeniedScreen extends StatelessWidget {
           const SizedBox(height: 32),
           FilledButton.icon(
             onPressed: onSignOut,
-            icon: const Icon(Icons.logout),
+            icon: const Icon(LucideIcons.logOut),
             label: const Text('Sign out'),
           ),
         ],

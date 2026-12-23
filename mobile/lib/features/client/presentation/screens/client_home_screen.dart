@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/widgets/workspace_shell.dart';
 
@@ -25,7 +26,7 @@ class ClientHomeScreen extends StatelessWidget {
       activityLabel: 'Deliveries',
       activityTitle: 'My deliveries',
       activityDescription: 'View your delivery workspace.',
-      activityIcon: Icons.inventory_2_outlined,
+      activityIcon: LucideIcons.package,
       profileCard: profileCard,
       refreshCount: refreshCount,
       onRefresh: onRefresh,

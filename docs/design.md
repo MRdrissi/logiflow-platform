@@ -113,6 +113,7 @@ Lucide is the official icon library of LogiFlow.
 |---|---|
 | Next.js | lucide-react |
 | Flutter | lucide_icons_flutter |
+| Keycloak | Lucide SVG files hosted in the theme |
 
 ### Conventions
 
@@ -239,21 +240,25 @@ Flutter or Next.js.
 The Next.js workspace implements the shared design
 tokens, Inter typography and Lucide icons.
 
-Flutter currently uses a Material 3 theme derived
-from the LogiFlow primary color.
+Flutter uses the Inter typeface and Lucide icons with
+a Material 3 theme derived from the LogiFlow primary
+color.
 
 Flutter must subsequently be aligned with this
 design system:
 
-- Inter typography.
 - Explicit shared color tokens.
-- Lucide icons.
 - Shared component styles.
-- Typography and spacing conventions.
+- Typography scale and spacing conventions.
 
-The Keycloak theme already implements the core
-LogiFlow palette. Its typography and remaining
-component styles must be aligned with this document.
+The Keycloak login page implements the core LogiFlow
+palette, the Inter typeface and Lucide icons. Its
+remaining component styles must be aligned with this
+document. Screens that are not enabled, such as OTP or
+WebAuthn, still use the default Keycloak icons.
+
+Fonts and icons are hosted by each application, without
+external requests at runtime.
 
 Visual parity across all platforms must be validated
 after these changes.

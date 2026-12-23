@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class WorkspaceShell extends StatefulWidget {
   final String title;
@@ -118,18 +119,18 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.person_outline),
+                leading: const Icon(LucideIcons.userRound),
                 title: const Text('Role'),
                 subtitle: Text(widget.roleLabel),
               ),
               const Divider(height: 1),
               const ListTile(
-                leading: Icon(Icons.verified_user_outlined),
+                leading: Icon(LucideIcons.shieldCheck),
                 title: Text('Session active'),
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.refresh),
+                leading: const Icon(LucideIcons.refreshCw),
                 title: const Text('Token renewals'),
                 trailing: Text('${widget.refreshCount}'),
               ),
@@ -139,13 +140,13 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         const SizedBox(height: 24),
         OutlinedButton.icon(
           onPressed: widget.onRefresh,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(LucideIcons.refreshCw),
           label: const Text('Refresh session'),
         ),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: widget.onSignOut,
-          icon: const Icon(Icons.logout),
+          icon: const Icon(LucideIcons.logOut),
           label: const Text('Sign out'),
         ),
       ],
@@ -166,7 +167,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         actions: [
           IconButton(
             onPressed: widget.onSignOut,
-            icon: const Icon(Icons.logout),
+            icon: const Icon(LucideIcons.logOut),
             tooltip: 'Sign out',
           ),
         ],
@@ -187,8 +188,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         onDestinationSelected: _selectTab,
         destinations: [
           const NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
+            icon: Icon(LucideIcons.house),
             label: 'Home',
           ),
           NavigationDestination(
@@ -196,8 +196,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
             label: widget.activityLabel,
           ),
           const NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
+            icon: Icon(LucideIcons.userRound),
             label: 'Account',
           ),
         ],
