@@ -2,10 +2,12 @@ package com.logiflow.delivery.integration;
 
 import com.logiflow.delivery.application.command.CommandResult;
 import com.logiflow.delivery.application.command.CreateDeliveryHandler;
+import com.logiflow.delivery.application.command.QuoteDeliveryHandler;
 import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.exception.QuoteInvalidException;
 import com.logiflow.delivery.domain.exception.QuoteMismatchException;
 import com.logiflow.delivery.domain.model.entities.DeliveryQuote;
+import com.logiflow.delivery.domain.model.valueobjects.RouteEstimate;
 import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
 
 import org.junit.jupiter.api.AfterEach;
@@ -16,6 +18,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -98,6 +102,42 @@ class DeliveryQuoteIT {
 
         assertEquals(PRICE, result.delivery().price());
         assertEquals(result.delivery().id(), stored(order.quoteId()).deliveryId());
+    }
+
+    @Test
+    void shouldCreateOneDeliveryFromARealQuoteSubmittedTwice() {
+        // Only the route provider is simulated.
+        DeliveryQuote quote = new QuoteDeliveryHandler(
+                (pickup, destination) -> new RouteEstimate(
+                        pickup, destination, new BigDecimal("6.4"), 24),
+                quoteStore, Clock.systemUTC()
+        ).handle(clientId, PICKUP, DESTINATION, PARCEL);
+
+        assertNothingCreated();
+
+        CreateDelivery order = order(quote.id());
+        CommandResult first = handler.handle(order);
+        CommandResult second = handler.handle(order);
+
+        assertEquals(quote.price(), first.delivery().price());
+        assertTrue(second.replayed());
+        assertEquals(first.delivery().id(), second.delivery().id());
+        assertEquals(1, count("DELIVERY_EVENTS", "ACTOR_ID"));
+    }
+
+    @Test
+    void shouldRefuseAnotherClientsQuote() {
+        CreateDelivery owned = quotedOrder(Duration.ZERO);
+        String otherClient = UUID.randomUUID().toString();
+        CreateDelivery stolen = new CreateDelivery(UUID.randomUUID(), otherClient,
+                owned.quoteId(), PICKUP, DESTINATION, PARCEL);
+
+        assertThrows(QuoteInvalidException.class, () -> handler.handle(stolen));
+
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM DELIVERY_EVENTS WHERE ACTOR_ID = ?",
+                Integer.class, otherClient));
+        assertFalse(stored(owned.quoteId()).used());
     }
 
     @Test
