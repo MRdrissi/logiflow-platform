@@ -1,0 +1,231 @@
+name: logiflow
+
+services:
+  discovery-server:
+    build:
+      context: ./backend/discovery-server
+      dockerfile: Dockerfile
+    image: logiflow-discovery-server:local
+    ports:
+      - "127.0.0.1:${EUREKA_PORT:-8761}:8761"
+    networks:
+      - sda-net
+    healthcheck:
+      test: [ "CMD", "curl", "-fsS", "http://localhost:8761/actuator/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  api-gateway:
+    build:
+      context: ./backend/api-gateway
+      dockerfile: Dockerfile
+    image: logiflow-api-gateway:local
+    environment:
+      EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:6062}
+      KEYCLOAK_ISSUER_URI: "http://${KEYCLOAK_HOST:-localhost}:${KEYCLOAK_PORT:-6061}/realms/smartdelivery"
+      KEYCLOAK_JWK_SET_URI: "http://keycloak:6061/realms/smartdelivery/protocol/openid-connect/certs"
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-6064}:6064"
+    networks:
+      - sda-net
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "curl", "-fsS", "http://localhost:6064/actuator/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  api:
+    build:
+      context: ./backend/api
+      dockerfile: Dockerfile
+    image: logiflow-api:local
+    environment:
+      EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+      ORACLE_JDBC_URL: jdbc:oracle:thin:@//oracle-db:1521/FREEPDB1
+      ORACLE_APP_USERNAME: LOGIFLOW_APP
+      ORACLE_APP_PASSWORD: ${ORACLE_APP_PASSWORD:?set ORACLE_APP_PASSWORD in .env}
+      KEYCLOAK_ISSUER_URI: "http://${KEYCLOAK_HOST:-localhost}:${KEYCLOAK_PORT:-6061}/realms/smartdelivery"
+      KEYCLOAK_JWK_SET_URI: "http://keycloak:6061/realms/smartdelivery/protocol/openid-connect/certs"
+    ports:
+      - "${API_PORT:-6060}:6060"
+    networks:
+      - sda-net
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+      oracle-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:6060/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  oracle-db:
+    image: container-registry.oracle.com/database/free:23.26.3.0
+    environment:
+      ORACLE_PWD: ${ORACLE_ADMIN_PASSWORD:?set ORACLE_ADMIN_PASSWORD in .env}
+      ORACLE_CHARACTERSET: AL32UTF8
+      ORACLE_APP_PASSWORD: ${ORACLE_APP_PASSWORD:?set ORACLE_APP_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${ORACLE_PORT:-1521}:1521"
+    volumes:
+      - oracle-data:/opt/oracle/oradata
+      - ./infra/oracle/scripts:/opt/logiflow/oracle/scripts:ro
+    networks:
+      - sda-net
+
+  keycloak-db:
+    image: postgres:17.12
+    environment:
+      POSTGRES_DB: ${KEYCLOAK_DB_NAME:-keycloak}
+      POSTGRES_USER: ${KEYCLOAK_DB_USERNAME:-keycloak}
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
+    volumes:
+      - keycloak-data:/var/lib/postgresql/data
+    networks:
+      - sda-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: start-dev --import-realm
+    volumes:
+      - ./infra/keycloak/realms:/opt/keycloak/data/import:ro
+      - ./infra/keycloak/themes:/opt/keycloak/themes:ro
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/${KEYCLOAK_DB_NAME:-keycloak}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USERNAME:-keycloak}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
+
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+
+      KC_HTTP_PORT: ${KEYCLOAK_PORT:-6061}
+      KC_HOSTNAME: http://${KEYCLOAK_HOST:-localhost}:${KEYCLOAK_PORT:-6061}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-6061}:${KEYCLOAK_PORT:-6061}"
+    networks:
+      - sda-net
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "bash", "-ec", "{ printf 'HEAD /health/ready HTTP/1.0\\r\\n\\r\\n' >&0; grep -q 'HTTP/1.0 200'; } 0<>/dev/tcp/127.0.0.1/9000" ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  keycloak-init:
+    image: quay.io/keycloak/keycloak:26.8.2
+    entrypoint: ["/bin/bash", "/opt/keycloak/scripts/sync-realm.sh"]
+    environment:
+      KEYCLOAK_INTERNAL_URL: http://keycloak:${KEYCLOAK_PORT:-6061}
+      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_CLI_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+
+      NEXTJS_ADMIN_CLIENT_SECRET: ${NEXTJS_ADMIN_CLIENT_SECRET:?set NEXTJS_ADMIN_CLIENT_SECRET in .env}
+
+      KEYCLOAK_TEST_CLIENT_PASSWORD: ${KEYCLOAK_TEST_CLIENT_PASSWORD:-}
+      KEYCLOAK_TEST_DRIVER_PASSWORD: ${KEYCLOAK_TEST_DRIVER_PASSWORD:-}
+      KEYCLOAK_TEST_ADMIN_PASSWORD: ${KEYCLOAK_TEST_ADMIN_PASSWORD:-}
+    volumes:
+      - ./infra/keycloak/realms:/opt/keycloak/realms:ro
+      - ./infra/keycloak/scripts:/opt/keycloak/scripts:ro
+    networks:
+      - sda-net
+    depends_on:
+      keycloak:
+        condition: service_healthy
+        restart: true
+
+    restart: "no"
+
+  flutter-web:
+    build:
+      context: ./mobile
+      dockerfile: Dockerfile
+      args:
+        API_BASE_URL: "http://localhost:${GATEWAY_PORT:-6064}"
+        OIDC_ISSUER: "http://${KEYCLOAK_HOST:-localhost}:${KEYCLOAK_PORT:-6061}/realms/smartdelivery"
+    image: logiflow-flutter-web:local
+    # Fixed port: it is part of the redirect URIs registered in Keycloak.
+    ports:
+      - "127.0.0.1:6062:6062"
+    networks:
+      - sda-net
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:6062/" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  admin:
+    build:
+      context: ./admin
+      dockerfile: Dockerfile
+    image: logiflow-admin:local
+    environment:
+      APP_URL: "http://localhost:6063"
+      API_GATEWAY_URL: "http://api-gateway:6064"
+
+      OIDC_ISSUER: "http://${KEYCLOAK_HOST:-localhost}:${KEYCLOAK_PORT:-6061}/realms/smartdelivery"
+      OIDC_INTERNAL_URL: "http://keycloak:${KEYCLOAK_PORT:-6061}"
+      OIDC_CLIENT_ID: nextjs-admin
+      OIDC_CLIENT_SECRET: ${NEXTJS_ADMIN_CLIENT_SECRET:?set NEXTJS_ADMIN_CLIENT_SECRET in .env}
+      OIDC_TRANSACTION_SECRET: ${NEXTJS_ADMIN_TRANSACTION_SECRET:?set NEXTJS_ADMIN_TRANSACTION_SECRET in .env}
+
+      # Local HTTP only: rejected when the public URLs are not on localhost.
+      ALLOW_LOCAL_HTTP: "true"
+    # Fixed port: it is part of the redirect URIs registered in Keycloak.
+    ports:
+      - "127.0.0.1:6063:6063"
+    networks:
+      - sda-net
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      keycloak-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [ "CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:6063/" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  sda-net:
+    name: sda-net
+    driver: bridge
+
+volumes:
+  oracle-data:
+  keycloak-data:

@@ -1,0 +1,128 @@
+{
+  "realm": "smartdelivery",
+  "displayName": "LogiFlow",
+  "loginTheme": "logiflow",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "verifyEmail": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      {
+        "name": "CLIENT",
+        "description": "Customer requesting and tracking deliveries",
+        "composite": false
+      },
+      {
+        "name": "DRIVER",
+        "description": "Driver handling assigned deliveries",
+        "composite": false
+      },
+      {
+        "name": "ADMIN",
+        "description": "Business administrator managing delivery operations",
+        "composite": false
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "flutter-mobile",
+      "name": "LogiFlow Mobile",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "com.logiflow.mobile:/oauth2redirect"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "com.logiflow.mobile:/logout"
+      }
+    },
+    {
+      "clientId": "flutter-web",
+      "name": "LogiFlow Web",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "http://localhost:6062/auth/callback",
+        "http://localhost:6062/redirect.html"
+      ],
+      "webOrigins": [
+        "http://localhost:6062"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:6062/##http://localhost:6062/redirect.html"
+      }
+    },
+    {
+      "clientId": "nextjs-admin",
+      "name": "LogiFlow Admin Dashboard",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "http://localhost:6063/api/auth/callback/keycloak"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:6063/"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "client1",
+      "enabled": true,
+      "email": "client1@logiflow.test",
+      "firstName": "Test",
+      "lastName": "Client",
+      "realmRoles": ["CLIENT"]
+    },
+    {
+      "username": "driver1",
+      "enabled": true,
+      "email": "driver1@logiflow.test",
+      "firstName": "Test",
+      "lastName": "Driver",
+      "realmRoles": ["DRIVER"]
+    },
+    {
+      "username": "admin1",
+      "enabled": true,
+      "email": "admin1@logiflow.test",
+      "firstName": "Test",
+      "lastName": "Admin",
+      "realmRoles": ["ADMIN"]
+    }
+  ]
+}
