@@ -154,17 +154,19 @@ decisions that all contributors must follow.
 - Maintain visual parity between equivalent components.
 - Follow the shared [Design System](design.md).
 
-## 9. Geocoding and Geographic Coordinates Strategy
+## 9. Geographic Coordinates Strategy
 
-- Allow address entry without geographic coordinates.
-- Support address autocomplete and map-based location
-  selection with manual marker adjustment.
-- Resolve or verify both pickup and destination coordinates
-  before calculating distances and delivery prices.
+- Require the client to select the pickup and destination
+  locations on a map, with manual marker adjustment.
+- Keep the street and city as descriptive text. Never derive
+  coordinates from them: automatic geocoding does not locate
+  Moroccan streets reliably.
+- Reject a quote when the coordinates of either address
+  are missing.
+- Use openrouteservice only to calculate the road distance
+  and duration between both selected locations.
 - Require valid geographic coordinates for delivery
   confirmation, creation, courier assignment and route
   optimization.
 - Use the WGS84 geographic coordinate system.
-- Allow clients to correct or manually select locations
-  when geocoding fails.
-- Persist both resolved locations at creation and reuse them during replay.
+- Persist both selected locations at creation and reuse them during replay.

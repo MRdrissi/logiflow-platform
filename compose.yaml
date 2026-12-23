@@ -82,6 +82,7 @@ services:
       ORACLE_DELIVERY_JDBC_URL: jdbc:oracle:thin:@//oracle-db:1521/FREEPDB1
       ORACLE_DELIVERY_USERNAME: LOGIFLOW_DELIVERY
       ORACLE_DELIVERY_PASSWORD: ${ORACLE_DELIVERY_PASSWORD:?set ORACLE_DELIVERY_PASSWORD in .env}
+      OPENROUTESERVICE_API_KEY: ${OPENROUTESERVICE_API_KEY:-}
       KEYCLOAK_ISSUER_URI: "http://${KEYCLOAK_HOST:-localhost}:${KEYCLOAK_PORT:-6061}/realms/smartdelivery"
       KEYCLOAK_JWK_SET_URI: "http://keycloak:6061/realms/smartdelivery/protocol/openid-connect/certs"
     ports:
