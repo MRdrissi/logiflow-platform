@@ -114,6 +114,22 @@ flutter analyze
 flutter test
 ```
 
+The integration tests are skipped by default. With Keycloak, the API
+Gateway and the Backend API running, execute from the repository root:
+
+```powershell
+$env:KEYCLOAK_TEST_CLIENT_PASSWORD = ((Get-Content .env |
+    Where-Object { $_ -match '^KEYCLOAK_TEST_CLIENT_PASSWORD=' }) -replace '^KEYCLOAK_TEST_CLIENT_PASSWORD=', '')
+
+Push-Location mobile
+try {
+    flutter test test/integration
+} finally {
+    Pop-Location
+    Remove-Item Env:KEYCLOAK_TEST_CLIENT_PASSWORD
+}
+```
+
 ## 6. Docker
 
 The multi-stage `Dockerfile` runs the tests, builds Flutter Web
