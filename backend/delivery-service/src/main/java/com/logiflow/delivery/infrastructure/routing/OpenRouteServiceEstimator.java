@@ -18,6 +18,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.JsonNode;
 
+import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
@@ -36,6 +37,8 @@ public class OpenRouteServiceEstimator
     private static final String DESTINATION = "destination";
 
     private static final int ROAD_RADIUS_METERS = 350;
+    // Estimated margin: the provider duration looks optimistic in city traffic.
+    private static final BigDecimal TRAFFIC_FACTOR = new BigDecimal("1.5");
 
     // Provider error codes.
     private static final int LIMIT_EXCEEDED = 2004;
@@ -116,7 +119,8 @@ public class OpenRouteServiceEstimator
             throw unavailable(response);
         }
 
-        return RouteEstimate.of(from, to, distance.decimalValue(), duration.decimalValue());
+        return RouteEstimate.of(from, to, distance.decimalValue(),
+                duration.decimalValue().multiply(TRAFFIC_FACTOR));
     }
 
     private static RuntimeException routeError(ResponseEntity<JsonNode> response) {

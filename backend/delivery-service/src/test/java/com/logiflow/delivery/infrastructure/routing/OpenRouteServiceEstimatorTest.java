@@ -60,7 +60,8 @@ class OpenRouteServiceEstimatorTest {
         RouteEstimate estimate = estimator("test-key").estimate(RABAT, SALE);
 
         assertEquals(new BigDecimal("6.4"), estimate.distanceKm());
-        assertEquals(24, estimate.durationMinutes());
+        // 1401.2 s with the 1.5 traffic margin is 35.03 minutes.
+        assertEquals(36, estimate.durationMinutes());
         assertEquals(RABAT, estimate.pickup());
         assertEquals(SALE, estimate.destination());
 

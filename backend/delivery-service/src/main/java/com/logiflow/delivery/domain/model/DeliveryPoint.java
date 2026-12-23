@@ -41,6 +41,12 @@ public record DeliveryPoint(
     }
 
     public record TimeWindow(Instant startAt, Instant endAt) {
+        // A selection of 10:00 gives 09:45 to 10:15.
+        public static TimeWindow centeredOn(Instant selectedTime) {
+            Duration half = Duration.ofMinutes(15);
+            return new TimeWindow(selectedTime.minus(half), selectedTime.plus(half));
+        }
+
         public TimeWindow {
             if (startAt == null || endAt == null
                     || !Duration.between(startAt, endAt).equals(Duration.ofMinutes(30))) {
