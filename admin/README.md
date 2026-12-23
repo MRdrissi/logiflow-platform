@@ -111,18 +111,18 @@ Flow and PKCE S256.
 
 Copy `.env.example` to `.env.local` inside `admin/`.
 
-Retrieve the existing client secret from the local
-Keycloak administration console:
+`OIDC_CLIENT_SECRET` must match `NEXTJS_ADMIN_CLIENT_SECRET`
+in the root `.env`: `keycloak-init` applies this value to
+the Keycloak client.
 
-smartdelivery > Clients > nextjs-admin > Credentials
-
-Generate the temporary OIDC transaction encryption key:
+Each secret can be generated with:
 
 ```powershell
 node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
 ```
 
-Configure both secrets in `.env.local`.
+Configure `OIDC_CLIENT_SECRET` and `OIDC_TRANSACTION_SECRET`
+in `.env.local`.
 
 Never commit this file.
 
@@ -244,6 +244,7 @@ service errors are displayed without ending the session.
 - ST-01-06-05: Administrator authorization and protected routes.
 - ST-01-06-06: Server-side API Gateway access and `/api/me`.
 - ST-01-06-07: Session renewal, sign-out and authentication errors.
+- ST-01-06-08: Production container image and Docker Compose service.
 
 ## 7. Project Structure
 
@@ -277,6 +278,29 @@ npm run start
 
 For test organization and execution, see the
 [Testing Guide](tests/README.md).
+
+### Docker
+
+Define `NEXTJS_ADMIN_CLIENT_SECRET` and
+`NEXTJS_ADMIN_TRANSACTION_SECRET` in the root `.env`, then run
+from the repository root:
+
+```powershell
+docker compose up -d --build --wait admin api
+```
+
+The image contains no secrets: they are provided when the
+container starts. The container uses port 6063, so stop it
+before running `npm run dev`:
+
+```powershell
+docker compose stop admin
+```
+
+| Variable | Purpose |
+|---|---|
+| `ALLOW_LOCAL_HTTP` | Allows HTTP in production mode on localhost only |
+| `OIDC_INTERNAL_URL` | Keycloak address used by the server inside Docker |
 
 ## 9. Development Guidelines
 

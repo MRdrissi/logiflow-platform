@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+next-env.d.ts
+*.tsbuildinfo
+.idea/
+*.iml
+.git/
+.env
+.env.*
+*.log
+*.pem
+Dockerfile
+.dockerignore
+README.md

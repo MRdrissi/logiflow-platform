@@ -11,6 +11,7 @@ import type {
 
 import {
     getAuthConfig,
+    toServerUrl,
 } from "@/lib/config/auth-config";
 
 import {
@@ -31,7 +32,7 @@ export async function verifyAccessTokenRoles(
     }
 
     const jwks = createRemoteJWKSet(
-        new URL(jwksUri)
+        new URL(toServerUrl(jwksUri, auth))
     );
 
     const { payload } = await jwtVerify(

@@ -4,6 +4,7 @@ import * as oidc from "openid-client";
 
 import {
     getAuthConfig,
+    toServerUrl,
 } from "@/lib/config/auth-config";
 
 import {
@@ -99,7 +100,7 @@ export async function endKeycloakSession(
         throw new Error("Missing Keycloak logout endpoint");
     }
 
-    const response = await fetch(endpoint, {
+    const response = await fetch(toServerUrl(endpoint, auth), {
         method: "POST",
         body: new URLSearchParams({
             client_id: auth.clientId,

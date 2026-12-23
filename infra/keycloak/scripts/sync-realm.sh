@@ -20,6 +20,11 @@ do
     fi
 done
 
+if [[ ! "${NEXTJS_ADMIN_CLIENT_SECRET:-}" =~ ^[A-Za-z0-9_-]{32,}$ ]]; then
+    echo "Missing or invalid variable: NEXTJS_ADMIN_CLIENT_SECRET" >&2
+    exit 1
+fi
+
 umask 077
 CONFIG_DIR=$(mktemp -d)
 CONFIG_FILE="${CONFIG_DIR}/kcadm.config"
@@ -69,6 +74,29 @@ fi
     -s 'redirectUris=["http://localhost:6062/auth/callback","http://localhost:6062/redirect.html"]' \
     -s 'attributes."post.logout.redirect.uris"=http://localhost:6062/##http://localhost:6062/redirect.html' \
     --config "$CONFIG_FILE"
+
+echo "Synchronizing Next.js admin client secret"
+
+NEXTJS_ADMIN_ID=$("$KCADM" get clients \
+    -r "$REALM" \
+    -q clientId=nextjs-admin \
+    --fields id \
+    --format csv \
+    --noquotes \
+    --config "$CONFIG_FILE")
+
+if [[ -z "$NEXTJS_ADMIN_ID" || "$NEXTJS_ADMIN_ID" == *$'\n'* ]]; then
+    echo "Unable to identify nextjs-admin client" >&2
+    exit 1
+fi
+
+# The secret is sent through stdin to keep it out of the process arguments.
+printf '{"secret":"%s"}\n' "$NEXTJS_ADMIN_CLIENT_SECRET" |
+    "$KCADM" update "clients/${NEXTJS_ADMIN_ID}" \
+        -r "$REALM" \
+        -m \
+        -f - \
+        --config "$CONFIG_FILE"
 
 # Synchronize the shared API audience client scope.
 echo "Synchronizing API audience client scope"

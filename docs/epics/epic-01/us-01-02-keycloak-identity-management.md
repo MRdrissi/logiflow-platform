@@ -87,7 +87,7 @@ Implicit Flow, Direct Access Grants and Service Accounts are disabled.
 
 Flutter Web allows the origin `http://localhost:6062`.
 
-The Next.js client secret is generated locally by Keycloak and must be stored exclusively in server-side environment variables.
+The Next.js client secret is defined by `NEXTJS_ADMIN_CLIENT_SECRET` in the root `.env`, applied by `keycloak-init`, and must be stored exclusively in server-side environment variables.
 
 ## 6. Backend Integration
 
