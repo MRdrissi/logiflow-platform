@@ -196,14 +196,33 @@ realm role ADMIN.
 - Redirect unauthorized users to the access-denied page.
 - Redirect authenticated administrators to the dashboard.
 
+### API Gateway Access
+
+Business API requests are sent by the Next.js server
+with the access token stored in the server-side session.
+
+The browser never calls the API Gateway and never
+receives the token.
+
+Configure the Gateway address in `.env.local`:
+
+```dotenv
+API_GATEWAY_URL=http://localhost:6064
+```
+
+The account page calls `GET /api/me` and displays the
+identity verified by the backend. Network, 401, 403 and
+service errors are displayed without ending the session.
+
 ### Implementation Status
 
 - ST-01-06-03: OIDC authentication and PKCE.
 - ST-01-06-04: Server-side session management and HttpOnly cookies.
 - ST-01-06-05: Administrator authorization and protected routes.
+- ST-01-06-06: Server-side API Gateway access and `/api/me`.
 
-API Gateway integration, automatic token renewal
-and logout are introduced in subsequent subtasks.
+Automatic token renewal and logout are introduced
+in a subsequent subtask.
 
 ## 7. Project Structure
 
