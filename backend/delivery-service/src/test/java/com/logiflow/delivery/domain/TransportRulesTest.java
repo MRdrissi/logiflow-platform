@@ -2,11 +2,11 @@ package com.logiflow.delivery.domain;
 
 import com.logiflow.delivery.domain.exception.DeliveryNotFeasibleException;
 import com.logiflow.delivery.domain.exception.InvalidTimeWindowException;
-import com.logiflow.delivery.domain.model.DeliveryPoint;
-import com.logiflow.delivery.domain.model.DeliveryPoint.TimeWindow;
-import com.logiflow.delivery.domain.model.Parcel;
-import com.logiflow.delivery.domain.model.RouteEstimate;
-import com.logiflow.delivery.domain.model.TransportRules;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint.TimeWindow;
+import com.logiflow.delivery.domain.model.valueobjects.Parcel;
+import com.logiflow.delivery.domain.model.valueobjects.RouteEstimate;
+import com.logiflow.delivery.domain.service.TransportRules;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

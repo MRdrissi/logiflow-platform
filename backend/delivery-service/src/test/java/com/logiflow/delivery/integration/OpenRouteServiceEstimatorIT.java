@@ -1,7 +1,7 @@
 package com.logiflow.delivery.integration;
 
 import com.logiflow.delivery.DeliveryFixtures;
-import com.logiflow.delivery.domain.model.RouteEstimate;
+import com.logiflow.delivery.domain.model.valueobjects.RouteEstimate;
 import com.logiflow.delivery.infrastructure.routing.OpenRouteServiceEstimator;
 
 import org.junit.jupiter.api.Test;

@@ -1,7 +1,11 @@
-package com.logiflow.delivery.domain.model;
+package com.logiflow.delivery.domain.service;
 
 import com.logiflow.delivery.domain.exception.DeliveryNotFeasibleException;
 import com.logiflow.delivery.domain.exception.InvalidTimeWindowException;
+import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.Parcel;
+import com.logiflow.delivery.domain.model.valueobjects.RouteEstimate;
 
 import java.math.BigDecimal;
 import java.time.Duration;

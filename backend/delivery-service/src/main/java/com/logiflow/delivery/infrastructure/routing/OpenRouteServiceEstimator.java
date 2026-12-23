@@ -3,8 +3,8 @@ package com.logiflow.delivery.infrastructure.routing;
 import com.logiflow.delivery.domain.exception.AddressNotResolvedException;
 import com.logiflow.delivery.domain.exception.DeliveryNotFeasibleException;
 import com.logiflow.delivery.domain.exception.RoutingServiceUnavailableException;
-import com.logiflow.delivery.domain.model.Address;
-import com.logiflow.delivery.domain.model.RouteEstimate;
+import com.logiflow.delivery.domain.model.valueobjects.Address;
+import com.logiflow.delivery.domain.model.valueobjects.RouteEstimate;
 import com.logiflow.delivery.domain.repository.RouteEstimator;
 
 import org.springframework.beans.factory.annotation.Value;

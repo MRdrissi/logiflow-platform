@@ -1,14 +1,14 @@
 package com.logiflow.delivery;
 
 import com.logiflow.delivery.domain.command.CreateDelivery;
-import com.logiflow.delivery.domain.model.Address;
-import com.logiflow.delivery.domain.model.CancellationDetails;
-import com.logiflow.delivery.domain.model.CancellationReason;
-import com.logiflow.delivery.domain.model.DeliveryPoint;
-import com.logiflow.delivery.domain.model.DeliveryPoint.Contact;
-import com.logiflow.delivery.domain.model.DeliveryPoint.TimeWindow;
-import com.logiflow.delivery.domain.model.Money;
-import com.logiflow.delivery.domain.model.Parcel;
+import com.logiflow.delivery.domain.model.enums.CancellationReason;
+import com.logiflow.delivery.domain.model.valueobjects.Address;
+import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint.Contact;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint.TimeWindow;
+import com.logiflow.delivery.domain.model.valueobjects.Money;
+import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 
 import java.math.BigDecimal;
 import java.time.Instant;

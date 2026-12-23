@@ -4,7 +4,7 @@ import com.logiflow.delivery.domain.event.DeliveryEvent;
 import com.logiflow.delivery.domain.event.EventMetadata;
 import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.exception.UnsupportedEventSchemaException;
-import com.logiflow.delivery.domain.model.Delivery;
+import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 
 import org.springframework.dao.DuplicateKeyException;

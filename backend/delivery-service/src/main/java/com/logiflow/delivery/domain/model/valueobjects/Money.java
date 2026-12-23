@@ -1,4 +1,4 @@
-package com.logiflow.delivery.domain.model;
+package com.logiflow.delivery.domain.model.valueobjects;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;

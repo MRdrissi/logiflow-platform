@@ -1,7 +1,7 @@
 package com.logiflow.delivery.domain.repository;
 
-import com.logiflow.delivery.domain.model.Address;
-import com.logiflow.delivery.domain.model.RouteEstimate;
+import com.logiflow.delivery.domain.model.valueobjects.Address;
+import com.logiflow.delivery.domain.model.valueobjects.RouteEstimate;
 
 public interface RouteEstimator {
 

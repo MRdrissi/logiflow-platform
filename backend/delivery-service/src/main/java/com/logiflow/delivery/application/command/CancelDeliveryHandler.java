@@ -6,7 +6,7 @@ import com.logiflow.delivery.application.idempotency.CommandReceipt;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.exception.DeliveryNotFoundException;
-import com.logiflow.delivery.domain.model.Delivery;
+import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 
 import org.springframework.stereotype.Service;

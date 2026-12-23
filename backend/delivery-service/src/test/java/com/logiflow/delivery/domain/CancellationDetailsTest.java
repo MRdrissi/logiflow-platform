@@ -1,8 +1,8 @@
 package com.logiflow.delivery.domain;
 
 import com.logiflow.delivery.domain.exception.InvalidCancellationReasonException;
-import com.logiflow.delivery.domain.model.CancellationDetails;
-import com.logiflow.delivery.domain.model.CancellationReason;
+import com.logiflow.delivery.domain.model.enums.CancellationReason;
+import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

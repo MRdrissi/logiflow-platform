@@ -1,4 +1,4 @@
-package com.logiflow.delivery.domain.model;
+package com.logiflow.delivery.domain.model.enums;
 
 public enum CancellationReason {
     NO_LONGER_NEEDED,

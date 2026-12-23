@@ -5,7 +5,7 @@ import com.logiflow.delivery.application.idempotency.CommandIdempotency;
 import com.logiflow.delivery.application.idempotency.CommandReceipt;
 import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
-import com.logiflow.delivery.domain.model.Delivery;
+import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.domain.repository.DeliveryReferenceGenerator;
 

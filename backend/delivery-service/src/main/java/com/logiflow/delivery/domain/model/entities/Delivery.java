@@ -1,4 +1,4 @@
-package com.logiflow.delivery.domain.model;
+package com.logiflow.delivery.domain.model.entities;
 
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
@@ -9,6 +9,11 @@ import com.logiflow.delivery.domain.event.EventMetadata;
 import com.logiflow.delivery.domain.exception.DeliveryOwnershipException;
 import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.exception.InvalidDeliveryStateException;
+import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
+import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.Money;
+import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 
 import java.time.Duration;
 import java.time.Instant;

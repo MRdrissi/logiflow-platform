@@ -1,6 +1,6 @@
 package com.logiflow.delivery.domain;
 
-import com.logiflow.delivery.domain.model.Address;
+import com.logiflow.delivery.domain.model.valueobjects.Address;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

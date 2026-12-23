@@ -1,6 +1,6 @@
 package com.logiflow.delivery.domain;
 
-import com.logiflow.delivery.domain.model.Money;
+import com.logiflow.delivery.domain.model.valueobjects.Money;
 
 import org.junit.jupiter.api.Test;
 

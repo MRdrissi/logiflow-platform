@@ -1,8 +1,8 @@
 package com.logiflow.delivery.domain;
 
-import com.logiflow.delivery.domain.model.DeliveryPoint;
-import com.logiflow.delivery.domain.model.DeliveryPoint.Contact;
-import com.logiflow.delivery.domain.model.DeliveryPoint.TimeWindow;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint.Contact;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint.TimeWindow;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

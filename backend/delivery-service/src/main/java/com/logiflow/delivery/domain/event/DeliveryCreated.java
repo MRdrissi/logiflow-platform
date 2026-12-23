@@ -1,8 +1,8 @@
 package com.logiflow.delivery.domain.event;
 
-import com.logiflow.delivery.domain.model.DeliveryPoint;
-import com.logiflow.delivery.domain.model.Money;
-import com.logiflow.delivery.domain.model.Parcel;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.Money;
+import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 
 import java.util.Objects;
 import java.util.UUID;

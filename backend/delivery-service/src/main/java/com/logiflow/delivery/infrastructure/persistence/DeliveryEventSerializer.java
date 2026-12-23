@@ -4,11 +4,11 @@ import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
 import com.logiflow.delivery.domain.event.EventMetadata;
-import com.logiflow.delivery.domain.model.CancellationDetails;
-import com.logiflow.delivery.domain.model.CancellationReason;
-import com.logiflow.delivery.domain.model.DeliveryPoint;
-import com.logiflow.delivery.domain.model.Money;
-import com.logiflow.delivery.domain.model.Parcel;
+import com.logiflow.delivery.domain.model.enums.CancellationReason;
+import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.Money;
+import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 
 import org.springframework.stereotype.Component;
 

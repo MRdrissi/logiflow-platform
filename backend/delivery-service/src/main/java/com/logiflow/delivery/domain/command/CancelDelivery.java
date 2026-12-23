@@ -1,6 +1,6 @@
 package com.logiflow.delivery.domain.command;
 
-import com.logiflow.delivery.domain.model.CancellationDetails;
+import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
 
 import java.util.Objects;
 import java.util.UUID;

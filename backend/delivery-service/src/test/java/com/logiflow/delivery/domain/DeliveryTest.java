@@ -9,12 +9,12 @@ import com.logiflow.delivery.domain.event.EventMetadata;
 import com.logiflow.delivery.domain.exception.DeliveryOwnershipException;
 import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.exception.InvalidDeliveryStateException;
-import com.logiflow.delivery.domain.model.Address;
-import com.logiflow.delivery.domain.model.CancellationDetails;
-import com.logiflow.delivery.domain.model.CancellationReason;
-import com.logiflow.delivery.domain.model.Delivery;
-import com.logiflow.delivery.domain.model.DeliveryPoint;
-import com.logiflow.delivery.domain.model.DeliveryStatus;
+import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.model.enums.CancellationReason;
+import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
+import com.logiflow.delivery.domain.model.valueobjects.Address;
+import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
 
 import org.junit.jupiter.api.Test;
 

@@ -1,7 +1,7 @@
 package com.logiflow.delivery.domain.repository;
 
 import com.logiflow.delivery.domain.event.DeliveryEvent;
-import com.logiflow.delivery.domain.model.Delivery;
+import com.logiflow.delivery.domain.model.entities.Delivery;
 
 import java.util.List;
 import java.util.Optional;

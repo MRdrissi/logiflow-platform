@@ -8,8 +8,8 @@ import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
-import com.logiflow.delivery.domain.model.Delivery;
-import com.logiflow.delivery.domain.model.DeliveryStatus;
+import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 
 import org.junit.jupiter.api.AfterEach;

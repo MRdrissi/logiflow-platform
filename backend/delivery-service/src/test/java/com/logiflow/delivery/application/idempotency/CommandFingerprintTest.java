@@ -2,11 +2,11 @@ package com.logiflow.delivery.application.idempotency;
 
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
-import com.logiflow.delivery.domain.model.CancellationDetails;
-import com.logiflow.delivery.domain.model.CancellationReason;
-import com.logiflow.delivery.domain.model.DeliveryPoint;
-import com.logiflow.delivery.domain.model.Money;
-import com.logiflow.delivery.domain.model.Parcel;
+import com.logiflow.delivery.domain.model.enums.CancellationReason;
+import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.Money;
+import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

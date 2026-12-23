@@ -1,8 +1,8 @@
 package com.logiflow.delivery.domain;
 
-import com.logiflow.delivery.domain.model.DeliveryPricing;
-import com.logiflow.delivery.domain.model.Money;
-import com.logiflow.delivery.domain.model.Parcel;
+import com.logiflow.delivery.domain.model.valueobjects.Money;
+import com.logiflow.delivery.domain.model.valueobjects.Parcel;
+import com.logiflow.delivery.domain.service.DeliveryPricing;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

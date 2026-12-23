@@ -1,8 +1,8 @@
 package com.logiflow.delivery.domain;
 
 import com.logiflow.delivery.DeliveryFixtures;
-import com.logiflow.delivery.domain.model.Address;
-import com.logiflow.delivery.domain.model.RouteEstimate;
+import com.logiflow.delivery.domain.model.valueobjects.Address;
+import com.logiflow.delivery.domain.model.valueobjects.RouteEstimate;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

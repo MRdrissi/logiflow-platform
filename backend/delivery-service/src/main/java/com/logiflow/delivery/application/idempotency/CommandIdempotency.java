@@ -1,7 +1,7 @@
 package com.logiflow.delivery.application.idempotency;
 
 import com.logiflow.delivery.application.command.CommandResult;
-import com.logiflow.delivery.domain.model.Delivery;
+import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 
 import org.springframework.stereotype.Component;
