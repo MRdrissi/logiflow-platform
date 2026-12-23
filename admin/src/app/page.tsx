@@ -1,14 +1,18 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 
-import { Truck, LogIn } from "lucide-react";
+import { CircleAlert, Truck, LogIn } from "lucide-react";
 
 import {
     AuthLayout,
 } from "@/components/auth/auth-layout";
 
 import {
-    getAuthenticatedSession,
+    authErrorMessage,
+} from "@/lib/auth/auth-error";
+
+import {
+    resolveSession,
 } from "@/lib/auth/session";
 
 import {
@@ -19,16 +23,25 @@ import {
     hasAdminRole,
 } from "@/lib/auth/role-guard";
 
-async function HomeContent() {
-    const session = await getAuthenticatedSession();
+type HomeProps = {
+    searchParams: Promise<{
+        error?: string | string[];
+    }>;
+};
 
-    if (session) {
-        if (!hasAdminRole(session.roles)) {
+async function HomeContent({ searchParams }: HomeProps) {
+    const state = await resolveSession();
+
+    if (state.status === "authenticated") {
+        if (!hasAdminRole(state.session.roles)) {
             redirect("/access-denied");
         }
 
         redirect("/dashboard");
     }
+
+    const { error } = await searchParams;
+    const errorMessage = authErrorMessage(error);
 
     return (
         <AuthLayout>
@@ -53,10 +66,29 @@ async function HomeContent() {
                     Administration Portal
                 </p>
 
+                {errorMessage && (
+                    <div
+                        role="alert"
+                        className="mt-8 flex w-full items-center gap-3
+                                   rounded-xl border border-error p-4"
+                    >
+                        <CircleAlert
+                            size={20}
+                            strokeWidth={2}
+                            className="shrink-0 text-error"
+                            aria-hidden="true"
+                        />
+
+                        <p className="text-sm">
+                            {errorMessage}
+                        </p>
+                    </div>
+                )}
+
                 <form
                     action="/api/auth/login"
                     method="post"
-                    className="mt-10 w-full"
+                    className="mt-8 w-full"
                 >
                     <button
                         type="submit"
@@ -82,7 +114,7 @@ async function HomeContent() {
     );
 }
 
-export default function Home() {
+export default function Home({ searchParams }: HomeProps) {
     return (
         <Suspense
             fallback={
@@ -93,7 +125,7 @@ export default function Home() {
                 </AuthLayout>
             }
         >
-            <HomeContent />
+            <HomeContent searchParams={searchParams} />
         </Suspense>
     );
 }

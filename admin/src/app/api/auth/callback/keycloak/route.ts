@@ -6,6 +6,11 @@ import {
 } from "@/lib/config/auth-config";
 
 import {
+    authErrorPath,
+    type AuthErrorCode,
+} from "@/lib/auth/auth-error";
+
+import {
     getOidcClient,
 } from "@/lib/auth/oidc-client";
 
@@ -35,19 +40,16 @@ import {
 } from "@/lib/auth/role-guard";
 
 function callbackError(
-    message: string,
-    status: number
+    code: AuthErrorCode,
+    appUrl: URL
 ) {
-    const response = NextResponse.json(
-        { error: message },
-        {
-            status,
-            headers: {
-                "Cache-Control": "no-store",
-                "Referrer-Policy": "no-referrer",
-            },
-        }
+    const response = NextResponse.redirect(
+        new URL(authErrorPath(code), appUrl),
+        303
     );
+
+    response.headers.set("Cache-Control", "no-store");
+    response.headers.set("Referrer-Policy", "no-referrer");
 
     clearTransactionCookie(response);
 
@@ -77,8 +79,8 @@ export async function GET(request: NextRequest) {
 
         if (!cookie?.value) {
             return callbackError(
-                "Missing OIDC transaction",
-                400
+                "sign-in-failed",
+                auth.appUrl
             );
         }
 
@@ -207,8 +209,8 @@ export async function GET(request: NextRequest) {
         console.error("OIDC authentication or session creation failed");
 
         return callbackError(
-            "Unable to complete authentication",
-            400
+            "sign-in-failed",
+            auth.appUrl
         );
     }
 }

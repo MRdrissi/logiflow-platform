@@ -6,6 +6,10 @@ import {
 } from "@/lib/config/auth-config";
 
 import {
+    authErrorPath,
+} from "@/lib/auth/auth-error";
+
+import {
     getOidcClient,
 } from "@/lib/auth/oidc-client";
 
@@ -15,9 +19,22 @@ import {
 } from "@/lib/auth/oidc-transaction";
 
 export async function POST(request: NextRequest) {
-    try {
-        const auth = getAuthConfig();
+    let auth: ReturnType<typeof getAuthConfig>;
 
+    try {
+        auth = getAuthConfig();
+
+    } catch {
+        return NextResponse.json(
+            { error: "Authentication configuration unavailable" },
+            {
+                status: 500,
+                headers: { "Cache-Control": "no-store" },
+            }
+        );
+    }
+
+    try {
         if (request.headers.get("origin") !== auth.appUrl.origin) {
             return NextResponse.json(
                 { error: "Invalid request origin" },
@@ -75,12 +92,16 @@ export async function POST(request: NextRequest) {
     } catch {
         console.error("Unable to initiate OIDC authentication");
 
-        return NextResponse.json(
-            { error: "Unable to initiate authentication" },
-            {
-                status: 500,
-                headers: { "Cache-Control": "no-store" },
-            }
+        const response = NextResponse.redirect(
+            new URL(
+                authErrorPath("service-unavailable"),
+                auth.appUrl
+            ),
+            303
         );
+
+        response.headers.set("Cache-Control", "no-store");
+
+        return response;
     }
 }

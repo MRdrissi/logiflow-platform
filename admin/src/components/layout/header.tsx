@@ -1,4 +1,8 @@
-import { Truck } from "lucide-react";
+import { LogOut, Truck } from "lucide-react";
+
+import {
+    SignOutForm,
+} from "@/components/auth/sign-out-form";
 
 export function Header() {
     return (
@@ -21,9 +25,27 @@ export function Header() {
                     </span>
                 </div>
 
-                <span className="text-sm text-muted">
-                    Administration
-                </span>
+                <div className="flex items-center gap-4">
+                    <span className="text-sm text-muted">
+                        Administration
+                    </span>
+
+                    <SignOutForm
+                        className="flex size-10 items-center
+                                   justify-center rounded-full
+                                   text-muted hover:bg-background"
+                    >
+                        <LogOut
+                            size={24}
+                            strokeWidth={2}
+                            aria-hidden="true"
+                        />
+
+                        <span className="sr-only">
+                            Sign out
+                        </span>
+                    </SignOutForm>
+                </div>
             </div>
         </header>
     );

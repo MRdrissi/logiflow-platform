@@ -18,6 +18,34 @@ export type SessionInput = {
     expiresIn: number;
 };
 
+export type SessionTokens = Pick<
+    SessionInput,
+    | "roles"
+    | "accessToken"
+    | "refreshToken"
+    | "idToken"
+    | "expiresIn"
+>;
+
+export type RenewalRejection = "expired" | "forbidden";
+
+export type RenewalResult =
+    | "renewed"
+    | "unavailable"
+    | RenewalRejection;
+
+/** Thrown when a session must not be renewed anymore. */
+export class RenewalRejectedError extends Error {
+    readonly reason: RenewalRejection;
+
+    constructor(reason: RenewalRejection) {
+        super(`Session renewal rejected: ${reason}`);
+
+        this.name = "RenewalRejectedError";
+        this.reason = reason;
+    }
+}
+
 export type Session = Readonly<{
     subject: string;
     username: string;
@@ -34,11 +62,16 @@ export type Session = Readonly<{
 
 const globalStore = globalThis as typeof globalThis & {
     logiflowSessions?: Map<string, Session>;
+    logiflowRenewals?: Map<string, Promise<RenewalResult>>;
 };
 
 const sessions =
     globalStore.logiflowSessions ??=
         new Map<string, Session>();
+
+const renewals =
+    globalStore.logiflowRenewals ??=
+        new Map<string, Promise<RenewalResult>>();
 
 function sessionKey(sessionId: string): string {
     return createHash("sha256")
@@ -60,18 +93,22 @@ function removeExpiredSessions(): void {
     }
 }
 
+function accessTokenExpiration(
+    expiresIn: number,
+    now: number
+): number {
+    if (!Number.isFinite(expiresIn) || expiresIn <= 0) {
+        throw new Error("Invalid access token expiration");
+    }
+
+    return now + expiresIn * 1000;
+}
+
 export function createSession(input: SessionInput): string {
     removeExpiredSessions();
 
     if (sessions.size >= MAX_SESSIONS) {
         throw new Error("Session capacity reached");
-    }
-
-    if (
-        !Number.isFinite(input.expiresIn) ||
-        input.expiresIn <= 0
-    ) {
-        throw new Error("Invalid access token expiration");
     }
 
     const sessionId = randomBytes(32).toString("base64url");
@@ -87,7 +124,7 @@ export function createSession(input: SessionInput): string {
         idToken: input.idToken,
 
         accessTokenExpiresAt:
-            now + input.expiresIn * 1000,
+            accessTokenExpiration(input.expiresIn, now),
 
         createdAt: now,
 
@@ -126,4 +163,92 @@ export function isAccessTokenUsable(
     session: Session
 ): boolean {
     return session.accessTokenExpiresAt > Date.now();
+}
+
+/**
+ * Renews the tokens of a session without extending its lifetime.
+ *
+ * Concurrent requests share a single exchange. Nothing is exchanged when
+ * the stale token was already replaced by another request.
+ */
+export function renewSession(
+    sessionId: string,
+    staleAccessToken: string,
+    exchange: (session: Session) => Promise<SessionTokens>
+): Promise<RenewalResult> {
+    const key = sessionKey(sessionId);
+    const pending = renewals.get(key);
+
+    if (pending) {
+        return pending;
+    }
+
+    const renewal = performRenewal(
+        sessionId,
+        staleAccessToken,
+        exchange
+    ).finally(() => renewals.delete(key));
+
+    renewals.set(key, renewal);
+
+    return renewal;
+}
+
+async function performRenewal(
+    sessionId: string,
+    staleAccessToken: string,
+    exchange: (session: Session) => Promise<SessionTokens>
+): Promise<RenewalResult> {
+    const session = getSession(sessionId);
+
+    if (!session) {
+        return "expired";
+    }
+
+    if (session.accessToken !== staleAccessToken) {
+        return "renewed";
+    }
+
+    if (!session.refreshToken) {
+        deleteSession(sessionId);
+
+        return "expired";
+    }
+
+    try {
+        const tokens = await exchange(session);
+
+        // The user may have signed out during the exchange.
+        if (!getSession(sessionId)) {
+            return "expired";
+        }
+
+        sessions.set(sessionKey(sessionId), {
+            ...session,
+
+            roles: [...tokens.roles],
+
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+            idToken: tokens.idToken,
+
+            accessTokenExpiresAt: accessTokenExpiration(
+                tokens.expiresIn,
+                Date.now()
+            ),
+        });
+
+        return "renewed";
+
+    } catch (error) {
+        if (error instanceof RenewalRejectedError) {
+            deleteSession(sessionId);
+
+            return error.reason;
+        }
+
+        console.error("Unable to renew the session");
+
+        return "unavailable";
+    }
 }

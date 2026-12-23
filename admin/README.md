@@ -136,6 +136,7 @@ authentication flow.
 | POST | /api/auth/login | Initiate OIDC authentication |
 | GET | /api/auth/callback/keycloak | Validate the authorization response and establish the session |
 | GET | /api/auth/session | Retrieve current session status |
+| POST | /api/auth/logout | End the local and Keycloak sessions |
 
 ### Server-side Session Management
 
@@ -151,6 +152,7 @@ through an HttpOnly cookie.
 | Local cookie name | `logiflow-session` |
 | HTTPS cookie name | `__Host-logiflow-session` |
 | Session lifetime | 30 minutes |
+| Cookie lifetime | 24 hours (opaque identifier only) |
 | HttpOnly | true |
 | SameSite | Lax |
 | Secure | Enabled over HTTPS |
@@ -169,6 +171,27 @@ server-side session storage.
 
 The session endpoint returns authentication status
 and session metadata without exposing OIDC tokens.
+
+### Session Renewal and Sign-out
+
+An expired access token is renewed on the server with the
+refresh token, without extending the 30-minute session.
+Concurrent requests share a single renewal. A 401 returned
+by the API Gateway triggers one renewal and one retry.
+
+Administrator authorization is verified again at each renewal.
+
+Sign-out removes the local session, then ends the Keycloak
+session from the server. The ID token is never placed in a
+browser URL.
+
+| Situation | Result |
+|---|---|
+| Session expired or ended in Keycloak | Sign-in page with an expiration message |
+| Keycloak unavailable | Sign-in page with a service message |
+| Sign-in cancelled or failed | Sign-in page with an error message |
+| ADMIN role removed | Access denied |
+| Keycloak unavailable during sign-out | Local session ended, warning displayed |
 
 ### Security
 
@@ -220,9 +243,7 @@ service errors are displayed without ending the session.
 - ST-01-06-04: Server-side session management and HttpOnly cookies.
 - ST-01-06-05: Administrator authorization and protected routes.
 - ST-01-06-06: Server-side API Gateway access and `/api/me`.
-
-Automatic token renewal and logout are introduced
-in a subsequent subtask.
+- ST-01-06-07: Session renewal, sign-out and authentication errors.
 
 ## 7. Project Structure
 

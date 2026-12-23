@@ -4,9 +4,9 @@ import type { NextResponse } from "next/server";
 
 import { getAuthConfig } from "@/lib/config/auth-config";
 
-import {
-    SESSION_TTL_SECONDS,
-} from "@/lib/auth/session-store";
+// The cookie outlives the server-side session, so that an expired session
+// can be reported to the user. It only holds an opaque identifier.
+const COOKIE_TTL_SECONDS = 24 * 60 * 60;
 
 export function sessionCookieName(): string {
     return getAuthConfig().secureCookies
@@ -26,7 +26,7 @@ export function setSessionCookie(
             secure: getAuthConfig().secureCookies,
             sameSite: "lax",
             path: "/",
-            maxAge: SESSION_TTL_SECONDS,
+            maxAge: COOKIE_TTL_SECONDS,
         }
     );
 }

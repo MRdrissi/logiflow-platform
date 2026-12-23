@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { unstable_rethrow } from "next/navigation";
 
 import {
     UserRound,
@@ -6,8 +7,13 @@ import {
     Clock,
     BadgeCheck,
     CircleAlert,
+    LogOut,
     RefreshCw,
 } from "lucide-react";
+
+import {
+    SignOutForm,
+} from "@/components/auth/sign-out-form";
 
 import {
     LoadingState,
@@ -18,7 +24,10 @@ import {
 } from "@/lib/auth/session";
 
 import {
-    fetchFromGateway,
+    fetchForAdmin,
+} from "@/lib/api/bff";
+
+import {
     GatewayError,
     type GatewayFailure,
 } from "@/lib/api/gateway-client";
@@ -43,16 +52,16 @@ const failureMessages: Record<GatewayFailure, string> = {
 async function loadProfile(): Promise<
     UserProfile | GatewayFailure
 > {
-    const session = await requireAdminSession();
-
     try {
-        return await fetchFromGateway(
+        return await fetchForAdmin(
             PROFILE_PATH,
-            session.accessToken,
             parseProfile
         );
 
     } catch (error) {
+        // Let Next.js handle redirects to the sign-in page.
+        unstable_rethrow(error);
+
         if (error instanceof GatewayError) {
             return error.failure;
         }
@@ -250,6 +259,18 @@ async function AccountContent() {
 
                 </div>
 
+            </div>
+
+            <div className="mt-6">
+                <SignOutForm className="primary-button w-full">
+                    <LogOut
+                        size={20}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                    />
+
+                    Sign out
+                </SignOutForm>
             </div>
         </section>
     );

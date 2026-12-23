@@ -1,57 +1,44 @@
 import { NextResponse } from "next/server";
 
 import {
-    getCurrentSession,
+    resolveSession,
 } from "@/lib/auth/session";
-
-import {
-    isAccessTokenUsable,
-} from "@/lib/auth/session-store";
 
 import {
     hasAdminRole,
 } from "@/lib/auth/role-guard";
 
 export async function GET() {
-    const session = await getCurrentSession();
+    const state = await resolveSession();
 
     const headers = {
         "Cache-Control": "no-store",
     };
 
-    if (!session) {
+    if (state.status !== "authenticated") {
         return NextResponse.json(
             {
                 authenticated: false,
-                sessionEstablished: false,
+                reason: state.status,
             },
             {
-                status: 401,
+                status: {
+                    anonymous: 401,
+                    expired: 401,
+                    forbidden: 403,
+                    unavailable: 503,
+                }[state.status],
                 headers,
             }
         );
     }
 
-    const authenticated = isAccessTokenUsable(session);
-
-    if (authenticated && !hasAdminRole(session.roles)) {
-        return NextResponse.json(
-            {
-                authenticated: true,
-                authorized: false,
-            },
-            {
-                status: 403,
-                headers,
-            }
-        );
-    }
+    const { session } = state;
 
     return NextResponse.json(
         {
-            authorized:
-                authenticated && hasAdminRole(session.roles),
-            sessionEstablished: true,
+            authenticated: true,
+            authorized: hasAdminRole(session.roles),
 
             user: {
                 username: session.username,
@@ -68,9 +55,6 @@ export async function GET() {
                     session.expiresAt
                 ).toISOString(),
         },
-        {
-            status: authenticated ? 200 : 401,
-            headers,
-        }
+        { headers }
     );
 }
