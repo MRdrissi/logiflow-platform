@@ -125,6 +125,7 @@ services:
       ORACLE_ADMIN_PASSWORD: ${ORACLE_ADMIN_PASSWORD:?set ORACLE_ADMIN_PASSWORD in .env}
       ORACLE_APP_PASSWORD: ${ORACLE_APP_PASSWORD:?set ORACLE_APP_PASSWORD in .env}
       ORACLE_DELIVERY_PASSWORD: ${ORACLE_DELIVERY_PASSWORD:?set ORACLE_DELIVERY_PASSWORD in .env}
+      ORACLE_DRIVER_PASSWORD: ${ORACLE_DRIVER_PASSWORD:?set ORACLE_DRIVER_PASSWORD in .env}
     volumes:
       - ./infra/oracle/scripts:/opt/logiflow/oracle/scripts:ro
     networks:

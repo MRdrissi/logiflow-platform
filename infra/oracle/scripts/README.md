@@ -3,12 +3,14 @@
 ## Overview
 
 The `oracle-init` one-shot container provisions
-all LogiFlow schemas in Oracle FREEPDB1.
+all LogiFlow schemas and TxEventQ queues in Oracle FREEPDB1.
 
 | Service | Schema | Password variable |
 | --- | --- | --- |
 | API | LOGIFLOW_APP | ORACLE_APP_PASSWORD |
 | Delivery Service | LOGIFLOW_DELIVERY | ORACLE_DELIVERY_PASSWORD |
+| Driver Service | LOGIFLOW_DRIVER | ORACLE_DRIVER_PASSWORD |
+| Messaging | LOGIFLOW_MESSAGING | None, no connection allowed |
 
 Application passwords must contain exactly
 64 lowercase hexadecimal characters.
@@ -51,10 +53,47 @@ Existing database passwords must match `.env`.
 4. Register the schema using `provision_schema`.
 5. Configure the service to depend on `oracle-init`.
 
+## Messaging
+
+The `messaging/` scripts run after the schemas, in numeric order:
+
+| Script | Content |
+| --- | --- |
+| `01-queues.sql` | Owner `LOGIFLOW_MESSAGING`, event and exception queues |
+| `02-subscribers.sql` | One durable subscriber per consuming service |
+| `03-privileges.sql` | `ENQUEUE` or `DEQUEUE`, queue by queue |
+
+### Naming Convention
+
+| Object | Format | Example |
+| --- | --- | --- |
+| Event queue | `<DOMAIN>_EVENTS_Q` | `DELIVERY_EVENTS_Q` |
+| Exception queue | `<DOMAIN>_EVENTS_EQ` | `DELIVERY_EVENTS_EQ` |
+| Subscriber | `<SERVICE>_SERVICE` | `DRIVER_SERVICE` |
+
+The domain is the one that publishes the events. Always qualify
+queue names with `LOGIFLOW_MESSAGING`.
+
+### Access
+
+| Queue | ENQUEUE | DEQUEUE | Subscriber |
+| --- | --- | --- | --- |
+| `DELIVERY_EVENTS_Q` | LOGIFLOW_DELIVERY | LOGIFLOW_DRIVER | `DRIVER_SERVICE` |
+| `DRIVER_EVENTS_Q` | LOGIFLOW_DRIVER | LOGIFLOW_DELIVERY | `DELIVERY_SERVICE` |
+
+Services receive `EXECUTE` on `DBMS_AQ`, never on `DBMS_AQADM`.
+Oracle grants `DEQUEUE` on the whole queue, not per subscriber.
+
+### Changing a Queue
+
+The scripts create missing objects and never alter or delete
+existing ones. Add a new numbered script for each change to an
+existing queue, and call it in `init-schemas.sh`.
+
 ## Responsibilities
 
 - Oracle: database storage.
-- Oracle Init: users, quotas and privileges.
+- Oracle Init: users, quotas, privileges and TxEventQ queues.
 - Flyway: service-specific schema migrations.
 
 Each microservice owns its schema and its
