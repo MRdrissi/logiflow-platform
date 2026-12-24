@@ -9,8 +9,10 @@ enum ApiFailure { network, unauthorized, forbidden, unavailable }
 
 class ApiException implements Exception {
   final ApiFailure failure;
+  final int? statusCode;
+  final String? code;
 
-  const ApiException(this.failure);
+  const ApiException(this.failure, {this.statusCode, this.code});
 
   String get message => switch (failure) {
     ApiFailure.network =>
@@ -41,58 +43,89 @@ class ApiClient {
     this._timeout = const Duration(seconds: 10),
   });
 
-  Future<Map<String, dynamic>> getJson(String path) async {
-    final token = _accessToken();
-    var response = token == null ? null : await _get(path, token);
+  Future<Map<String, dynamic>> getJson(
+    String path, {
+    Map<String, dynamic>? query,
+  }) {
+    final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
+    return _request(query == null ? uri : uri.replace(queryParameters: query));
+  }
 
-    // Renew the token and retry once only, to avoid request loops.
-    if (response == null || response.statusCode == 401) {
-      final renewedToken = await _renewAccessToken();
+  Future<Map<String, dynamic>> postJson(
+    String path,
+    Map<String, dynamic> body, {
+    String? idempotencyKey,
+    int expectedStatus = 200,
+  }) => _request(
+    Uri.parse('${AppConfig.apiBaseUrl}$path'),
+    body: jsonEncode(body),
+    idempotencyKey: idempotencyKey,
+    expectedStatus: expectedStatus,
+  );
 
-      if (renewedToken == null) {
-        throw const ApiException(ApiFailure.unauthorized);
+  Future<Map<String, dynamic>> _request(
+    Uri uri, {
+    String? body,
+    String? idempotencyKey,
+    int expectedStatus = 200,
+  }) async {
+    // Freeze the body and command key before the first attempt.
+    Future<http.Response> send(String token) async {
+      final headers = {
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+        if (body != null) 'Content-Type': 'application/json; charset=utf-8',
+        'Idempotency-Key': ?idempotencyKey,
+      };
+      try {
+        final result = body == null
+            ? _client.get(uri, headers: headers)
+            : _client.post(uri, headers: headers, body: body);
+        return await result.timeout(_timeout);
+      } on Exception {
+        throw const ApiException(ApiFailure.network);
       }
-
-      response = await _get(path, renewedToken);
     }
 
-    return switch (response.statusCode) {
-      200 => _decode(response),
-      401 => throw const ApiException(ApiFailure.unauthorized),
-      403 => throw const ApiException(ApiFailure.forbidden),
-      _ => throw const ApiException(ApiFailure.unavailable),
-    };
-  }
-
-  Future<http.Response> _get(String path, String token) async {
-    try {
-      return await _client
-          .get(
-            Uri.parse('${AppConfig.apiBaseUrl}$path'),
-            headers: {
-              'Accept': 'application/json',
-              'Authorization': 'Bearer $token',
-            },
-          )
-          .timeout(_timeout);
-    } on Exception {
-      // Browsers report an unreachable Gateway and a CORS rejection identically.
-      throw const ApiException(ApiFailure.network);
+    final token = _accessToken();
+    var response = token == null || token.trim().isEmpty
+        ? null
+        : await send(token);
+    if (response == null || response.statusCode == 401) {
+      final renewed = await _renewAccessToken();
+      if (renewed == null || renewed.trim().isEmpty) {
+        throw const ApiException(ApiFailure.unauthorized, statusCode: 401);
+      }
+      response = await send(renewed);
     }
+
+    final status = response.statusCode;
+    if (status == 401 || status == 403) {
+      throw ApiException(
+        status == 401 ? ApiFailure.unauthorized : ApiFailure.forbidden,
+        statusCode: status,
+      );
+    }
+
+    final json = _decode(response);
+    if (status == expectedStatus && json != null) return json;
+    // Keep the machine-readable code only. Never surface raw Gateway output.
+    final code = json?['code'];
+    throw ApiException(
+      ApiFailure.unavailable,
+      statusCode: status,
+      code: status >= 400 && code is String ? code : null,
+    );
   }
 
-  Map<String, dynamic> _decode(http.Response response) {
+  Map<String, dynamic>? _decode(http.Response response) {
     try {
       final body = jsonDecode(utf8.decode(response.bodyBytes));
-
-      if (body is Map<String, dynamic>) {
-        return body;
-      }
+      if (body is Map<String, dynamic>) return body;
     } on FormatException {
-      // Handled below, like any other unexpected body.
+      // A proxy may also return HTML or an empty body.
     }
-
-    throw const ApiException(ApiFailure.unavailable);
+    return null;
   }
 
   void close() => _client.close();

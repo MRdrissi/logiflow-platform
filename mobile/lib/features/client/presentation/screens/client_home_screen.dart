@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/widgets/workspace_shell.dart';
+import '../../../deliveries/data/delivery_repository.dart';
 
 class ClientHomeScreen extends StatelessWidget {
+  final DeliveryRepository deliveries;
   final Widget profileCard;
   final int refreshCount;
   final VoidCallback onRefresh;
@@ -11,6 +13,7 @@ class ClientHomeScreen extends StatelessWidget {
 
   const ClientHomeScreen({
     super.key,
+    required this.deliveries,
     required this.profileCard,
     required this.refreshCount,
     required this.onRefresh,

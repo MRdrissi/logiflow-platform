@@ -8,7 +8,10 @@ import 'package:http/testing.dart';
 import 'package:oidc/oidc.dart';
 
 import 'package:mobile/app.dart';
+import 'package:mobile/features/client/presentation/screens/client_home_screen.dart';
 import 'package:mobile/features/auth/data/services/oidc_service.dart';
+
+import 'features/deliveries/v2_fixtures.dart' as v2;
 
 class FakeOidcService implements OidcService {
   FakeOidcService({
@@ -365,6 +368,36 @@ void main() {
   // --------------------------------------------------
   // Workspace navigation
   // --------------------------------------------------
+
+  testWidgets('Delivery repository uses the active OIDC session', (
+    tester,
+  ) async {
+    final service = FakeOidcService(restoreSession: true);
+    final tokens = <String?>[];
+    await startApp(
+      tester,
+      service,
+      gateway: (request) async {
+        if (request.url.path == '/api/me') {
+          return profileResponse('client1', 'CLIENT');
+        }
+        expect(request.url.path, '/api/deliveries');
+        tokens.add(request.headers['Authorization']);
+        if (tokens.length == 1) return http.Response('', 401);
+        return http.Response(jsonEncode(v2.emptyPage), 200);
+      },
+    );
+
+    final original = service.accessToken;
+    final home = tester.widget<ClientHomeScreen>(find.byType(ClientHomeScreen));
+    final page = await home.deliveries.list();
+    await tester.pumpAndSettle();
+
+    expect(page.content, isEmpty);
+    expect(original, isNotNull);
+    expect(service.accessToken, isNot(original));
+    expect(tokens, ['Bearer $original', 'Bearer ${service.accessToken}']);
+  });
 
   testWidgets('Navigates within client workspace', (tester) async {
     await startApp(tester, FakeOidcService(restoreSession: true));
