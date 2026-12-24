@@ -6,14 +6,16 @@ import {
     ShieldCheck,
     Clock,
     BadgeCheck,
-    CircleAlert,
     LogOut,
-    RefreshCw,
 } from "lucide-react";
 
 import {
     SignOutForm,
 } from "@/components/auth/sign-out-form";
+
+import {
+    ErrorState,
+} from "@/components/ui/error-state";
 
 import {
     LoadingState,
@@ -28,6 +30,10 @@ import {
 } from "@/lib/api/bff";
 
 import {
+    failureMessages,
+} from "@/lib/api/failure-messages";
+
+import {
     GatewayError,
     type GatewayFailure,
 } from "@/lib/api/gateway-client";
@@ -37,21 +43,6 @@ import {
     PROFILE_PATH,
     type UserProfile,
 } from "@/lib/api/profile";
-
-const failureMessages: Record<GatewayFailure, string> = {
-    network:
-        "Unable to reach the server. Please try again.",
-    unauthorized:
-        "Your session could not be verified. Please sign in again.",
-    forbidden:
-        "Access denied. Your account cannot access this information.",
-    invalid:
-        "The request is invalid. Please try again.",
-    "not-found":
-        "The requested information was not found.",
-    unavailable:
-        "Service temporarily unavailable. Please try again later.",
-};
 
 async function loadProfile(): Promise<
     UserProfile | GatewayFailure
@@ -81,45 +72,11 @@ async function VerifiedIdentity() {
 
     if (typeof result === "string") {
         return (
-            <div
-                role="alert"
-                className="surface-card mt-6 flex flex-col
-                           items-center text-center"
-            >
-                <CircleAlert
-                    size={40}
-                    strokeWidth={2}
-                    className="text-error"
-                    aria-hidden="true"
-                />
-
-                <p className="mt-4 font-medium">
-                    Unable to verify your identity
-                </p>
-
-                <p className="mt-2 text-sm text-muted">
-                    {failureMessages[result]}
-                </p>
-
-                <form
-                    action="/dashboard/account"
-                    method="get"
-                    className="mt-6 w-full"
-                >
-                    <button
-                        type="submit"
-                        className="outlined-button w-full"
-                    >
-                        <RefreshCw
-                            size={20}
-                            strokeWidth={2}
-                            aria-hidden="true"
-                        />
-
-                        Try again
-                    </button>
-                </form>
-            </div>
+            <ErrorState
+                title="Unable to verify your identity"
+                message={failureMessages[result]}
+                retryPath="/dashboard/account"
+            />
         );
     }
 

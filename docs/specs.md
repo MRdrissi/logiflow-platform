@@ -170,3 +170,18 @@ decisions that all contributors must follow.
   optimization.
 - Use the WGS84 geographic coordinate system.
 - Persist both selected locations at creation and reuse them during replay.
+
+## 10. Mock Data Strategy
+
+- Store mock data in a `mock/` directory within the component
+  that uses it, such as `admin/mock/`.
+- Use mock data for local development and visual validation only.
+- Use synthetic data only and follow the service contracts exactly.
+- Serve mock data in place of the API Gateway, by overriding
+  `API_GATEWAY_URL` for the current terminal only.
+- Never import mock data or add mock-specific conditions in
+  application code.
+- Keep authentication and ADMIN authorization unchanged with mock data.
+- Never insert mock data into Keycloak or Oracle.
+- Do not consider a validation with mock data sufficient evidence
+  of integration with the real services.

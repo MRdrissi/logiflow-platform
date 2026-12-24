@@ -178,6 +178,10 @@ for the following components:
 - Error states.
 
 Workspace content uses a maximum width of 720.
+Pages with a data table use the full available width,
+with a horizontal padding of 64 on large screens. Tables
+never scroll horizontally: on small screens, each row
+becomes a block of labelled values.
 Application authentication content uses a maximum
 width of 400.
 

@@ -1,0 +1,319 @@
+{
+  "content": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "reference": "LF-20270112-0046",
+      "clientId": "2c7be1a4-08d6-4f53-9b1e-6a3d5f0c7e21",
+      "pickup": {
+        "contact": {
+          "fullName": "Amal Test",
+          "phoneNumber": "+212600000001"
+        },
+        "address": {
+          "street": "Boulevard Zerktouni",
+          "city": "Casablanca",
+          "postalCode": "20000",
+          "countryCode": "MA",
+          "latitude": 33.589,
+          "longitude": -7.632
+        },
+        "timeWindow": {
+          "startAt": "2027-01-14T09:45:00Z",
+          "endAt": "2027-01-14T10:15:00Z"
+        },
+        "instructions": "Call before arrival"
+      },
+      "destination": {
+        "contact": {
+          "fullName": "Sami Test",
+          "phoneNumber": "+212600000002"
+        },
+        "address": {
+          "street": "Avenue Mohammed V",
+          "city": "Rabat",
+          "postalCode": "10000",
+          "countryCode": "MA",
+          "latitude": 34.016,
+          "longitude": -6.835
+        },
+        "timeWindow": {
+          "startAt": "2027-01-14T14:45:00Z",
+          "endAt": "2027-01-14T15:15:00Z"
+        },
+        "instructions": null
+      },
+      "parcel": {
+        "category": "ELECTRONICS",
+        "description": "Laptop",
+        "fragile": true,
+        "weightKg": 3,
+        "lengthCm": 32,
+        "widthCm": 24,
+        "heightCm": 10
+      },
+      "price": {
+        "amount": 290,
+        "currency": "MAD"
+      },
+      "status": "REQUESTED",
+      "cancellation": null,
+      "version": 1,
+      "createdAt": "2027-01-12T09:20:00Z",
+      "updatedAt": "2027-01-12T09:20:00Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "reference": "LF-20270112-0045",
+      "clientId": "915fdde0-75ed-41d3-8884-bc9fa540312e",
+      "pickup": {
+        "contact": {
+          "fullName": "Amal Test",
+          "phoneNumber": "+212600000001"
+        },
+        "address": {
+          "street": "Avenue Mohammed V",
+          "city": "Rabat",
+          "postalCode": "10000",
+          "countryCode": "MA",
+          "latitude": 34.016,
+          "longitude": -6.835
+        },
+        "timeWindow": {
+          "startAt": "2027-01-14T09:45:00Z",
+          "endAt": "2027-01-14T10:15:00Z"
+        },
+        "instructions": "Call before arrival"
+      },
+      "destination": {
+        "contact": {
+          "fullName": "Sami Test",
+          "phoneNumber": "+212600000002"
+        },
+        "address": {
+          "street": "Avenue Hassan II",
+          "city": "Salé",
+          "postalCode": "11000",
+          "countryCode": "MA",
+          "latitude": 34.038,
+          "longitude": -6.807
+        },
+        "timeWindow": {
+          "startAt": "2027-01-14T14:45:00Z",
+          "endAt": "2027-01-14T15:15:00Z"
+        },
+        "instructions": null
+      },
+      "parcel": {
+        "category": "DOCUMENTS",
+        "description": "Signed documents",
+        "fragile": false,
+        "weightKg": 0.5,
+        "lengthCm": 32,
+        "widthCm": 24,
+        "heightCm": 10
+      },
+      "price": {
+        "amount": 35,
+        "currency": "MAD"
+      },
+      "status": "REQUESTED",
+      "cancellation": null,
+      "version": 1,
+      "createdAt": "2027-01-12T08:05:00Z",
+      "updatedAt": "2027-01-12T08:05:00Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "reference": "LF-20270111-0044",
+      "clientId": "e40a96d7-5b3f-4c82-a7d9-13f8b2c6045a",
+      "pickup": {
+        "contact": {
+          "fullName": "Amal Test",
+          "phoneNumber": "+212600000001"
+        },
+        "address": {
+          "street": "Avenue Hassan II",
+          "city": "Témara",
+          "postalCode": "12000",
+          "countryCode": "MA",
+          "latitude": 33.927,
+          "longitude": -6.907
+        },
+        "timeWindow": {
+          "startAt": "2027-01-13T09:45:00Z",
+          "endAt": "2027-01-13T10:15:00Z"
+        },
+        "instructions": "Call before arrival"
+      },
+      "destination": {
+        "contact": {
+          "fullName": "Sami Test",
+          "phoneNumber": "+212600000002"
+        },
+        "address": {
+          "street": "Avenue Mohammed V",
+          "city": "Rabat",
+          "postalCode": "10000",
+          "countryCode": "MA",
+          "latitude": 34.016,
+          "longitude": -6.835
+        },
+        "timeWindow": {
+          "startAt": "2027-01-13T14:45:00Z",
+          "endAt": "2027-01-13T15:15:00Z"
+        },
+        "instructions": null
+      },
+      "parcel": {
+        "category": "BOOKS",
+        "description": "School books",
+        "fragile": false,
+        "weightKg": 3,
+        "lengthCm": 32,
+        "widthCm": 24,
+        "heightCm": 10
+      },
+      "price": {
+        "amount": 60,
+        "currency": "MAD"
+      },
+      "status": "CANCELLED",
+      "cancellation": {
+        "reason": "CHANGE_OF_PLANS",
+        "comment": null
+      },
+      "version": 2,
+      "createdAt": "2027-01-11T23:30:00Z",
+      "updatedAt": "2027-01-11T23:45:00Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "reference": "LF-20270111-0043",
+      "clientId": "915fdde0-75ed-41d3-8884-bc9fa540312e",
+      "pickup": {
+        "contact": {
+          "fullName": "Amal Test",
+          "phoneNumber": "+212600000001"
+        },
+        "address": {
+          "street": "Avenue Hassan II",
+          "city": "Salé",
+          "postalCode": "11000",
+          "countryCode": "MA",
+          "latitude": 34.038,
+          "longitude": -6.807
+        },
+        "timeWindow": {
+          "startAt": "2027-01-13T09:45:00Z",
+          "endAt": "2027-01-13T10:15:00Z"
+        },
+        "instructions": "Call before arrival"
+      },
+      "destination": {
+        "contact": {
+          "fullName": "Sami Test",
+          "phoneNumber": "+212600000002"
+        },
+        "address": {
+          "street": "Avenue Mohammed V",
+          "city": "Kénitra",
+          "postalCode": "14000",
+          "countryCode": "MA",
+          "latitude": 34.261,
+          "longitude": -6.58
+        },
+        "timeWindow": {
+          "startAt": "2027-01-13T14:45:00Z",
+          "endAt": "2027-01-13T15:15:00Z"
+        },
+        "instructions": null
+      },
+      "parcel": {
+        "category": "CLOTHING",
+        "description": "Winter clothes",
+        "fragile": false,
+        "weightKg": 2,
+        "lengthCm": 32,
+        "widthCm": 24,
+        "heightCm": 10
+      },
+      "price": {
+        "amount": 138,
+        "currency": "MAD"
+      },
+      "status": "REQUESTED",
+      "cancellation": null,
+      "version": 1,
+      "createdAt": "2027-01-11T14:40:00Z",
+      "updatedAt": "2027-01-11T14:40:00Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "reference": "LF-20270110-0042",
+      "clientId": "2c7be1a4-08d6-4f53-9b1e-6a3d5f0c7e21",
+      "pickup": {
+        "contact": {
+          "fullName": "Amal Test",
+          "phoneNumber": "+212600000001"
+        },
+        "address": {
+          "street": "Avenue Mohammed V",
+          "city": "Rabat",
+          "postalCode": "10000",
+          "countryCode": "MA",
+          "latitude": 34.016,
+          "longitude": -6.835
+        },
+        "timeWindow": {
+          "startAt": "2027-01-12T09:45:00Z",
+          "endAt": "2027-01-12T10:15:00Z"
+        },
+        "instructions": "Call before arrival"
+      },
+      "destination": {
+        "contact": {
+          "fullName": "Sami Test",
+          "phoneNumber": "+212600000002"
+        },
+        "address": {
+          "street": "Avenue Hassan II",
+          "city": "Témara",
+          "postalCode": "12000",
+          "countryCode": "MA",
+          "latitude": 33.927,
+          "longitude": -6.907
+        },
+        "timeWindow": {
+          "startAt": "2027-01-12T14:45:00Z",
+          "endAt": "2027-01-12T15:15:00Z"
+        },
+        "instructions": null
+      },
+      "parcel": {
+        "category": "OTHER",
+        "description": "Desk lamp",
+        "fragile": true,
+        "weightKg": 2,
+        "lengthCm": 32,
+        "widthCm": 24,
+        "heightCm": 10
+      },
+      "price": {
+        "amount": 62,
+        "currency": "MAD"
+      },
+      "status": "CANCELLED",
+      "cancellation": {
+        "reason": "OTHER",
+        "comment": "The recipient is unavailable."
+      },
+      "version": 2,
+      "createdAt": "2027-01-10T12:00:00Z",
+      "updatedAt": "2027-01-10T12:15:00Z"
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 5,
+  "totalPages": 1
+}
