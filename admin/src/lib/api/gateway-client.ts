@@ -6,6 +6,8 @@ export type GatewayFailure =
     | "network"
     | "unauthorized"
     | "forbidden"
+    | "invalid"
+    | "not-found"
     | "unavailable";
 
 export class GatewayError extends Error {
@@ -72,17 +74,42 @@ export async function fetchFromGateway<T>(
         throw new GatewayError("forbidden");
     }
 
+    const body = parseJson(text);
+
     if (status !== 200) {
-        throw new GatewayError("unavailable");
+        throw new GatewayError(domainFailure(status, body));
     }
 
-    const result = parse(parseJson(text));
+    const result = parse(body);
 
     if (result === null) {
         throw new GatewayError("unavailable");
     }
 
     return result;
+}
+
+/**
+ * Relies on the error code of the service: without it, a 404 only means
+ * that the Gateway has no route to a running service.
+ */
+function domainFailure(
+    status: number,
+    body: unknown
+): GatewayFailure {
+    const code = typeof body === "object" && body !== null
+        ? (body as Record<string, unknown>).code
+        : undefined;
+
+    if (status === 400 && code === "VALIDATION_ERROR") {
+        return "invalid";
+    }
+
+    if (status === 404 && code === "DELIVERY_NOT_FOUND") {
+        return "not-found";
+    }
+
+    return "unavailable";
 }
 
 function parseJson(text: string): unknown {
