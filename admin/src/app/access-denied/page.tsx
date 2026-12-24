@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 import {
     ShieldX,
     ArrowLeft,
@@ -34,19 +32,24 @@ export default function AccessDeniedPage() {
                     An administrator account is required.
                 </p>
 
-                <Link
-                    href="/"
-                    prefetch={false}
-                    className="primary-button mt-8 w-full"
+                <form
+                    action="/api/auth/login?switchAccount=1"
+                    method="post"
+                    className="mt-8 w-full"
                 >
-                    <ArrowLeft
-                        size={20}
-                        strokeWidth={2}
-                        aria-hidden="true"
-                    />
+                    <button
+                        type="submit"
+                        className="primary-button w-full"
+                    >
+                        <ArrowLeft
+                            size={20}
+                            strokeWidth={2}
+                            aria-hidden="true"
+                        />
 
-                    Return to sign in
-                </Link>
+                        Return to sign in
+                    </button>
+                </form>
 
             </div>
         </AuthLayout>
