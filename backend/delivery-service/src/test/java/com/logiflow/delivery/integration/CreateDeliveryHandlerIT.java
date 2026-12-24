@@ -496,6 +496,7 @@ class CreateDeliveryHandlerIT {
 
             for (String deliveryId : deliveryIds) {
 
+                jdbcTemplate.update("DELETE FROM DELIVERY_READ_MODEL WHERE DELIVERY_ID = ?", deliveryId);
                 jdbcTemplate.update(
                         """
                         DELETE FROM DELIVERY_EVENTS

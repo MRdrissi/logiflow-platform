@@ -215,6 +215,22 @@ class GatewayRoutingTests {
         );
     }
 
+    @Test
+    void permitsIdempotencyKeyFromFlutterForDeliveryCommands() throws Exception {
+        var request = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:" + gatewayPort + "/api/deliveries"))
+                .header("Origin", "http://localhost:6062")
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "Authorization, Content-Type, Idempotency-Key")
+                .timeout(Duration.ofSeconds(10))
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build();
+        var response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode());
+        assertTrue(response.headers().firstValue("Access-Control-Allow-Headers")
+                .orElse("").toLowerCase(Locale.ROOT).contains("idempotency-key"));
+        verifyNoInteractions(jwtDecoder);
+    }
+
     private HttpResponse<String> preflight(String origin)
             throws Exception {
 
