@@ -739,6 +739,7 @@ class DeliveryWriteConsistencyIT {
                     actorId
             );
 
+            jdbcTemplate.update("DELETE FROM DELIVERY_READ_MODEL WHERE CLIENT_ID = ?", actorId);
             jdbcTemplate.update(
                     """
                     DELETE FROM DELIVERY_EVENTS

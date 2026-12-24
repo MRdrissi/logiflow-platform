@@ -1,7 +1,13 @@
 package com.logiflow.delivery.controller;
 
+import com.logiflow.delivery.application.idempotency.IdempotencyConflictException;
 import com.logiflow.delivery.domain.exception.AddressNotResolvedException;
 import com.logiflow.delivery.domain.exception.DeliveryNotFeasibleException;
+import com.logiflow.delivery.domain.exception.DeliveryNotFoundException;
+import com.logiflow.delivery.domain.exception.DeliveryOwnershipException;
+import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
+import com.logiflow.delivery.domain.exception.InvalidCancellationReasonException;
+import com.logiflow.delivery.domain.exception.InvalidDeliveryStateException;
 import com.logiflow.delivery.domain.exception.InvalidParcelDimensionsException;
 import com.logiflow.delivery.domain.exception.InvalidTimeWindowException;
 import com.logiflow.delivery.domain.exception.QuoteInvalidException;
@@ -16,8 +22,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.Clock;
 
@@ -39,13 +47,44 @@ public class ApiExceptionHandler {
     ) {
         String code = "VALIDATION_ERROR";
 
-        if (exception instanceof InvalidTimeWindowException) {
+        if (exception instanceof InvalidCancellationReasonException) {
+            code = "INVALID_CANCELLATION_REASON";
+        } else if (exception instanceof InvalidTimeWindowException) {
             code = "INVALID_TIME_WINDOW";
         } else if (exception instanceof InvalidParcelDimensionsException) {
             code = "INVALID_PARCEL_DIMENSIONS";
         }
 
         return error(HttpStatus.BAD_REQUEST, code, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler({MissingRequestHeaderException.class, MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<ApiError> invalidParameter(HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                "Invalid parameter or missing header.", request);
+    }
+
+    @ExceptionHandler({DeliveryNotFoundException.class, DeliveryOwnershipException.class})
+    public ResponseEntity<ApiError> invisible(HttpServletRequest request) {
+        return error(HttpStatus.NOT_FOUND, "DELIVERY_NOT_FOUND", "Delivery not found.", request);
+    }
+
+    @ExceptionHandler(DeliveryVersionConflictException.class)
+    public ResponseEntity<ApiError> versionConflict(HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "VERSION_CONFLICT",
+                "The delivery has changed. Refresh its details.", request);
+    }
+
+    @ExceptionHandler(InvalidDeliveryStateException.class)
+    public ResponseEntity<ApiError> invalidState(HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "INVALID_DELIVERY_STATE",
+                "This delivery cannot be cancelled.", request);
+    }
+
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ResponseEntity<ApiError> commandConflict(HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT",
+                "This command key was already used for different input.", request);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

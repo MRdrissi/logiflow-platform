@@ -216,6 +216,7 @@ class DeliveryQuoteIT {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             jdbcTemplate.update(
                     "DELETE FROM DELIVERY_COMMAND_RECEIPTS WHERE ACTOR_ID = ?", clientId);
+            jdbcTemplate.update("DELETE FROM DELIVERY_READ_MODEL WHERE CLIENT_ID = ?", clientId);
             jdbcTemplate.update("DELETE FROM DELIVERY_EVENTS WHERE ACTOR_ID = ?", clientId);
             jdbcTemplate.update("DELETE FROM DELIVERY_QUOTES WHERE CLIENT_ID = ?", clientId);
         });

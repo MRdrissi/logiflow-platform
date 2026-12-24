@@ -1,0 +1,141 @@
+package com.logiflow.delivery.application.query;
+
+import com.logiflow.delivery.domain.exception.DeliveryNotFoundException;
+import com.logiflow.delivery.domain.model.enums.CancellationReason;
+import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
+import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.Money;
+import com.logiflow.delivery.domain.model.valueobjects.Parcel;
+import com.logiflow.delivery.dto.DeliveryView;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class DeliveryQueries {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final JdbcTemplate jdbc;
+
+    public DeliveryQueries(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public record Reader(String subject, boolean admin) {
+        public Reader {
+            if (subject == null || subject.isBlank()) {
+                throw new IllegalArgumentException("Missing subject");
+            }
+        }
+    }
+    public record Page(List<DeliveryView> content, int page, int size,
+                       long totalElements, long totalPages) {}
+    public record Step(String type, DeliveryStatus status, int version, Instant occurredAt) {}
+    public record History(UUID deliveryId, List<Step> events) {}
+
+    public DeliveryView detail(Reader reader, UUID id) {
+        String sql = "SELECT * FROM DELIVERY_READ_MODEL WHERE DELIVERY_ID = ?";
+        Object[] args = {id.toString()};
+        if (!reader.admin()) {
+            sql += " AND CLIENT_ID = ?";
+            args = new Object[]{id.toString(), reader.subject()};
+        }
+        return jdbc.query(sql, DeliveryQueries::map, args).stream().findFirst()
+                .orElseThrow(() -> new DeliveryNotFoundException(id));
+    }
+
+    public History history(Reader reader, UUID id) {
+        // EPIC-02 has only two completed steps. No event envelopes leave the store.
+        DeliveryView view = detail(reader, id);
+        Step created = new Step("DeliveryCreated", DeliveryStatus.REQUESTED, 1, view.createdAt());
+        if (view.status() == DeliveryStatus.REQUESTED) {
+            return new History(id, List.of(created));
+        }
+        Step cancelled = new Step("DeliveryCancelled", DeliveryStatus.CANCELLED,
+                view.version(), view.updatedAt());
+        return new History(id, List.of(cancelled, created));
+    }
+
+    // Both SQL statements see the same Oracle snapshot even during concurrent cancellations.
+    @Transactional(readOnly = true, isolation = Isolation.SERIALIZABLE)
+    public Page list(Reader reader, DeliveryFilter filter) {
+        if (!reader.admin() && filter.clientId() != null) {
+            throw new IllegalArgumentException("Only administrators can filter by client");
+        }
+        StringBuilder sql = new StringBuilder(" FROM DELIVERY_READ_MODEL WHERE 1=1");
+        List<Object> params = new ArrayList<>();
+        String client = reader.admin() ? filter.clientId() : reader.subject();
+        if (client != null) {
+            sql.append(" AND CLIENT_ID = ?");
+            params.add(client);
+        }
+        switch (filter.tab()) {
+            case ACTIVE -> sql.append(" AND STATUS = 'REQUESTED'");
+            case HISTORY -> sql.append(" AND STATUS = 'CANCELLED'");
+            case ALL -> { }
+        }
+        if (!filter.statuses().isEmpty()) {
+            sql.append(" AND STATUS IN (")
+                    .append(String.join(",", Collections.nCopies(filter.statuses().size(), "?")))
+                    .append(")");
+            filter.statuses().forEach(status -> params.add(status.name()));
+        }
+        if (filter.createdFrom() != null) {
+            sql.append(" AND CREATED_AT >= ?");
+            params.add(filter.createdFrom().atOffset(ZoneOffset.UTC));
+        }
+        if (filter.createdTo() != null) {
+            sql.append(" AND CREATED_AT <= ?");
+            params.add(filter.createdTo().atOffset(ZoneOffset.UTC));
+        }
+        if (!filter.search().isEmpty()) {
+            sql.append("""
+                     AND (INSTR(LOWER(PUBLIC_REFERENCE), LOWER(?)) > 0
+                       OR INSTR(LOWER(PICKUP_ADDRESS), LOWER(?)) > 0
+                       OR INSTR(LOWER(DESTINATION_ADDRESS), LOWER(?)) > 0)
+                    """);
+            params.addAll(Collections.nCopies(3, filter.search()));
+        }
+        long total = jdbc.queryForObject("SELECT COUNT(*)" + sql, Long.class, params.toArray());
+        long offset = (long) filter.page() * filter.size();
+        List<DeliveryView> rows = List.of();
+        if (offset < total) {
+            sql.append(" ORDER BY CREATED_AT ")
+                    .append("createdAt,asc".equals(filter.sort()) ? "ASC" : "DESC")
+                    .append(", DELIVERY_ID ASC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY");
+            params.add(offset);
+            params.add(filter.size());
+            rows = jdbc.query("SELECT *" + sql, DeliveryQueries::map, params.toArray());
+        }
+        return new Page(rows, filter.page(), filter.size(), total,
+                (total + filter.size() - 1) / filter.size());
+    }
+
+    private static DeliveryView map(ResultSet row, int index) throws SQLException {
+        String reason = row.getString("CANCEL_REASON");
+        return new DeliveryView(UUID.fromString(row.getString("DELIVERY_ID")),
+                row.getString("PUBLIC_REFERENCE"), row.getString("CLIENT_ID"),
+                JSON.readValue(row.getString("PICKUP_JSON"), DeliveryPoint.class),
+                JSON.readValue(row.getString("DESTINATION_JSON"), DeliveryPoint.class),
+                JSON.readValue(row.getString("PARCEL_JSON"), Parcel.class),
+                Money.mad(row.getBigDecimal("PRICE_MAD")),
+                DeliveryStatus.valueOf(row.getString("STATUS")),
+                reason == null ? null : new CancellationDetails(CancellationReason.valueOf(reason),
+                        row.getString("CANCEL_COMMENT")),
+                row.getInt("AGGREGATE_VERSION"),
+                row.getObject("CREATED_AT", OffsetDateTime.class).toInstant(),
+                row.getObject("UPDATED_AT", OffsetDateTime.class).toInstant());
+    }
+}

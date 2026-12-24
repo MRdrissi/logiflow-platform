@@ -544,6 +544,7 @@ class CancelDeliveryHandlerIT {
                     delivery.id().toString()
             );
 
+            jdbcTemplate.update("DELETE FROM DELIVERY_READ_MODEL WHERE DELIVERY_ID = ?", delivery.id().toString());
             jdbcTemplate.update(
                     """
                     DELETE FROM DELIVERY_EVENTS

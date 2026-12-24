@@ -337,6 +337,7 @@ class DeliveryIdempotencyRecoveryIT {
         transaction().executeWithoutResult(status -> {
             jdbcTemplate.update(
                     "DELETE FROM DELIVERY_COMMAND_RECEIPTS WHERE ACTOR_ID = ?", actorId);
+            jdbcTemplate.update("DELETE FROM DELIVERY_READ_MODEL WHERE CLIENT_ID = ?", actorId);
             jdbcTemplate.update(
                     "DELETE FROM DELIVERY_EVENTS WHERE ACTOR_ID = ?", actorId);
             jdbcTemplate.update(

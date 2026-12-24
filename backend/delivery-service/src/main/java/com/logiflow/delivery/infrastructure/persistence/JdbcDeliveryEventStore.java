@@ -1,5 +1,6 @@
 package com.logiflow.delivery.infrastructure.persistence;
 
+import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
 import com.logiflow.delivery.domain.event.EventMetadata;
 import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
@@ -9,6 +10,7 @@ import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,7 +43,7 @@ public class JdbcDeliveryEventStore
             VALUES (?, ?, ?, ?, ?, JSON(?), ?, ?, ?)
             """;
 
-    private static final String SELECT_EVENTS = """
+    private static final String ALL_EVENTS = """
             SELECT
                 EVENT_ID,
                 DELIVERY_ID,
@@ -55,8 +57,10 @@ public class JdbcDeliveryEventStore
                 ACTOR_ID,
                 COMMAND_ID
             FROM DELIVERY_EVENTS
-            WHERE DELIVERY_ID = ?
             """;
+
+    private static final String SELECT_EVENTS =
+            ALL_EVENTS + " WHERE DELIVERY_ID = ?\n";
 
     private static final String SELECT_ORDERED_EVENTS =
             SELECT_EVENTS + """
@@ -69,6 +73,7 @@ public class JdbcDeliveryEventStore
                 ORDER BY AGGREGATE_VERSION ASC
                 """;
 
+    private final DeliveryProjector projector;
     private final JdbcTemplate jdbcTemplate;
     private final DeliveryEventSerializer serializer;
 
@@ -78,6 +83,7 @@ public class JdbcDeliveryEventStore
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.serializer = serializer;
+        this.projector = new DeliveryProjector(jdbcTemplate);
     }
 
     // ==================================================
@@ -115,7 +121,7 @@ public class JdbcDeliveryEventStore
         // Validate the complete history before persisting.
         history.add(event);
 
-        Delivery.rehydrate(history);
+        Delivery snapshot = Delivery.rehydrate(history);
 
         String payload = serializer.serialize(event);
 
@@ -180,6 +186,8 @@ public class JdbcDeliveryEventStore
 
             throw exception;
         }
+
+        projector.project(snapshot);
     }
 
     // ==================================================
@@ -224,9 +232,27 @@ public class JdbcDeliveryEventStore
         );
     }
 
-    // ==================================================
-    // ROW MAPPING
-    // ==================================================
+    // JDBC streams rows in aggregate order. Retain only the current delivery.
+    void replayIntoProjection() {
+        jdbcTemplate.query(ALL_EVENTS + " ORDER BY DELIVERY_ID, AGGREGATE_VERSION",
+                new RowCallbackHandler() {
+                    private Delivery current;
+
+                    @Override
+                    public void processRow(ResultSet row) throws SQLException {
+                        DeliveryEvent event = mapEvent(row, 0);
+                        if (event instanceof DeliveryCreated created) {
+                            current = Delivery.from(created);
+                        } else {
+                            if (current == null) {
+                                throw new IllegalStateException("Incomplete delivery history");
+                            }
+                            current = current.apply(event);
+                        }
+                        projector.project(current);
+                    }
+                });
+    }
 
     private DeliveryEvent mapEvent(
             ResultSet resultSet,

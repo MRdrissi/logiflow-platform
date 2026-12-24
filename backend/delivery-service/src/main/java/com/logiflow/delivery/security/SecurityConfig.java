@@ -51,7 +51,7 @@ public class SecurityConfig {
                                 "/actuator/health/readiness"
                         ).permitAll()
 
-                        .requestMatchers(HttpMethod.POST, "/api/deliveries/quote")
+                        .requestMatchers(HttpMethod.POST, "/api/deliveries", "/api/deliveries/**")
                         .hasRole("CLIENT")
                         .requestMatchers("/api/deliveries/**")
                         .hasAnyRole("CLIENT", "ADMIN")
