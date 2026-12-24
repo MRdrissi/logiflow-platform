@@ -9,6 +9,7 @@ class WorkspaceShell extends StatefulWidget {
   final String activityTitle;
   final String activityDescription;
   final IconData activityIcon;
+  final Widget? homeAction;
   final Widget profileCard;
   final int refreshCount;
   final VoidCallback onRefresh;
@@ -23,6 +24,7 @@ class WorkspaceShell extends StatefulWidget {
     required this.activityTitle,
     required this.activityDescription,
     required this.activityIcon,
+    this.homeAction,
     required this.profileCard,
     required this.refreshCount,
     required this.onRefresh,
@@ -49,6 +51,12 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         Text(widget.title, style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 8),
         Text(widget.description),
+
+        if (widget.homeAction != null) ...[
+          const SizedBox(height: 16),
+          widget.homeAction!,
+        ],
+
         const SizedBox(height: 32),
         Card(
           child: Padding(

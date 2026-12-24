@@ -39,6 +39,9 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   http: ^1.6.0
   uuid: ^4.6.0
+  flutter_map: 8.2.2
+  latlong2: 0.9.1
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:
