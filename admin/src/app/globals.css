@@ -94,4 +94,9 @@ button:disabled {
     text-sm font-semibold text-primary
     transition-colors hover:bg-primary-container;
   }
+
+  .text-input {
+    @apply min-h-12 rounded-xl border border-border
+    bg-surface px-4 text-base font-normal;
+  }
 }

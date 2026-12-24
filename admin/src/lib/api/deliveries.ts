@@ -30,8 +30,6 @@ export type CancellationReason =
 export type DeliveryEventType =
     (typeof DELIVERY_EVENT_TYPES)[number];
 
-export type DeliveryTab = "ALL" | "ACTIVE" | "HISTORY";
-
 export type DeliverySort = "createdAt,desc" | "createdAt,asc";
 
 export type DeliveryPoint = {
@@ -112,7 +110,6 @@ export type DeliveryHistory = {
 
 /** The Delivery Service applies the defaults and validates the values. */
 export type DeliveryFilters = {
-    tab?: DeliveryTab;
     statuses?: readonly DeliveryStatus[];
     search?: string;
     createdFrom?: string;
@@ -129,7 +126,6 @@ export function deliveriesPath(
     const params = new URLSearchParams();
 
     const values = {
-        tab: filters.tab,
         search: filters.search,
         createdFrom: filters.createdFrom,
         createdTo: filters.createdTo,

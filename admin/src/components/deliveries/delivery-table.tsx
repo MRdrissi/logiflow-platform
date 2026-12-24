@@ -1,4 +1,7 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
+
+import { ArrowDown, ArrowUp } from "lucide-react";
 
 import type {
     Delivery,
@@ -14,35 +17,66 @@ import {
     shortClientId,
 } from "@/lib/deliveries/format";
 
+import {
+    deliverySearchHref,
+    type DeliverySearch,
+} from "@/lib/deliveries/search-params";
+
 /*
  * Below the lg breakpoint, the columns no longer fit: each row becomes
  * a block of labelled values instead of scrolling horizontally.
  */
 export function DeliveryTable({
   deliveries,
+  search,
 }: {
   deliveries: Delivery[];
+  search: DeliverySearch;
 }) {
+    const ascending = search.sort === "createdAt,asc";
+
     return (
         <div className="relative mt-6 overflow-hidden rounded-xl
                         border border-border bg-surface">
 
+            <p className="border-b border-border p-4 text-sm
+                          font-semibold text-primary lg:hidden">
+                <SortLink search={search} />
+            </p>
+
+            {/* Fixed columns: they stay in place on every page. */}
             <table className="w-full text-left text-sm
-                              max-lg:block">
+                              max-lg:block lg:table-fixed">
                 <caption className="sr-only">
-                    Deliveries, newest first
+                    Deliveries, {ascending ? "oldest" : "newest"} first
                 </caption>
 
                 <thead className="bg-primary-container text-primary
-                                  max-lg:sr-only">
+                                  max-lg:hidden">
                     <tr className="*:px-4 *:py-3 *:font-semibold">
-                        <th scope="col">Reference</th>
-                        <th scope="col">Client</th>
+                        <th scope="col" className="w-[20%]">
+                            Reference
+                        </th>
+                        <th scope="col" className="w-[12%]">
+                            Client
+                        </th>
                         <th scope="col">Pickup</th>
                         <th scope="col">Drop-off</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Price (MAD)</th>
-                        <th scope="col">Created</th>
+                        <th scope="col" className="w-[14%]">
+                            Status
+                        </th>
+                        <th scope="col" className="w-[13%]">
+                            Price (MAD)
+                        </th>
+                        <th
+                            scope="col"
+                            className="w-[16%]"
+                            aria-sort={
+                                ascending ? "ascending" : "descending"
+                            }
+                        >
+                            <SortLink search={search} />
+                        </th>
                     </tr>
                 </thead>
 
@@ -51,6 +85,7 @@ export function DeliveryTable({
                         <DeliveryRow
                             key={delivery.id}
                             delivery={delivery}
+                            search={search}
                         />
                     ))}
                 </tbody>
@@ -59,7 +94,35 @@ export function DeliveryTable({
     );
 }
 
-function DeliveryRow({ delivery }: { delivery: Delivery }) {
+function SortLink({ search }: { search: DeliverySearch }) {
+    const ascending = search.sort === "createdAt,asc";
+    const Icon = ascending ? ArrowUp : ArrowDown;
+
+    return (
+        <Link
+            href={deliverySearchHref(search, {
+                sort: ascending ? "createdAt,desc" : "createdAt,asc",
+            })}
+            className="inline-flex items-center gap-1"
+        >
+            Created
+
+            <Icon size={16} strokeWidth={2} aria-hidden="true" />
+
+            <span className="sr-only">
+                , show {ascending ? "newest" : "oldest"} first
+            </span>
+        </Link>
+    );
+}
+
+function DeliveryRow({
+  delivery,
+  search,
+}: {
+  delivery: Delivery;
+  search: DeliverySearch;
+}) {
     return (
         <tr className="border-t border-border
                        max-lg:grid max-lg:grid-cols-2
@@ -73,8 +136,20 @@ function DeliveryRow({ delivery }: { delivery: Delivery }) {
                 {delivery.reference}
             </th>
 
-            <Cell label="Client" title={delivery.clientId}>
-                {shortClientId(delivery.clientId)}
+            <Cell label="Client">
+                <Link
+                    href={deliverySearchHref(
+                        search,
+                        { clientId: delivery.clientId }
+                    )}
+                    className="hover:underline"
+                >
+                    <span className="sr-only">
+                        Show the deliveries of client{" "}
+                    </span>
+
+                    {shortClientId(delivery.clientId)}
+                </Link>
             </Cell>
 
             <Cell label="Pickup">
@@ -104,20 +179,14 @@ function DeliveryRow({ delivery }: { delivery: Delivery }) {
 
 function Cell({
   label,
-  title,
   children,
 }: {
   label: string;
-  title?: string;
   children: ReactNode;
 }) {
     return (
-        <td
-            title={title}
-            className="wrap-anywhere lg:px-4 lg:py-4"
-        >
+        <td className="wrap-anywhere lg:px-4 lg:py-4">
             <span
-                aria-hidden="true"
                 className="mb-1 block text-xs text-muted lg:hidden"
             >
                 {label}

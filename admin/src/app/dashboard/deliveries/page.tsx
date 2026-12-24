@@ -1,11 +1,20 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { unstable_rethrow } from "next/navigation";
 
 import { Package } from "lucide-react";
 
 import {
+    DeliveryPagination,
+} from "@/components/deliveries/delivery-pagination";
+
+import {
     DeliveryTable,
 } from "@/components/deliveries/delivery-table";
+
+import {
+    DeliveryToolbar,
+} from "@/components/deliveries/delivery-toolbar";
 
 import {
     ErrorState,
@@ -36,11 +45,26 @@ import {
     requireAdminSession,
 } from "@/lib/auth/session";
 
-async function loadDeliveries(): Promise<
-    DeliveryPage | GatewayFailure
-> {
+import {
+    DELIVERIES_PAGE,
+    deliverySearchEntries,
+    deliverySearchHref,
+    hasFilters,
+    parseDeliverySearch,
+    toDeliveryFilters,
+    type DeliverySearch,
+    type PageSearchParams,
+} from "@/lib/deliveries/search-params";
+
+type DeliveriesProps = {
+    searchParams: Promise<PageSearchParams>;
+};
+
+async function loadDeliveries(
+    search: DeliverySearch
+): Promise<DeliveryPage | GatewayFailure> {
     try {
-        return await listDeliveries();
+        return await listDeliveries(toDeliveryFilters(search));
 
     } catch (error) {
         // Let Next.js handle redirects to the sign-in page.
@@ -56,15 +80,20 @@ async function loadDeliveries(): Promise<
     }
 }
 
-async function DeliveryList() {
-    const result = await loadDeliveries();
+async function DeliveryList({
+  search,
+}: {
+  search: DeliverySearch;
+}) {
+    const result = await loadDeliveries(search);
 
     if (typeof result === "string") {
         return (
             <ErrorState
                 title="Unable to load deliveries"
                 message={failureMessages[result]}
-                retryPath="/dashboard/deliveries"
+                retryPath={DELIVERIES_PAGE}
+                retryParams={deliverySearchEntries(search)}
             />
         );
     }
@@ -82,26 +111,52 @@ async function DeliveryList() {
                 />
 
                 <p className="mt-4 text-muted">
-                    No deliveries yet.
+                    {emptyMessage(result, search)}
                 </p>
+
+                {result.totalElements > 0 && (
+                    <Link
+                        href={deliverySearchHref(search)}
+                        className="outlined-button mt-6"
+                    >
+                        Go to first page
+                    </Link>
+                )}
             </div>
         );
     }
 
     return (
         <>
-            <DeliveryTable deliveries={result.content} />
+            <DeliveryTable
+                deliveries={result.content}
+                search={search}
+            />
 
-            <p className="mt-4 text-sm text-muted">
-                {result.content.length} of{" "}
-                {result.totalElements} deliveries
-            </p>
+            <DeliveryPagination result={result} search={search} />
         </>
     );
 }
 
-async function DeliveriesContent() {
+function emptyMessage(
+    result: DeliveryPage,
+    search: DeliverySearch
+): string {
+    if (result.totalElements > 0) {
+        return "This page has no deliveries.";
+    }
+
+    return hasFilters(search)
+        ? "No deliveries match your filters."
+        : "No deliveries yet.";
+}
+
+async function DeliveriesContent({
+  searchParams,
+}: DeliveriesProps) {
     await requireAdminSession();
+
+    const search = parseDeliverySearch(await searchParams);
 
     return (
         <section data-full-width>
@@ -109,21 +164,30 @@ async function DeliveriesContent() {
                 Deliveries
             </h1>
 
+            <DeliveryToolbar search={search} />
+
+            {/*
+              * The key shows the loading state for new criteria, except
+              * the text: the list must not blink while typing.
+              */}
             <Suspense
+                key={JSON.stringify({ ...search, search: "" })}
                 fallback={
                     <LoadingState message="Loading deliveries..." />
                 }
             >
-                <DeliveryList />
+                <DeliveryList search={search} />
             </Suspense>
         </section>
     );
 }
 
-export default function DeliveriesPage() {
+export default function DeliveriesPage({
+  searchParams,
+}: DeliveriesProps) {
     return (
         <Suspense fallback={<LoadingState />}>
-            <DeliveriesContent />
+            <DeliveriesContent searchParams={searchParams} />
         </Suspense>
     );
 }

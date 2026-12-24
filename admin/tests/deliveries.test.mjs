@@ -120,7 +120,6 @@ test("omits missing filters", () => {
 
 test("sends every filter with its contract name", () => {
     const filters = {
-        tab: "ALL",
         search: "rabat",
         createdFrom: "2027-01-01T00:00:00Z",
         createdTo: "2027-01-31T23:59:59Z",

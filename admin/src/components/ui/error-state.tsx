@@ -4,10 +4,13 @@ export function ErrorState({
   title,
   message,
   retryPath,
+  retryParams = [],
 }: {
   title: string;
   message: string;
   retryPath: string;
+  /** A GET form drops the query string of its path: list it here. */
+  retryParams?: [name: string, value: string][];
 }) {
     return (
         <div
@@ -36,6 +39,15 @@ export function ErrorState({
                 method="get"
                 className="mt-6 w-full"
             >
+                {retryParams.map(([name, value]) => (
+                    <input
+                        key={`${name}-${value}`}
+                        type="hidden"
+                        name={name}
+                        value={value}
+                    />
+                ))}
+
                 <button
                     type="submit"
                     className="outlined-button w-full"
