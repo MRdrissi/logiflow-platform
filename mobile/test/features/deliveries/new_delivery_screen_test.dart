@@ -10,9 +10,9 @@ import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/features/client/presentation/screens/client_home_screen.dart';
 import 'package:mobile/features/deliveries/data/delivery_api_service.dart';
 import 'package:mobile/features/deliveries/data/delivery_repository.dart';
+import 'package:mobile/features/deliveries/domain/delivery.dart';
 import 'package:mobile/features/deliveries/presentation/delivery_form.dart';
 import 'package:mobile/features/deliveries/presentation/screens/new_delivery_screen.dart';
-import 'package:mobile/features/deliveries/presentation/screens/quote_preview.dart';
 import 'package:mobile/features/driver/presentation/screens/driver_home_screen.dart';
 
 import 'v2_fixtures.dart' as v2;
@@ -120,11 +120,10 @@ void main() {
           home: Builder(
             builder: (ctx) => Scaffold(
               body: TextButton(
-                onPressed: () => Navigator.of(ctx).push<void>(
-                  MaterialPageRoute<void>(
+                onPressed: () => Navigator.of(ctx).push<Delivery>(
+                  MaterialPageRoute<Delivery>(
                     builder: (_) => NewDeliveryScreen(
                       deliveries: repo,
-                      review: previewQuote,
                       choosePin: (_, _) async => point++ == 0
                           ? const LatLng(34.016, -6.835)
                           : const LatLng(34.038, -6.807),
@@ -227,7 +226,14 @@ void main() {
       pending.complete(http.Response(jsonEncode(v2.quote), 200));
       await tester.pumpAndSettle();
       expect(find.textContaining('35.00 MAD'), findsOneWidget);
-      await tap('Edit pickup');
+      expect(find.text('Review & confirmation'), findsOneWidget);
+      expect(calls, hasLength(2));
+      final editPickup = find.byKey(const ValueKey('edit-pickup'));
+      await tester.ensureVisible(editPickup);
+      await tester.pumpAndSettle();
+      await tester.tap(editPickup);
+      await tester.pumpAndSettle();
+      expect(find.text('Pickup information'), findsOneWidget);
       expect(find.text('Amal'), findsOneWidget);
       await enter('City', 'Casablanca');
       expect(find.text('Select location on map'), findsOneWidget);

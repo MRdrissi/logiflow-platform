@@ -2,24 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/delivery_repository.dart';
+import '../../domain/delivery.dart';
 import '../../domain/delivery_draft.dart';
-import '../../domain/delivery_requests.dart';
 import '../delivery_form.dart';
 import '../widgets/delivery_fields.dart';
 import 'location_screen.dart';
-
-typedef ReviewQuote = Future<int?> Function(BuildContext, DeliveryQuote);
+import 'review_delivery_screen.dart';
 
 class NewDeliveryScreen extends StatefulWidget {
   final DeliveryRepository deliveries;
-  final ReviewQuote review;
   final PickPin choosePin;
   final PickTime chooseTime;
 
   const NewDeliveryScreen({
     super.key,
     required this.deliveries,
-    required this.review,
     this.choosePin = pickLocation,
     this.chooseTime = pickSchedule,
   });
@@ -102,9 +99,24 @@ class _NewDeliveryScreenState extends State<NewDeliveryScreen> {
       busy = true;
       error = null;
     });
-    final DeliveryQuote quote;
     try {
-      quote = await widget.deliveries.quote(draft);
+      final quote = await widget.deliveries.quote(draft);
+      if (!mounted) return;
+      final result = await ReviewDeliveryScreen.open(
+        context,
+        deliveries: widget.deliveries,
+        quote: quote,
+      );
+      if (!mounted) return;
+      switch (result) {
+        case DeliveryCreated(:final delivery):
+          closing = true;
+          Navigator.of(context).pop<Delivery>(delivery);
+        case EditDelivery(:final section):
+          go(section.index);
+        case null:
+          go(2);
+      }
     } on DeliveryException catch (e) {
       if (!mounted) return;
       final message = switch (e.failure) {
@@ -125,20 +137,16 @@ class _NewDeliveryScreenState extends State<NewDeliveryScreen> {
         _ => 'Price unavailable. Your entries are saved on this screen. Try again.',
       };
       go(step, message: message);
-      return;
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted && !closing) setState(() => busy = false);
     }
-    if (!mounted) return;
-    final edit = await widget.review(context, quote);
-    if (mounted && edit != null && edit >= 0 && edit <= 2) go(edit);
   }
 
   @override
   Widget build(BuildContext context) {
     const labels = ['Pickup', 'Drop-off', 'Package'];
     final theme = Theme.of(context);
-    return PopScope<void>(
+    return PopScope<Delivery>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || busy || closing) return;
