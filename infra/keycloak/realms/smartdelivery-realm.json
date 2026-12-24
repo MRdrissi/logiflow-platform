@@ -109,6 +109,14 @@
       "realmRoles": ["CLIENT"]
     },
     {
+      "username": "client2",
+      "enabled": true,
+      "email": "client2@logiflow.test",
+      "firstName": "Second",
+      "lastName": "Client",
+      "realmRoles": ["CLIENT"]
+    },
+    {
       "username": "driver1",
       "enabled": true,
       "email": "driver1@logiflow.test",

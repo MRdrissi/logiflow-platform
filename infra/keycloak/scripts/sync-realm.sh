@@ -20,6 +20,12 @@ do
     fi
 done
 
+# client2 is only used by the admin integration test: its password is optional.
+if [[ ! "${KEYCLOAK_TEST_CLIENT2_PASSWORD:-}" =~ ^([a-f0-9]{64})?$ ]]; then
+    echo "Invalid variable: KEYCLOAK_TEST_CLIENT2_PASSWORD" >&2
+    exit 1
+fi
+
 if [[ ! "${NEXTJS_ADMIN_CLIENT_SECRET:-}" =~ ^[A-Za-z0-9_-]{32,}$ ]]; then
     echo "Missing or invalid variable: NEXTJS_ADMIN_CLIENT_SECRET" >&2
     exit 1
@@ -213,5 +219,11 @@ initialize_password() {
 initialize_password client1 "$KEYCLOAK_TEST_CLIENT_PASSWORD"
 initialize_password driver1 "$KEYCLOAK_TEST_DRIVER_PASSWORD"
 initialize_password admin1 "$KEYCLOAK_TEST_ADMIN_PASSWORD"
+
+if [[ -n "${KEYCLOAK_TEST_CLIENT2_PASSWORD:-}" ]]; then
+    initialize_password client2 "$KEYCLOAK_TEST_CLIENT2_PASSWORD"
+else
+    echo "Password not configured: client2 (KEYCLOAK_TEST_CLIENT2_PASSWORD is empty)"
+fi
 
 echo "Realm synchronization completed successfully."

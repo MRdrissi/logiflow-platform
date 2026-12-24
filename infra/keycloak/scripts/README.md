@@ -57,6 +57,7 @@ must be explicitly implemented.
 | Username | Realm role |
 |---|---|
 | `client1` | `CLIENT` |
+| `client2` | `CLIENT` |
 | `driver1` | `DRIVER` |
 | `admin1` | `ADMIN` |
 
@@ -65,6 +66,12 @@ Required `.env` variables:
 - `KEYCLOAK_TEST_CLIENT_PASSWORD`
 - `KEYCLOAK_TEST_DRIVER_PASSWORD`
 - `KEYCLOAK_TEST_ADMIN_PASSWORD`
+
+Optional `.env` variable:
+
+- `KEYCLOAK_TEST_CLIENT2_PASSWORD`: without it, `client2` exists
+  but cannot sign in. It is only used by the
+  [admin integration test](../../../tests/admin/README.md).
 
 Passwords must contain 64 lowercase hexadecimal characters.
 Never commit credentials or tokens.
