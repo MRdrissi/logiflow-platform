@@ -1,6 +1,7 @@
 /*
  * Local mock of the API Gateway: serves the synthetic deliveries of
- * deliveries.json with the filters, sort and pagination of the contract.
+ * deliveries.json with the filters, sort and pagination of the contract,
+ * their details and their history.
  * Development only, see docs/specs.md, section 10.
  *
  * Usage, from admin/ (restarts when a mock file changes):
@@ -70,6 +71,41 @@ function list(params) {
     };
 }
 
+const NOT_FOUND = { status: 404, code: "DELIVERY_NOT_FOUND" };
+
+function history({ id, status, createdAt, updatedAt }) {
+    const events = [{
+        type: "DeliveryCreated",
+        status: "REQUESTED",
+        version: 1,
+        occurredAt: createdAt,
+    }];
+
+    if (status === "CANCELLED") {
+        events.unshift({
+            type: "DeliveryCancelled",
+            status: "CANCELLED",
+            version: 2,
+            occurredAt: updatedAt,
+        });
+    }
+
+    return { deliveryId: id, events };
+}
+
+function read(pathname) {
+    const [, id, resource] =
+        /^\/api\/deliveries\/([^/]+)(\/history)?$/.exec(pathname) ?? [];
+
+    const delivery = deliveries.find(other => other.id === id);
+
+    if (!delivery) {
+        return id ? NOT_FOUND : { status: 404 };
+    }
+
+    return resource ? history(delivery) : delivery;
+}
+
 createServer((request, response) => {
     const url = new URL(request.url, "http://localhost");
 
@@ -82,9 +118,12 @@ createServer((request, response) => {
         url.pathname === "/api/deliveries"
     ) {
         body = list(url.searchParams);
+    } else if (request.method === "GET") {
+        body = read(url.pathname);
     }
 
-    const status = body.status ?? 200;
+    // The status of a delivery is a text.
+    const status = typeof body.status === "number" ? body.status : 200;
 
     // Never log the headers: they contain a real access token.
     console.log(request.method, request.url, status);

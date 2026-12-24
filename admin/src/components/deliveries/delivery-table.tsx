@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye } from "lucide-react";
 
 import type {
     Delivery,
@@ -19,6 +19,7 @@ import {
 
 import {
     deliverySearchHref,
+    openDeliveryHref,
     type DeliverySearch,
 } from "@/lib/deliveries/search-params";
 
@@ -53,29 +54,33 @@ export function DeliveryTable({
 
                 <thead className="bg-primary-container text-primary
                                   max-lg:hidden">
-                    <tr className="*:px-4 *:py-3 *:font-semibold">
-                        <th scope="col" className="w-[20%]">
+                    <tr className="*:px-3 *:py-3 *:font-semibold
+                                   xl:*:px-4">
+                        <th scope="col" className="w-[18%]">
                             Reference
                         </th>
-                        <th scope="col" className="w-[12%]">
+                        <th scope="col" className="w-[11%]">
                             Client
                         </th>
                         <th scope="col">Pickup</th>
                         <th scope="col">Drop-off</th>
-                        <th scope="col" className="w-[14%]">
+                        <th scope="col" className="w-[13%]">
                             Status
                         </th>
-                        <th scope="col" className="w-[13%]">
+                        <th scope="col" className="w-[11%]">
                             Price (MAD)
                         </th>
                         <th
                             scope="col"
-                            className="w-[16%]"
+                            className="w-[14%]"
                             aria-sort={
                                 ascending ? "ascending" : "descending"
                             }
                         >
                             <SortLink search={search} />
+                        </th>
+                        <th scope="col" className="w-[7%]">
+                            <span className="sr-only">Details</span>
                         </th>
                     </tr>
                 </thead>
@@ -131,7 +136,8 @@ function DeliveryRow({
             <th
                 scope="row"
                 className="font-semibold text-primary
-                           max-lg:col-span-2 lg:px-4 lg:py-4"
+                           max-lg:col-span-2 lg:px-3 lg:py-4
+                           xl:px-4"
             >
                 {delivery.reference}
             </th>
@@ -173,6 +179,28 @@ function DeliveryRow({
                     {formatInstant(delivery.createdAt)}
                 </time>
             </Cell>
+
+            <td className="max-lg:col-span-2 lg:px-3 lg:py-4
+                           xl:px-4">
+                <Link
+                    href={openDeliveryHref(search, delivery.id)}
+                    scroll={false}
+                    className="-m-2.5 inline-flex size-10 items-center align-middle
+                               justify-center rounded-full
+                               text-primary
+                               hover:bg-primary-container"
+                >
+                    <Eye
+                        size={20}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                    />
+
+                    <span className="sr-only">
+                        View {delivery.reference}
+                    </span>
+                </Link>
+            </td>
         </tr>
     );
 }
@@ -185,7 +213,7 @@ function Cell({
   children: ReactNode;
 }) {
     return (
-        <td className="wrap-anywhere lg:px-4 lg:py-4">
+        <td className="wrap-anywhere lg:px-3 lg:py-4 xl:px-4">
             <span
                 className="mb-1 block text-xs text-muted lg:hidden"
             >

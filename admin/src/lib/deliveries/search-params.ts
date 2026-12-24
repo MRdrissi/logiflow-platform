@@ -127,6 +127,24 @@ export function deliverySearchHref(
     return query ? `${DELIVERIES_PAGE}?${query}` : DELIVERIES_PAGE;
 }
 
+/** The delivery opened in the side panel, not validated. */
+export function parseOpenDelivery(params: PageSearchParams): string {
+    return first(params.delivery);
+}
+
+/** Opens a delivery over the list, with the same criteria and page. */
+export function openDeliveryHref(
+    search: DeliverySearch,
+    id: string
+): string {
+    const query = new URLSearchParams([
+        ...deliverySearchEntries(search),
+        ["delivery", id],
+    ]);
+
+    return `${DELIVERIES_PAGE}?${query}`;
+}
+
 /** Keeps the search text, the page size and the sort order. */
 export function clearFiltersHref(search: DeliverySearch): string {
     return deliverySearchHref(search, {

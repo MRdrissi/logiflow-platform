@@ -1,12 +1,19 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { unstable_rethrow } from "next/navigation";
 
 import { Package } from "lucide-react";
 
 import {
+    DeliveryDetails,
+} from "@/components/deliveries/delivery-details";
+
+import {
     DeliveryPagination,
 } from "@/components/deliveries/delivery-pagination";
+
+import {
+    DeliveryPanel,
+} from "@/components/deliveries/delivery-panel";
 
 import {
     DeliveryTable,
@@ -29,6 +36,8 @@ import type {
 } from "@/lib/api/deliveries";
 
 import {
+    getDelivery,
+    getDeliveryHistory,
     listDeliveries,
 } from "@/lib/api/delivery-queries";
 
@@ -37,9 +46,8 @@ import {
 } from "@/lib/api/failure-messages";
 
 import {
-    GatewayError,
-    type GatewayFailure,
-} from "@/lib/api/gateway-client";
+    loadOrFailure,
+} from "@/lib/api/load-or-failure";
 
 import {
     requireAdminSession,
@@ -51,6 +59,7 @@ import {
     deliverySearchHref,
     hasFilters,
     parseDeliverySearch,
+    parseOpenDelivery,
     toDeliveryFilters,
     type DeliverySearch,
     type PageSearchParams,
@@ -60,32 +69,14 @@ type DeliveriesProps = {
     searchParams: Promise<PageSearchParams>;
 };
 
-async function loadDeliveries(
-    search: DeliverySearch
-): Promise<DeliveryPage | GatewayFailure> {
-    try {
-        return await listDeliveries(toDeliveryFilters(search));
-
-    } catch (error) {
-        // Let Next.js handle redirects to the sign-in page.
-        unstable_rethrow(error);
-
-        if (error instanceof GatewayError) {
-            return error.failure;
-        }
-
-        console.error("Unable to load the deliveries:", error);
-
-        return "unavailable";
-    }
-}
-
 async function DeliveryList({
   search,
 }: {
   search: DeliverySearch;
 }) {
-    const result = await loadDeliveries(search);
+    const result = await loadOrFailure(
+        listDeliveries(toDeliveryFilters(search))
+    );
 
     if (typeof result === "string") {
         return (
@@ -138,6 +129,35 @@ async function DeliveryList({
     );
 }
 
+async function OpenDelivery({
+  id,
+  search,
+}: {
+  id: string;
+  search: DeliverySearch;
+}) {
+    const [delivery, history] = await Promise.all([
+        loadOrFailure(getDelivery(id)),
+        loadOrFailure(getDeliveryHistory(id)),
+    ]);
+
+    return typeof delivery === "string" ? (
+        <div className="px-6 pt-12">
+            <ErrorState
+                title="Unable to load this delivery"
+                message={failureMessages[delivery]}
+                retryPath={DELIVERIES_PAGE}
+                retryParams={[
+                    ...deliverySearchEntries(search),
+                    ["delivery", id],
+                ]}
+            />
+        </div>
+    ) : (
+        <DeliveryDetails delivery={delivery} history={history} />
+    );
+}
+
 function emptyMessage(
     result: DeliveryPage,
     search: DeliverySearch
@@ -156,7 +176,9 @@ async function DeliveriesContent({
 }: DeliveriesProps) {
     await requireAdminSession();
 
-    const search = parseDeliverySearch(await searchParams);
+    const params = await searchParams;
+    const search = parseDeliverySearch(params);
+    const openDelivery = parseOpenDelivery(params);
 
     return (
         <section data-full-width>
@@ -178,6 +200,29 @@ async function DeliveriesContent({
             >
                 <DeliveryList search={search} />
             </Suspense>
+
+            {openDelivery && (
+                <DeliveryPanel
+                    key={openDelivery}
+                    closeHref={deliverySearchHref(
+                        search,
+                        { page: search.page }
+                    )}
+                >
+                    <Suspense
+                        fallback={
+                            <LoadingState
+                                message="Loading delivery..."
+                            />
+                        }
+                    >
+                        <OpenDelivery
+                            id={openDelivery}
+                            search={search}
+                        />
+                    </Suspense>
+                </DeliveryPanel>
+            )}
         </section>
     );
 }

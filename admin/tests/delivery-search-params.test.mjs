@@ -6,7 +6,9 @@ import {
     countAdvancedFilters,
     deliverySearchHref,
     hasFilters,
+    openDeliveryHref,
     parseDeliverySearch,
+    parseOpenDelivery,
     toDeliveryFilters,
 } from "../src/lib/deliveries/search-params.ts";
 
@@ -106,6 +108,19 @@ test("returns to the first page after a change", () => {
     assert.equal(
         paramsOf(deliverySearchHref(complete, { size: 18 })).page,
         undefined
+    );
+});
+
+test("opens and closes a delivery with the same criteria", () => {
+    const params = paramsOf(openDeliveryHref(complete, "some-id"));
+
+    assert.equal(parseOpenDelivery(params), "some-id");
+    assert.deepEqual(parseDeliverySearch(params), complete);
+
+    // Every other link of the page closes the delivery.
+    assert.equal(
+        parseOpenDelivery(paramsOf(deliverySearchHref(complete))),
+        ""
     );
 });
 
