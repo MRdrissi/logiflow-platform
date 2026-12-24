@@ -4,6 +4,7 @@ set -euo pipefail
 
 # Database configuration.
 ORACLE_CONNECT_STRING="//oracle-db:1521/FREEPDB1"
+MESSAGING_SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/messaging"
 
 # Validate credentials before provisioning any schema.
 validate_password() {
@@ -30,6 +31,7 @@ fi
 
 validate_password ORACLE_APP_PASSWORD
 validate_password ORACLE_DELIVERY_PASSWORD
+validate_password ORACLE_DRIVER_PASSWORD
 
 # Provision a dedicated Oracle schema.
 provision_schema() {
@@ -121,10 +123,40 @@ SQL
     echo "Schema ready: $username"
 }
 
+# Provision the TxEventQ queues, subscribers and privileges.
+provision_messaging() {
+    echo "Provisioning messaging: LOGIFLOW_MESSAGING"
+
+    sqlplus -s -L /nolog <<SQL
+WHENEVER OSERROR EXIT FAILURE
+WHENEVER SQLERROR EXIT FAILURE
+
+SET ECHO OFF
+SET VERIFY OFF
+SET DEFINE OFF
+
+CONNECT SYSTEM/"${ORACLE_ADMIN_PASSWORD}"@"${ORACLE_CONNECT_STRING}"
+
+SET SERVEROUTPUT ON SIZE UNLIMITED
+
+@${MESSAGING_SCRIPTS}/01-queues.sql
+@${MESSAGING_SCRIPTS}/02-subscribers.sql
+@${MESSAGING_SCRIPTS}/03-privileges.sql
+
+EXIT SUCCESS
+SQL
+
+    echo "Messaging ready: LOGIFLOW_MESSAGING"
+}
+
 # Schema registry.
 echo "Initializing LogiFlow Oracle schemas..."
 
 provision_schema LOGIFLOW_APP "$ORACLE_APP_PASSWORD"
 provision_schema LOGIFLOW_DELIVERY "$ORACLE_DELIVERY_PASSWORD"
+provision_schema LOGIFLOW_DRIVER "$ORACLE_DRIVER_PASSWORD"
+
+# Queue privileges require the service schemas.
+provision_messaging
 
 echo "All Oracle schemas initialized successfully."
