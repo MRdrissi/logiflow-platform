@@ -62,6 +62,7 @@ The `messaging/` scripts run after the schemas, in numeric order:
 | `01-queues.sql` | Owner `LOGIFLOW_MESSAGING`, event and exception queues |
 | `02-subscribers.sql` | One durable subscriber per consuming service |
 | `03-privileges.sql` | `ENQUEUE` or `DEQUEUE`, queue by queue |
+| `04-exception-privileges.sql` | `DEQUEUE` on the exception queue of each consumed queue |
 
 ### Naming Convention
 
@@ -80,9 +81,15 @@ queue names with `LOGIFLOW_MESSAGING`.
 | --- | --- | --- | --- |
 | `DELIVERY_EVENTS_Q` | LOGIFLOW_DELIVERY | LOGIFLOW_DRIVER | `DRIVER_SERVICE` |
 | `DRIVER_EVENTS_Q` | LOGIFLOW_DRIVER | LOGIFLOW_DELIVERY | `DELIVERY_SERVICE` |
+| `DELIVERY_EVENTS_EQ` | None | LOGIFLOW_DRIVER | `DRIVER_SERVICE` |
+| `DRIVER_EVENTS_EQ` | None | LOGIFLOW_DELIVERY | `DELIVERY_SERVICE` |
 
 Services receive `EXECUTE` on `DBMS_AQ`, never on `DBMS_AQADM`.
 Oracle grants `DEQUEUE` on the whole queue, not per subscriber.
+
+An exception queue has no subscriber of its own: it is read under the
+name of the subscriber that rejected the message. Oracle moves a
+message there only if its publisher set `exception_queue`.
 
 ### Changing a Queue
 

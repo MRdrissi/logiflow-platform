@@ -11,6 +11,7 @@ public class DeliveryEventPublisher {
 
     // ON_COMMIT keeps the enqueue in the current transaction.
     // The correlation property identifies the message when inspecting a queue.
+    // Without exception_queue, Oracle never moves a rejected message to the exception queue.
     private static final String ENQUEUE = """
             DECLARE
                 options DBMS_AQ.ENQUEUE_OPTIONS_T;
@@ -20,6 +21,7 @@ public class DeliveryEventPublisher {
             BEGIN
                 options.visibility := DBMS_AQ.ON_COMMIT;
                 properties.correlation := ?;
+                properties.exception_queue := 'LOGIFLOW_MESSAGING.DELIVERY_EVENTS_EQ';
                 content := JSON(?);
                 DBMS_AQ.ENQUEUE(
                     queue_name => 'LOGIFLOW_MESSAGING.DELIVERY_EVENTS_Q',
