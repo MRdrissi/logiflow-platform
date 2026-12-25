@@ -9,12 +9,14 @@ import com.logiflow.delivery.domain.exception.QuoteMismatchException;
 import com.logiflow.delivery.domain.model.entities.DeliveryQuote;
 import com.logiflow.delivery.domain.model.valueobjects.RouteEstimate;
 import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
+import com.logiflow.delivery.infrastructure.messaging.DeliveryEventPublisher;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -42,6 +44,10 @@ import static org.junit.jupiter.api.Assertions.*;
         properties = "eureka.client.enabled=false"
 )
 class DeliveryQuoteIT {
+
+    // These tests commit: a real message would outlive its deleted delivery.
+    @MockitoBean
+    private DeliveryEventPublisher publisher;
 
     @Autowired
     private CreateDeliveryHandler handler;

@@ -1,6 +1,7 @@
 package com.logiflow.delivery.integration;
 
 import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
+import com.logiflow.delivery.infrastructure.messaging.DeliveryEventPublisher;
 import com.logiflow.delivery.infrastructure.persistence.DeliveryProjectionRebuild;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +47,8 @@ abstract class DeliveryCqrsContract {
     @Autowired DeliveryProjectionRebuild replay;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean JwtDecoder decoder;
+    // H2 has no queues, and a committed Oracle message would outlive its deleted delivery.
+    @MockitoBean DeliveryEventPublisher publisher;
     private MockMvc mvc;
 
     @BeforeEach

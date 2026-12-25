@@ -19,6 +19,7 @@ import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
+import com.logiflow.delivery.infrastructure.messaging.DeliveryEventPublisher;
 import com.logiflow.delivery.infrastructure.persistence.DeliveryEventSerializer;
 import com.logiflow.delivery.infrastructure.persistence.JdbcCommandReceiptStore;
 import com.logiflow.delivery.infrastructure.persistence.JdbcDeliveryEventStore;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -57,6 +59,10 @@ import static org.junit.jupiter.api.Assertions.*;
         properties = "eureka.client.enabled=false"
 )
 class DeliveryIdempotencyRecoveryIT {
+
+    // These tests commit: a real message would outlive its deleted delivery.
+    @MockitoBean
+    private DeliveryEventPublisher publisher;
 
     @Autowired
     private CreateDeliveryHandler createHandler;
@@ -264,7 +270,8 @@ class DeliveryIdempotencyRecoveryIT {
 
         // New instances share no state with the running application, as after a restart.
         DeliveryEventStore restartedStore =
-                new JdbcDeliveryEventStore(jdbcTemplate, new DeliveryEventSerializer());
+                new JdbcDeliveryEventStore(
+                        jdbcTemplate, new DeliveryEventSerializer(), publisher);
         CommandIdempotency restartedIdempotency = new CommandIdempotency(
                 new JdbcCommandReceiptStore(jdbcTemplate), restartedStore);
         CreateDeliveryHandler restartedCreate = new CreateDeliveryHandler(

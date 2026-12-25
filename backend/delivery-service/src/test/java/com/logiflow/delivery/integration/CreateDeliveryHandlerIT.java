@@ -12,11 +12,13 @@ import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
+import com.logiflow.delivery.infrastructure.messaging.DeliveryEventPublisher;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +36,10 @@ import static org.junit.jupiter.api.Assertions.*;
 )
 @Transactional
 class CreateDeliveryHandlerIT {
+
+    // These tests commit: a real message would outlive its deleted delivery.
+    @MockitoBean
+    private DeliveryEventPublisher publisher;
 
     @Autowired
     private CreateDeliveryHandler handler;
