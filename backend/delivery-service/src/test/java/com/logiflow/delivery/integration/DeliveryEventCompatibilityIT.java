@@ -10,6 +10,7 @@ import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
+import com.logiflow.delivery.infrastructure.messaging.DeliveryEventPublisher;
 import com.logiflow.delivery.infrastructure.persistence.DeliveryEventSerializer;
 import com.logiflow.delivery.infrastructure.persistence.EventSchemaCompatibilityCheck;
 import com.logiflow.delivery.infrastructure.persistence.JdbcDeliveryEventStore;
@@ -104,6 +105,9 @@ class DeliveryEventCompatibilityIT {
 
     @Autowired
     private DeliveryEventStore eventStore;
+
+    @Autowired
+    private DeliveryEventPublisher publisher;
 
     @Autowired
     private CancelDeliveryHandler cancelHandler;
@@ -351,7 +355,7 @@ class DeliveryEventCompatibilityIT {
 
         // A new store and serializer share no state with the first one, as after a restart.
         DeliveryEventStore restarted = new JdbcDeliveryEventStore(
-                jdbcTemplate, new DeliveryEventSerializer());
+                jdbcTemplate, new DeliveryEventSerializer(), publisher);
 
         for (int i = 0; i < 5; i++) {
             assertEquals(first, Snapshot.of(eventStore.load(deliveryId).orElseThrow()));

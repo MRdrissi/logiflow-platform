@@ -7,6 +7,7 @@ import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.exception.UnsupportedEventSchemaException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
+import com.logiflow.delivery.infrastructure.messaging.DeliveryEventPublisher;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -74,16 +75,19 @@ public class JdbcDeliveryEventStore
                 """;
 
     private final DeliveryProjector projector;
+    private final DeliveryEventPublisher publisher;
     private final JdbcTemplate jdbcTemplate;
     private final DeliveryEventSerializer serializer;
 
     public JdbcDeliveryEventStore(
             JdbcTemplate jdbcTemplate,
-            DeliveryEventSerializer serializer
+            DeliveryEventSerializer serializer,
+            DeliveryEventPublisher publisher
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.serializer = serializer;
         this.projector = new DeliveryProjector(jdbcTemplate);
+        this.publisher = publisher;
     }
 
     // ==================================================
@@ -188,6 +192,7 @@ public class JdbcDeliveryEventStore
         }
 
         projector.project(snapshot);
+        publisher.publish(event);
     }
 
     // ==================================================
