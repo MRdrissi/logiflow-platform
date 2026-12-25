@@ -39,7 +39,7 @@ class DeliveryMessageSerializer {
                 ),
                 metadata.occurredAt(),
                 metadata.commandId(),
-                payload(event)
+                jsonMapper.valueToTree(payload(event))
         ));
     }
 

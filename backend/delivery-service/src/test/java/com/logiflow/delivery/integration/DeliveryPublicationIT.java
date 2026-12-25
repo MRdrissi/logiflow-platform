@@ -29,6 +29,8 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -48,6 +50,14 @@ import static org.mockito.Mockito.doThrow;
 class DeliveryPublicationIT {
 
     private static final int NO_MESSAGE = 25228;
+    private static final String QUEUE = "LOGIFLOW_MESSAGING.DELIVERY_EVENTS_Q";
+    private static final String EXCEPTION_QUEUE = "LOGIFLOW_MESSAGING.DELIVERY_EVENTS_EQ";
+
+    // Above the retry limit of the queue: the loop must end before.
+    private static final int MAX_ATTEMPTS = 20;
+
+    // Oracle may move the rejected message after the last rollback, not during it.
+    private static final Duration MOVE_TIMEOUT = Duration.ofSeconds(60);
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Autowired
@@ -88,7 +98,7 @@ class DeliveryPublicationIT {
         driver = DriverManager.getConnection(
                 jdbcUrl, "LOGIFLOW_DRIVER", driverPassword);
         driver.setAutoCommit(false);
-        initialMessages = browse().stream()
+        initialMessages = browse(QUEUE).stream()
                 .map(QueuedMessage::queueMessageId)
                 .toList();
     }
@@ -98,7 +108,7 @@ class DeliveryPublicationIT {
 
         try (Connection connection = driver) {
             for (QueuedMessage message : newMessages()) {
-                remove(message.queueMessageId());
+                remove(QUEUE, message.queueMessageId());
             }
             connection.commit();
         } finally {
@@ -129,6 +139,31 @@ class DeliveryPublicationIT {
         assertEquals(2, messages.size());
         assertPublished(created, messages.get(0));
         assertPublished(cancelled, messages.get(1));
+    }
+
+    // Fails if the publisher does not name the exception queue of its messages.
+    @Test
+    void shouldReachExceptionQueueWhenRejected() throws Exception {
+
+        String messageId = createHandler.handle(newCreateCommand())
+                .newEvent().orElseThrow().metadata().eventId().toString();
+
+        int attempts = 0;
+
+        while (reject(messageId)) {
+            attempts++;
+            assertTrue(attempts < MAX_ATTEMPTS, "The message is retried without limit");
+        }
+
+        List<QueuedMessage> rejected = awaitExceptionQueue(messageId);
+
+        for (QueuedMessage message : rejected) {
+            remove(EXCEPTION_QUEUE, message.queueMessageId());
+        }
+        driver.commit();
+
+        assertTrue(attempts > 1, "The message was not retried");
+        assertEquals(1, rejected.size());
     }
 
     @Test
@@ -204,13 +239,68 @@ class DeliveryPublicationIT {
     // Messages already waiting in a local queue are neither counted nor removed.
     private List<QueuedMessage> newMessages() throws SQLException {
 
-        return browse().stream()
+        return browse(QUEUE).stream()
                 .filter(message -> initialMessages.stream().noneMatch(
                         initial -> Arrays.equals(initial, message.queueMessageId())))
                 .toList();
     }
 
-    private List<QueuedMessage> browse() throws SQLException {
+    private List<QueuedMessage> awaitExceptionQueue(String messageId) throws Exception {
+
+        Instant deadline = Instant.now().plus(MOVE_TIMEOUT);
+
+        while (true) {
+            List<QueuedMessage> found = browse(EXCEPTION_QUEUE).stream()
+                    .filter(message -> messageId.equals(
+                            message.content().path("messageId").asString("")))
+                    .toList();
+
+            if (!found.isEmpty() || Instant.now().isAfter(deadline)) {
+                return found;
+            }
+
+            Thread.sleep(1000);
+        }
+    }
+
+    // Receives the message, then rolls back. Returns false once Oracle stops delivering it.
+    private boolean reject(String messageId) throws SQLException {
+
+        try (CallableStatement statement = driver.prepareCall("""
+                DECLARE
+                    options DBMS_AQ.DEQUEUE_OPTIONS_T;
+                    properties DBMS_AQ.MESSAGE_PROPERTIES_T;
+                    queue_message_id RAW(16);
+                    content JSON;
+                BEGIN
+                    options.consumer_name := 'DRIVER_SERVICE';
+                    options.navigation := DBMS_AQ.FIRST_MESSAGE;
+                    options.correlation := ?;
+                    options.wait := 1;
+                    DBMS_AQ.DEQUEUE(
+                        queue_name => 'LOGIFLOW_MESSAGING.DELIVERY_EVENTS_Q',
+                        dequeue_options => options,
+                        message_properties => properties,
+                        payload => content,
+                        msgid => queue_message_id
+                    );
+                END;
+                """)) {
+
+            statement.setString(1, messageId);
+            statement.execute();
+            return true;
+        } catch (SQLException exception) {
+            if (exception.getErrorCode() != NO_MESSAGE) {
+                throw exception;
+            }
+            return false;
+        } finally {
+            driver.rollback();
+        }
+    }
+
+    private List<QueuedMessage> browse(String queue) throws SQLException {
 
         List<QueuedMessage> messages = new ArrayList<>();
 
@@ -228,7 +318,7 @@ class DeliveryPublicationIT {
                     options.navigation := CASE ? WHEN 1 THEN DBMS_AQ.FIRST_MESSAGE
                                                  ELSE DBMS_AQ.NEXT_MESSAGE END;
                     DBMS_AQ.DEQUEUE(
-                        queue_name => 'LOGIFLOW_MESSAGING.DELIVERY_EVENTS_Q',
+                        queue_name => ?,
                         dequeue_options => options,
                         message_properties => properties,
                         payload => content,
@@ -240,15 +330,16 @@ class DeliveryPublicationIT {
                 END;
                 """)) {
 
-            statement.registerOutParameter(2, Types.VARBINARY);
-            statement.registerOutParameter(3, Types.CLOB);
+            statement.setString(2, queue);
+            statement.registerOutParameter(3, Types.VARBINARY);
+            statement.registerOutParameter(4, Types.CLOB);
 
             while (true) {
                 statement.setInt(1, messages.isEmpty() ? 1 : 0);
                 statement.execute();
                 messages.add(new QueuedMessage(
-                        statement.getBytes(2),
-                        JSON.readTree(statement.getString(3))
+                        statement.getBytes(3),
+                        JSON.readTree(statement.getString(4))
                 ));
             }
         } catch (SQLException exception) {
@@ -261,7 +352,7 @@ class DeliveryPublicationIT {
         }
     }
 
-    private void remove(byte[] queueMessageId) throws SQLException {
+    private void remove(String queue, byte[] queueMessageId) throws SQLException {
 
         try (CallableStatement statement = driver.prepareCall("""
                 DECLARE
@@ -274,7 +365,7 @@ class DeliveryPublicationIT {
                     options.wait := DBMS_AQ.NO_WAIT;
                     options.msgid := ?;
                     DBMS_AQ.DEQUEUE(
-                        queue_name => 'LOGIFLOW_MESSAGING.DELIVERY_EVENTS_Q',
+                        queue_name => ?,
                         dequeue_options => options,
                         message_properties => properties,
                         payload => content,
@@ -284,6 +375,7 @@ class DeliveryPublicationIT {
                 """)) {
 
             statement.setBytes(1, queueMessageId);
+            statement.setString(2, queue);
             statement.execute();
         }
     }
