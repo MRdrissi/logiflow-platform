@@ -45,6 +45,8 @@ class GatewayRoutingTests {
 
     private static final String CLIENT_TOKEN = "routing-client-token";
 
+    private static final String ADMIN_TOKEN = "routing-admin-token";
+
     private static final String ALL_ROLES_TOKEN = "routing-all-roles-token";
 
     @MockitoBean
@@ -57,6 +59,9 @@ class GatewayRoutingTests {
 
     private static final HttpServer deliveryBackend =
             startBackend("delivery-service");
+
+    private static final HttpServer driverBackend =
+            startBackend("driver-service");
 
     private static final HttpClient httpClient =
             HttpClient.newBuilder()
@@ -77,6 +82,7 @@ class GatewayRoutingTests {
         when(jwtDecoder.decode(TEST_TOKEN)).thenReturn(Mono.just(jwt));
 
         mockTokenWithRoles(CLIENT_TOKEN, List.of("CLIENT"), now);
+        mockTokenWithRoles(ADMIN_TOKEN, List.of("ADMIN"), now);
         mockTokenWithRoles(
                 ALL_ROLES_TOKEN,
                 List.of("CLIENT", "DRIVER", "ADMIN"),
@@ -165,6 +171,22 @@ class GatewayRoutingTests {
         registry.add(
                 "spring.cloud.discovery.client.simple.instances.delivery-service[0].metadata.gateway-path",
                 () -> "/api/deliveries/**"
+        );
+
+        // Driver service
+        registry.add(
+                "spring.cloud.discovery.client.simple.instances.driver-service[0].uri",
+                () -> "http://127.0.0.1:" + driverBackend.getAddress().getPort()
+        );
+
+        registry.add(
+                "spring.cloud.discovery.client.simple.instances.driver-service[0].metadata.gateway-public",
+                () -> "true"
+        );
+
+        registry.add(
+                "spring.cloud.discovery.client.simple.instances.driver-service[0].metadata.gateway-path",
+                () -> "/api/drivers/**"
         );
 
         // Internal service
@@ -328,6 +350,21 @@ class GatewayRoutingTests {
         );
     }
 
+    // "/api/driver/**" (Backend API) and "/api/drivers/**" must not overlap.
+    @Test
+    void shouldDiscoverDriverServiceAndPreservePath()
+            throws Exception {
+
+        HttpResponse<String> response =
+                get("/api/drivers/discovery/test", ADMIN_TOKEN);
+
+        assertEquals(200, response.statusCode());
+        assertEquals(
+                "driver-service/api/drivers/discovery/test",
+                response.body()
+        );
+    }
+
     @Test
     void shouldNotExposeInternalService() throws Exception {
 
@@ -487,5 +524,6 @@ class GatewayRoutingTests {
     static void stopBackend() {
         backend.stop(0);
         deliveryBackend.stop(0);
+        driverBackend.stop(0);
     }
 }

@@ -161,7 +161,10 @@ class GatewayAuthorizationIT {
     @CsvSource({
             "/api/client/test, CLIENT",
             "/api/driver/test, DRIVER",
-            "/api/admin/test, ADMIN"
+            "/api/admin/test, ADMIN",
+            "/api/drivers/me, DRIVER",
+            "/api/drivers, ADMIN",
+            "/api/drivers/discovery/test, ADMIN"
     })
     void shouldForwardRequestWithCorrectRole(
             String endpoint,
@@ -199,7 +202,12 @@ class GatewayAuthorizationIT {
             "/api/driver/test, CLIENT",
             "/api/driver/test, ADMIN",
             "/api/admin/test, CLIENT",
-            "/api/admin/test, DRIVER"
+            "/api/admin/test, DRIVER",
+            "/api/drivers/me, CLIENT",
+            "/api/drivers/me, ADMIN",
+            "/api/drivers, CLIENT",
+            "/api/drivers, DRIVER",
+            "/api/drivers/discovery/test, DRIVER"
     })
     void shouldRejectIncorrectRoleWithoutForwarding(
             String endpoint,
@@ -266,7 +274,9 @@ class GatewayAuthorizationIT {
             "/api/me",
             "/api/client/test",
             "/api/driver/test",
-            "/api/admin/test"
+            "/api/admin/test",
+            "/api/drivers/me",
+            "/api/drivers"
     })
     void shouldRejectMissingTokenWithoutForwarding(
             String endpoint
