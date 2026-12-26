@@ -28,54 +28,70 @@ void main() {
     }
   });
 
-  testWidgets('Client opens the form and discards without a request', (
-    tester,
-  ) async {
-    final calls = <http.Request>[];
-    final api = ApiClient(
-      client: MockClient((request) async {
-        calls.add(request);
-        return http.Response('', 500);
-      }),
-      accessToken: () => 'test',
-      renewAccessToken: () async => null,
-    );
-    addTearDown(api.close);
-    final repo = DeliveryRepository(DeliveryApiService(api));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ClientHomeScreen(
-          deliveries: repo,
-          profileCard: const SizedBox.shrink(),
-          refreshCount: 0,
-          onRefresh: () {},
-          onSignOut: () {},
+  testWidgets(
+    'Opening then discarding the form only reads the two home summaries',
+    (tester) async {
+      final calls = <http.Request>[];
+      final api = ApiClient(
+        client: MockClient((request) async {
+          calls.add(request);
+          if (request.method != 'GET') return http.Response('', 500);
+          return http.Response(
+            jsonEncode({
+              ...v2.emptyPage,
+              'size': int.parse(request.url.queryParameters['size']!),
+            }),
+            200,
+          );
+        }),
+        accessToken: () => 'test',
+        renewAccessToken: () async => null,
+      );
+      addTearDown(api.close);
+      final repo = DeliveryRepository(DeliveryApiService(api));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ClientHomeScreen(
+            deliveries: repo,
+            profileCard: const SizedBox.shrink(),
+            refreshCount: 0,
+            onRefresh: () {},
+            onSignOut: () {},
+          ),
         ),
-      ),
-    );
-    expect(find.text('Open deliveries'), findsOneWidget);
-    await tester.tap(find.text('Create delivery'));
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Deliveries'), findsOneWidget);
+      expect(calls, hasLength(2));
+      await tester.tap(find.text('Create delivery'));
+      await tester.pumpAndSettle();
 
-    final screen = tester.widget<NewDeliveryScreen>(
-      find.byType(NewDeliveryScreen),
-    );
-    expect(screen.deliveries, same(repo));
-    expect(find.text('Pickup information'), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('Sender name')), 'Amal');
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Keep editing'));
-    await tester.pumpAndSettle();
-    expect(find.text('Amal'), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Discard'));
-    await tester.pumpAndSettle();
-    expect(find.text('Client Dashboard'), findsOneWidget);
-    expect(find.byType(NewDeliveryScreen), findsNothing);
-    expect(calls, isEmpty);
-  });
+      final screen = tester.widget<NewDeliveryScreen>(
+        find.byType(NewDeliveryScreen),
+      );
+      expect(screen.deliveries, same(repo));
+      expect(find.text('Pickup information'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('Sender name')), 'Amal');
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(find.text('Amal'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.text('Client Dashboard'), findsOneWidget);
+      expect(find.byType(NewDeliveryScreen), findsNothing);
+      expect(calls, hasLength(2));
+      expect(calls.map((r) => r.method), everyElement('GET'));
+      expect(calls.map((r) => r.url.path), everyElement('/api/deliveries'));
+      expect(
+        calls.map((r) => r.url.queryParameters['tab']),
+        unorderedEquals(['ACTIVE', 'HISTORY']),
+      );
+    },
+  );
 
   testWidgets('Driver home still offers tasks without client creation', (
     tester,

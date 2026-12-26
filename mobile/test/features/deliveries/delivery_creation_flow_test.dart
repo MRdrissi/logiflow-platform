@@ -36,6 +36,8 @@ http.Response _reply(Json json, int status) =>
 class _Flow {
   final WidgetTester tester;
   final calls = <http.Request>[];
+  final summaries = <http.Request>[];
+  Json? created;
   final navigator = GlobalKey<NavigatorState>();
   _Flow(this.tester);
 
@@ -44,6 +46,21 @@ class _Flow {
     var confirmations = 0;
     final api = ApiClient(
       client: MockClient((request) async {
+        if (request.method == 'GET') {
+          summaries.add(request);
+          expect(request.url.path, _create);
+          final active = request.url.queryParameters['tab'] == 'ACTIVE';
+          final latest = created;
+          return _reply({
+            ...v2.emptyPage,
+            'size': active ? 2 : 1,
+            if (active && latest != null) ...{
+              'content': [latest],
+              'totalElements': 1,
+              'totalPages': 1,
+            },
+          }, 200);
+        }
         calls.add(request);
         expect(request.method, 'POST');
         if (request.url.path == _quote) {
@@ -62,7 +79,7 @@ class _Flow {
           throw TimeoutException('Lost response');
         }
         final payload = _body(request);
-        return _reply({
+        final delivery = <String, dynamic>{
           ...v2.requested,
           'reference': _reference,
           'pickup': payload['pickup'],
@@ -70,7 +87,9 @@ class _Flow {
           'parcel': payload['parcel'],
           if (payload['quoteId'] == _freshId)
             'price': {'amount': 48.25, 'currency': 'MAD'},
-        }, 201);
+        };
+        created = delivery;
+        return _reply(delivery, 201);
       }),
       accessToken: () => 'test',
       renewAccessToken: () async => null,
@@ -92,6 +111,12 @@ class _Flow {
           onSignOut: () {},
         ),
       ),
+    );
+    await tester.pumpAndSettle();
+    expect(summaries, hasLength(2));
+    expect(
+      summaries.map((r) => r.url.queryParameters['tab']),
+      unorderedEquals(['ACTIVE', 'HISTORY']),
     );
     await tap('Create delivery');
     await _stop(true);
@@ -177,6 +202,17 @@ class _Flow {
     expect(find.byType(DeliveryDetailScreen), findsNothing);
     expect(find.text('Client Dashboard'), findsOneWidget);
     expect(navigator.currentState!.canPop(), isFalse);
+    if (created == null) {
+      expect(summaries, hasLength(2));
+      expect(find.text(_reference), findsNothing);
+    } else {
+      expect(summaries, hasLength(4));
+      expect(
+        summaries.skip(2).map((r) => r.url.queryParameters['tab']),
+        unorderedEquals(['ACTIVE', 'HISTORY']),
+      );
+      expect(find.text(_reference), findsOneWidget);
+    }
   }
 }
 

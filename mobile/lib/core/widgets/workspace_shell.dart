@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-class WorkspaceShell extends StatefulWidget {
+class WorkspaceShell<T extends Object> extends StatefulWidget {
   final String title;
   final String description;
   final String roleLabel;
@@ -10,6 +10,12 @@ class WorkspaceShell extends StatefulWidget {
   final String activityDescription;
   final IconData activityIcon;
   final Widget? homeAction;
+
+  /// Custom views own their scrolling. A shortcut can select the activity
+  /// tab with a typed initial value, while the navigation bar passes null.
+  final Widget Function(ValueChanged<T> openActivity)? homeBuilder;
+  final Widget Function(T? initialSelection)? activityBuilder;
+  final VoidCallback? onReturnHome;
 
   /// Mounted only on the activity tab. Provides its own scrolling.
   final Widget? activityBody;
@@ -28,6 +34,9 @@ class WorkspaceShell extends StatefulWidget {
     required this.activityDescription,
     required this.activityIcon,
     this.homeAction,
+    this.homeBuilder,
+    this.activityBuilder,
+    this.onReturnHome,
     this.activityBody,
     required this.profileCard,
     required this.refreshCount,
@@ -36,16 +45,22 @@ class WorkspaceShell extends StatefulWidget {
   });
 
   @override
-  State<WorkspaceShell> createState() => _WorkspaceShellState();
+  State<WorkspaceShell<T>> createState() => _WorkspaceShellState<T>();
 }
 
-class _WorkspaceShellState extends State<WorkspaceShell> {
+class _WorkspaceShellState<T extends Object> extends State<WorkspaceShell<T>> {
   int _selectedIndex = 0;
 
-  void _selectTab(int index) {
+  T? _initialSelection;
+
+  void _selectTab(int index, {T? initialSelection}) {
+    if (_selectedIndex == index) return;
+    FocusScope.of(context).unfocus();
     setState(() {
       _selectedIndex = index;
+      _initialSelection = initialSelection;
     });
+    if (index == 0) widget.onReturnHome?.call();
   }
 
   Widget _buildHome(BuildContext context) {
@@ -166,10 +181,16 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
   }
 
   Widget _buildBody(BuildContext context) {
-    final activity = widget.activityBody;
-    if (_selectedIndex == 1 && activity != null) {
+    final home = widget.homeBuilder;
+    if (_selectedIndex == 0 && home != null) {
+      return home((value) => _selectTab(1, initialSelection: value));
+    }
+    if (_selectedIndex == 1) {
+      final activity =
+          widget.activityBuilder?.call(_initialSelection) ??
+          widget.activityBody;
       // Keep focus restoration from scrolling back to the search field.
-      return FocusScope(child: activity);
+      if (activity != null) return FocusScope(child: activity);
     }
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),

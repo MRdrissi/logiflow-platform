@@ -10,6 +10,7 @@ import 'package:oidc/oidc.dart';
 import 'package:mobile/app.dart';
 import 'package:mobile/features/client/presentation/screens/client_home_screen.dart';
 import 'package:mobile/features/auth/data/services/oidc_service.dart';
+import 'package:mobile/features/deliveries/domain/delivery_requests.dart';
 import 'package:mobile/features/deliveries/presentation/screens/delivery_detail_screen.dart';
 import 'package:mobile/features/deliveries/presentation/screens/my_deliveries_screen.dart';
 
@@ -150,17 +151,54 @@ http.Response profileResponse(String username, String role) {
   );
 }
 
+http.Response _summaryPage(http.Request request, {bool withRows = false}) {
+  final active = request.url.queryParameters['tab'] == 'ACTIVE';
+  return http.Response.bytes(
+    utf8.encode(
+      jsonEncode({
+        ...v2.emptyPage,
+        'size': active ? 2 : 1,
+        if (withRows) ...{
+          'content': [
+            if (active)
+              v2.requested
+            else
+              {
+                ...v2.cancelled,
+                'id': 'a18a512b-7f91-44ac-8f07-c5e29e2db399',
+                'reference': 'LF-PAST',
+              },
+          ],
+          'totalElements': 1,
+          'totalPages': 1,
+        },
+      }),
+    ),
+    200,
+  );
+}
+
 Future<void> startApp(
   WidgetTester tester,
   FakeOidcService service, {
   MockClientHandler? gateway,
+  MockClientHandler? dashboardGateway,
 }) async {
   await tester.pumpWidget(
     LogiFlowApp(
       createService: () => service,
-      createHttpClient: () => MockClient(
-        gateway ?? (_) async => profileResponse('client1', 'CLIENT'),
-      ),
+      createHttpClient: () => MockClient((request) async {
+        final params = request.url.queryParameters;
+        if (request.method == 'GET' &&
+            request.url.path == '/api/deliveries' &&
+            ((params['tab'] == 'ACTIVE' && params['size'] == '2') ||
+                (params['tab'] == 'HISTORY' && params['size'] == '1'))) {
+          if (dashboardGateway != null) return dashboardGateway(request);
+          return _summaryPage(request);
+        }
+        if (gateway != null) return gateway(request);
+        return profileResponse('client1', 'CLIENT');
+      }),
     ),
   );
 
@@ -405,11 +443,17 @@ void main() {
     WidgetTester tester,
     FakeOidcService service, {
     Map<String, dynamic> page = v2.emptyPage,
+    List<http.Request>? summaries,
+    bool withRows = false,
   }) async {
     final requests = <http.Request>[];
     await startApp(
       tester,
       service,
+      dashboardGateway: (request) async {
+        summaries?.add(request);
+        return _summaryPage(request, withRows: withRows);
+      },
       gateway: (request) async {
         if (request.url.path == '/api/me') {
           return profileResponse('client1', 'CLIENT');
@@ -424,12 +468,104 @@ void main() {
     return requests;
   }
 
+  testWidgets(
+    'Home loads both authenticated summaries and refreshes on return',
+    (tester) async {
+      final service = FakeOidcService(restoreSession: true);
+      final summaries = <http.Request>[];
+      final lists = await startClient(tester, service, summaries: summaries);
+      expect(lists, isEmpty);
+      expect(summaries, hasLength(2));
+      expect(
+        summaries.map((r) => r.url.queryParameters['tab']),
+        unorderedEquals(['ACTIVE', 'HISTORY']),
+      );
+      for (final request in summaries) {
+        expect(
+          request.headers['Authorization'],
+          'Bearer ${service.accessToken}',
+        );
+        expect(request.url.queryParameters['page'], '0');
+        expect(request.url.queryParameters['sort'], 'createdAt,desc');
+      }
+      await tester.tap(find.text('Account'));
+      await tester.pumpAndSettle();
+      expect(summaries, hasLength(2));
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      expect(summaries, hasLength(4));
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      expect(summaries, hasLength(4));
+      expect(lists, isEmpty);
+    },
+  );
+
+  for (final tab in [DeliveryTab.active, DeliveryTab.history]) {
+    testWidgets('View all opens ${tab.name} and Deliveries still opens All', (
+      tester,
+    ) async {
+      final service = FakeOidcService(restoreSession: true);
+      final lists = await startClient(tester, service);
+      final shortcut = find.byKey(ValueKey(tab));
+      await tester.ensureVisible(shortcut);
+      await tester.pumpAndSettle();
+      await tester.tap(shortcut);
+      await tester.pumpAndSettle();
+      expect(find.byType(MyDeliveriesScreen), findsOneWidget);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        1,
+      );
+      expect(lists.single.url.queryParameters['tab'], tab.name.toUpperCase());
+      expect(lists.single.url.queryParameters['size'], '20');
+      expect(
+        find.text(
+          tab == DeliveryTab.active
+              ? 'No active deliveries'
+              : 'No past deliveries',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Deliveries'));
+      await tester.pumpAndSettle();
+      expect(lists, hasLength(2));
+      expect(lists.last.url.queryParameters['tab'], 'ALL');
+    });
+  }
+
+  testWidgets('A recent card opens its details then returns to the dashboard', (
+    tester,
+  ) async {
+    final service = FakeOidcService(restoreSession: true);
+    final lists = await startClient(tester, service, withRows: true);
+    for (final label in ['LF-PAST', 'View delivery']) {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+    final detail = tester.widget<DeliveryDetailScreen>(
+      find.byType(DeliveryDetailScreen),
+    );
+    expect(detail.delivery.reference, 'LF-PAST');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Client Dashboard'), findsOneWidget);
+    expect(find.text('View delivery'), findsOneWidget);
+    expect(find.byType(MyDeliveriesScreen), findsNothing);
+    expect(lists, isEmpty);
+  });
+
   testWidgets('Navigates within client workspace', (tester) async {
     final service = FakeOidcService(restoreSession: true);
     final requests = await startClient(tester, service);
     expect(requests, isEmpty);
 
-    await tester.tap(find.text('Open deliveries'));
+    await tester.tap(find.text('Deliveries'));
     await tester.pumpAndSettle();
 
     final request = requests.single;
@@ -536,7 +672,7 @@ void main() {
   ) async {
     final service = FakeOidcService(restoreSession: true);
     final requests = await startClient(tester, service);
-    for (final label in ['Deliveries', 'History', 'Home', 'Open deliveries']) {
+    for (final label in ['Deliveries', 'History', 'Home', 'Deliveries']) {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
     }
@@ -555,6 +691,10 @@ void main() {
     await startApp(
       tester,
       FakeOidcService(restoreSession: true, roles: ['DRIVER']),
+      dashboardGateway: (request) async {
+        requests.add(request.url.path);
+        return _summaryPage(request);
+      },
       gateway: (request) async {
         requests.add(request.url.path);
         return profileResponse('driver1', 'DRIVER');
