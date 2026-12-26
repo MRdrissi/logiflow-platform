@@ -5,6 +5,7 @@ import '../../../../core/widgets/workspace_shell.dart';
 import '../../../deliveries/data/delivery_repository.dart';
 import '../../../deliveries/domain/delivery.dart';
 import '../../../deliveries/presentation/screens/delivery_detail_screen.dart';
+import '../../../deliveries/presentation/screens/my_deliveries_screen.dart';
 import '../../../deliveries/presentation/screens/new_delivery_screen.dart';
 import '../../../deliveries/presentation/widgets/delivery_confirmed_dialog.dart';
 
@@ -41,6 +42,11 @@ class ClientHomeScreen extends StatelessWidget {
     if (!context.mounted || action != DeliveryConfirmedAction.viewDelivery) {
       return;
     }
+    await _viewDelivery(context, delivery);
+  }
+
+  Future<void> _viewDelivery(BuildContext context, Delivery delivery) async {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => DeliveryDetailScreen(delivery: delivery),
@@ -63,6 +69,10 @@ class ClientHomeScreen extends StatelessWidget {
       activityTitle: 'My deliveries',
       activityDescription: 'View your delivery workspace.',
       activityIcon: LucideIcons.package,
+      activityBody: MyDeliveriesScreen(
+        deliveries: deliveries,
+        onViewDelivery: (delivery) => _viewDelivery(context, delivery),
+      ),
       profileCard: profileCard,
       refreshCount: refreshCount,
       onRefresh: onRefresh,

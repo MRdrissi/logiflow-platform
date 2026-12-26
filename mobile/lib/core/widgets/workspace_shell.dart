@@ -10,6 +10,9 @@ class WorkspaceShell extends StatefulWidget {
   final String activityDescription;
   final IconData activityIcon;
   final Widget? homeAction;
+
+  /// Mounted only on the activity tab. Provides its own scrolling.
+  final Widget? activityBody;
   final Widget profileCard;
   final int refreshCount;
   final VoidCallback onRefresh;
@@ -25,6 +28,7 @@ class WorkspaceShell extends StatefulWidget {
     required this.activityDescription,
     required this.activityIcon,
     this.homeAction,
+    this.activityBody,
     required this.profileCard,
     required this.refreshCount,
     required this.onRefresh,
@@ -161,14 +165,24 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
     );
   }
 
+  Widget _buildBody(BuildContext context) {
+    final activity = widget.activityBody;
+    if (_selectedIndex == 1 && activity != null) {
+      // Keep focus restoration from scrolling back to the search field.
+      return FocusScope(child: activity);
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: switch (_selectedIndex) {
+        0 => _buildHome(context),
+        1 => _buildActivity(context),
+        _ => _buildAccount(context),
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final content = switch (_selectedIndex) {
-      0 => _buildHome(context),
-      1 => _buildActivity(context),
-      _ => _buildAccount(context),
-    };
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('LogiFlow'),
@@ -184,10 +198,7 @@ class _WorkspaceShellState extends State<WorkspaceShell> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: content,
-            ),
+            child: _buildBody(context),
           ),
         ),
       ),
