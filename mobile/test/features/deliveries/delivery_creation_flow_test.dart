@@ -37,6 +37,7 @@ class _Flow {
   final WidgetTester tester;
   final calls = <http.Request>[];
   final summaries = <http.Request>[];
+  final detailReads = <String>[];
   Json? created;
   final navigator = GlobalKey<NavigatorState>();
   _Flow(this.tester);
@@ -47,6 +48,17 @@ class _Flow {
     final api = ApiClient(
       client: MockClient((request) async {
         if (request.method == 'GET') {
+          const detailPath = '$_create/${v2.id}';
+          if (request.url.path == detailPath ||
+              request.url.path == '$detailPath/history') {
+            detailReads.add(request.url.path);
+            expect(request.headers['Authorization'], 'Bearer test');
+            if (request.url.path == detailPath) return _reply(created!, 200);
+            return _reply({
+              'deliveryId': v2.id,
+              'events': [(v2.history['events'] as List).last],
+            }, 200);
+          }
           summaries.add(request);
           expect(request.url.path, _create);
           final active = request.url.queryParameters['tab'] == 'ACTIVE';
@@ -229,10 +241,16 @@ void main() {
         'quoteId': v2.quote['quoteId'],
       });
       flow.expectConfirmation();
+      expect(flow.detailReads, isEmpty);
       await flow.tap('View delivery');
+      expect(flow.detailReads, [
+        '$_create/${v2.id}',
+        '$_create/${v2.id}/history',
+      ]);
       expect(find.byType(DeliveryDetailScreen), findsOneWidget);
       expect(find.text(_reference), findsOneWidget);
       expect(find.text('35.00 MAD'), findsOneWidget);
+      await flow.tap('Package information');
       expect(find.text('Signed documents'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();

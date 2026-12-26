@@ -444,6 +444,7 @@ void main() {
     FakeOidcService service, {
     Map<String, dynamic> page = v2.emptyPage,
     List<http.Request>? summaries,
+    List<http.Request>? detailReads,
     bool withRows = false,
   }) async {
     final requests = <http.Request>[];
@@ -457,6 +458,31 @@ void main() {
       gateway: (request) async {
         if (request.url.path == '/api/me') {
           return profileResponse('client1', 'CLIENT');
+        }
+        final path = request.url.path;
+        if (path.startsWith('/api/deliveries/')) {
+          detailReads?.add(request);
+          expect(request.method, 'GET');
+          expect(
+            request.headers['Authorization'],
+            'Bearer ${service.accessToken}',
+          );
+          final id = request.url.pathSegments[2];
+          const recentId = 'a18a512b-7f91-44ac-8f07-c5e29e2db399';
+          final recent = withRows && id == recentId;
+          final rows = (page['content'] as List).cast<Map<String, dynamic>>();
+          final item = recent
+              ? {...v2.cancelled, 'id': id, 'reference': 'LF-PAST'}
+              : rows.firstWhere((row) => row['id'] == id);
+          final body = path.endsWith('/history')
+              ? {
+                  'deliveryId': id,
+                  'events': recent
+                      ? v2.history['events']
+                      : [(v2.history['events'] as List).last],
+                }
+              : item;
+          return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
         }
         requests.add(request);
         return http.Response.bytes(
@@ -540,7 +566,13 @@ void main() {
     tester,
   ) async {
     final service = FakeOidcService(restoreSession: true);
-    final lists = await startClient(tester, service, withRows: true);
+    final reads = <http.Request>[];
+    final lists = await startClient(
+      tester,
+      service,
+      withRows: true,
+      detailReads: reads,
+    );
     for (final label in ['LF-PAST', 'View delivery']) {
       final target = find.text(label);
       await tester.ensureVisible(target);
@@ -551,7 +583,14 @@ void main() {
     final detail = tester.widget<DeliveryDetailScreen>(
       find.byType(DeliveryDetailScreen),
     );
-    expect(detail.delivery.reference, 'LF-PAST');
+    const id = 'a18a512b-7f91-44ac-8f07-c5e29e2db399';
+    expect(detail.deliveryId, id);
+    expect(reads.map((r) => r.url.path), [
+      '/api/deliveries/$id',
+      '/api/deliveries/$id/history',
+    ]);
+    expect(find.text('LF-PAST'), findsOneWidget);
+    expect(find.text('Cancelled'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Client Dashboard'), findsOneWidget);
@@ -610,9 +649,11 @@ void main() {
     (tester) async {
       final service = FakeOidcService(restoreSession: true);
       const selectedId = 'a18a512b-7f91-44ac-8f07-c5e29e2db322';
+      final reads = <http.Request>[];
       final requests = await startClient(
         tester,
         service,
+        detailReads: reads,
         page: {
           ...v2.page,
           'totalElements': 2,
@@ -651,7 +692,12 @@ void main() {
       final details = tester.widget<DeliveryDetailScreen>(
         find.byType(DeliveryDetailScreen),
       );
-      expect(details.delivery.id, selectedId);
+      expect(details.deliveryId, selectedId);
+      expect(reads.map((r) => r.url.path), [
+        '/api/deliveries/$selectedId',
+        '/api/deliveries/$selectedId/history',
+      ]);
+      expect(find.text('LF-20270110-0041'), findsOneWidget);
 
       await tester.pageBack();
       await tester.pumpAndSettle();

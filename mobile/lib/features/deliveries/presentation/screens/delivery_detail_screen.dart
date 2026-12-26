@@ -1,131 +1,215 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:mobile/features/deliveries/domain/delivery.dart';
 
-/// Read-only snapshot returned by the creation endpoint.
-class DeliveryDetailScreen extends StatelessWidget {
-  final Delivery delivery;
+import '../../data/delivery_repository.dart';
+import '../../domain/delivery.dart';
+import '../delivery_detail_controller.dart';
+import '../widgets/delivery_detail_cards.dart';
+import '../widgets/delivery_timeline.dart';
 
-  const DeliveryDetailScreen({super.key, required this.delivery});
+/// All entry points supply the internal ID. Only the authenticated detail
+/// response can supply the data displayed here or a version for CLI-07.
+class DeliveryDetailScreen extends StatefulWidget {
+  const DeliveryDetailScreen({
+    super.key,
+    required this.deliveryId,
+    required this.deliveries,
+    this.onCancel,
+  });
+
+  final String deliveryId;
+  final DeliveryRepository deliveries;
+
+  /// CLI-07 returns true when the detail must be fetched again.
+  final Future<bool> Function(Delivery delivery)? onCancel;
+
+  @override
+  State<DeliveryDetailScreen> createState() => _DeliveryDetailScreenState();
+}
+
+class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
+  late DeliveryDetailController _controller;
+  bool _openingCancellation = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    _controller = DeliveryDetailController(
+      widget.deliveries,
+      widget.deliveryId,
+    );
+    unawaited(_controller.refresh());
+  }
+
+  @override
+  void didUpdateWidget(DeliveryDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.deliveryId != widget.deliveryId ||
+        oldWidget.deliveries != widget.deliveries) {
+      _controller.dispose();
+      _openingCancellation = false;
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openCancellation() async {
+    final model = _controller;
+    final current = model.delivery;
+    final open = widget.onCancel;
+    if (open == null ||
+        current == null ||
+        !model.canCancel ||
+        _openingCancellation) {
+      return;
+    }
+    setState(() => _openingCancellation = true);
+    try {
+      final refresh = await open(current);
+      if (refresh && mounted && model == _controller) {
+        await model.refresh();
+      }
+    } finally {
+      if (mounted && model == _controller) {
+        setState(() => _openingCancellation = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final parcel = delivery.parcel;
-    final cents = delivery.price?.centimes;
-    final status = switch (delivery.status) {
-      DeliveryStatus.requested => 'Pending',
-      DeliveryStatus.cancelled => 'Cancelled',
-    };
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Delivery details')),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text('Delivery reference', style: theme.textTheme.labelLarge),
-                SelectableText(
-                  delivery.reference,
-                  style: theme.textTheme.titleLarge,
+    final model = _controller;
+    return ListenableBuilder(
+      listenable: model,
+      builder: (context, _) {
+        final delivery = model.delivery;
+        final error = model.detailError;
+        final allowRefresh = !_openingCancellation && !model.busy;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Delivery details'),
+            actions: [
+              if (delivery != null)
+                IconButton(
+                  tooltip: 'Refresh delivery',
+                  onPressed: allowRefresh ? model.refresh : null,
+                  icon: const Icon(Icons.refresh),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  status,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _stop(
-                  context,
-                  'Pickup',
-                  LucideIcons.locateFixed,
-                  delivery.pickup,
-                ),
-                _stop(
-                  context,
-                  'Drop-off',
-                  LucideIcons.mapPin,
-                  delivery.destination,
-                ),
-                if (parcel != null)
-                  _card(context, 'Package', LucideIcons.package, [
-                    parcel.description,
-                    '${parcel.weightKg} kg · ${parcel.lengthCm} × ${parcel.widthCm} × ${parcel.heightCm} cm',
-                    if (parcel.fragile) 'Fragile',
-                  ]),
-                if (cents != null)
-                  _card(context, 'Delivery price', LucideIcons.receiptText, [
-                    '${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')} MAD',
-                  ]),
-              ],
+            ],
+          ),
+          body: SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: delivery == null
+                    ? error == null
+                          ? const Center(
+                              child: CircularProgressIndicator(
+                                semanticsLabel: 'Loading delivery details',
+                              ),
+                            )
+                          : _DetailError(error: error, onRetry: model.retry)
+                    : RefreshIndicator(
+                        onRefresh: () async {
+                          if (allowRefresh) await model.refresh();
+                        },
+                        child: SingleChildScrollView(
+                          key: ObjectKey(model),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (model.loadingDetail)
+                                const LinearProgressIndicator(),
+                              if (error != null)
+                                _DetailError(
+                                  error: error,
+                                  onRetry: model.retry,
+                                ),
+                              DeliveryDetailCards(delivery: delivery),
+                              const SizedBox(height: 12),
+                              DeliveryTimeline(
+                                events: model.events,
+                                loading: model.loadingHistory,
+                                hasError: model.historyError != null,
+                                onRetry: model.retry,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
             ),
           ),
-        ),
-      ),
+          bottomNavigationBar: widget.onCancel != null && model.canCancel
+              ? SafeArea(
+                  top: false,
+                  minimum: const EdgeInsets.all(16),
+                  child: Center(
+                    heightFactor: 1,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 588),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          onPressed: _openingCancellation
+                              ? null
+                              : _openCancellation,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Theme.of(context)
+                                .colorScheme
+                                .error,
+                            minimumSize: const Size(0, 48),
+                          ),
+                          child: const Text('Cancel delivery'),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : null,
+        );
+      },
     );
   }
+}
 
-  Widget _stop(
-    BuildContext context,
-    String label,
-    IconData icon,
-    RecordedPoint? point,
-  ) {
-    final local = MaterialLocalizations.of(context);
-    final address = point?.address;
-    final contact = point?.contact;
-    final window = point?.timeWindow;
-    final instructions = point?.instructions?.trim() ?? '';
-    String when(DateTime instant) {
-      final value = instant.toLocal();
-      final time = local.formatTimeOfDay(
-        TimeOfDay.fromDateTime(value),
-        alwaysUse24HourFormat: true,
-      );
-      return '${local.formatShortDate(value)} $time';
-    }
+class _DetailError extends StatelessWidget {
+  const _DetailError({required this.error, required this.onRetry});
 
-    return _card(context, label, icon, [
-      if (address != null) '${address.street}, ${address.city}',
-      if (contact != null) '${contact.fullName} · ${contact.phoneNumber}',
-      if (window != null) '${when(window.startAt)} – ${when(window.endAt)}',
-      if (instructions.isNotEmpty) instructions,
-    ]);
-  }
+  final DeliveryFailure error;
+  final Future<void> Function() onRetry;
 
-  Widget _card(
-    BuildContext context,
-    String title,
-    IconData icon,
-    List<String> lines,
-  ) {
-    final theme = Theme.of(context);
-    return Card.outlined(
-      margin: const EdgeInsets.only(bottom: 12),
+  @override
+  Widget build(BuildContext context) {
+    final (message, retry) = switch (error) {
+      DeliveryFailure.unauthorized => ('Please sign in again.', false),
+      DeliveryFailure.forbidden => ('You cannot access this delivery.', false),
+      DeliveryFailure.notFound => ('Delivery not found.', false),
+      _ => ('Could not load the latest delivery details.', true),
+    };
+    return Semantics(
+      liveRegion: true,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 6,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                Icon(icon, color: theme.colorScheme.primary, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(title, style: theme.textTheme.titleMedium),
-                ),
-              ],
-            ),
-            if (lines.isEmpty) const Text('Not available'),
-            for (final line in lines) Text(line),
+            Text(message, textAlign: TextAlign.center),
+            if (retry)
+              TextButton(onPressed: onRetry, child: const Text('Retry')),
           ],
         ),
       ),

@@ -8,6 +8,7 @@ import '../../../deliveries/data/delivery_repository.dart';
 import '../../../deliveries/domain/delivery.dart';
 import '../../../deliveries/domain/delivery_requests.dart';
 import '../../../deliveries/presentation/delivery_dashboard_controller.dart';
+import '../../../deliveries/presentation/screens/cancel_delivery_screen.dart';
 import '../../../deliveries/presentation/screens/delivery_detail_screen.dart';
 import '../../../deliveries/presentation/screens/my_deliveries_screen.dart';
 import '../../../deliveries/presentation/screens/new_delivery_screen.dart';
@@ -91,7 +92,12 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
     if (ModalRoute.of(context)?.isCurrent != true) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => DeliveryDetailScreen(delivery: delivery),
+        builder: (detailContext) => DeliveryDetailScreen(
+          deliveryId: delivery.id,
+          onCancel: (current) =>
+              CancelDeliveryScreen.open(detailContext, current),
+          deliveries: widget.deliveries,
+        ),
       ),
     );
   }
