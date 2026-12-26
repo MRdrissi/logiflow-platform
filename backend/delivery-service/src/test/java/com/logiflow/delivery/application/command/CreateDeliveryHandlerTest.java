@@ -1,22 +1,23 @@
 package com.logiflow.delivery.application.command;
 
+import com.logiflow.delivery.application.command.quote.QuoteDeliveryHandler;
 import com.logiflow.delivery.application.idempotency.CommandIdempotency;
-import com.logiflow.delivery.application.idempotency.CommandReceipt;
-import com.logiflow.delivery.application.idempotency.CommandReceiptStore;
+import com.logiflow.delivery.application.idempotency.receipt.CommandReceipt;
+import com.logiflow.delivery.application.idempotency.receipt.CommandReceiptStore;
 import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
-import com.logiflow.delivery.domain.exception.InvalidTimeWindowException;
-import com.logiflow.delivery.domain.exception.QuoteInvalidException;
-import com.logiflow.delivery.domain.exception.QuoteMismatchException;
+import com.logiflow.delivery.domain.exception.quote.QuoteInvalidException;
+import com.logiflow.delivery.domain.exception.quote.QuoteMismatchException;
+import com.logiflow.delivery.domain.exception.validation.InvalidTimeWindowException;
 import com.logiflow.delivery.domain.model.entities.DeliveryQuote;
-import com.logiflow.delivery.domain.model.valueobjects.Address;
-import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
-import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint.TimeWindow;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
-import com.logiflow.delivery.domain.model.valueobjects.RouteEstimate;
+import com.logiflow.delivery.domain.model.valueobjects.location.Address;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint.TimeWindow;
+import com.logiflow.delivery.domain.model.valueobjects.location.RouteEstimate;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
-import com.logiflow.delivery.domain.repository.RouteEstimator;
+import com.logiflow.delivery.domain.service.RouteEstimator;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

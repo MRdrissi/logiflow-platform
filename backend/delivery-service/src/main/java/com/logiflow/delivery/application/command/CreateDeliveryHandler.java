@@ -2,13 +2,13 @@ package com.logiflow.delivery.application.command;
 
 import com.logiflow.delivery.application.idempotency.CommandFingerprint;
 import com.logiflow.delivery.application.idempotency.CommandIdempotency;
-import com.logiflow.delivery.application.idempotency.CommandReceipt;
+import com.logiflow.delivery.application.idempotency.receipt.CommandReceipt;
 import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
-import com.logiflow.delivery.domain.exception.QuoteInvalidException;
+import com.logiflow.delivery.domain.exception.quote.QuoteInvalidException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.entities.DeliveryQuote;
-import com.logiflow.delivery.domain.model.valueobjects.RouteEstimate;
+import com.logiflow.delivery.domain.model.valueobjects.location.RouteEstimate;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
 import com.logiflow.delivery.domain.repository.DeliveryReferenceGenerator;

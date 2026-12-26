@@ -3,9 +3,9 @@ package com.logiflow.delivery.dto;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
-import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
 
 import java.time.Instant;
 import java.util.UUID;

@@ -2,10 +2,10 @@ package com.logiflow.delivery.application.command;
 
 import com.logiflow.delivery.application.idempotency.CommandFingerprint;
 import com.logiflow.delivery.application.idempotency.CommandIdempotency;
-import com.logiflow.delivery.application.idempotency.CommandReceipt;
+import com.logiflow.delivery.application.idempotency.receipt.CommandReceipt;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
-import com.logiflow.delivery.domain.exception.DeliveryNotFoundException;
+import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 

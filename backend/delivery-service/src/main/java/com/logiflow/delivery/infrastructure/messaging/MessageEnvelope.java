@@ -43,7 +43,7 @@ public record MessageEnvelope(
         }
     }
 
-    static MessageEnvelope parse(String content) {
+    public static MessageEnvelope parse(String content) {
 
         MessageEnvelope message;
 

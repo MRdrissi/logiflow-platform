@@ -1,6 +1,6 @@
 package com.logiflow.delivery.domain.model.valueobjects;
 
-import com.logiflow.delivery.domain.exception.InvalidCancellationReasonException;
+import com.logiflow.delivery.domain.exception.validation.InvalidCancellationReasonException;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 
 public record CancellationDetails(

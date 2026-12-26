@@ -1,13 +1,14 @@
 package com.logiflow.delivery.application.query;
 
-import com.logiflow.delivery.domain.exception.DeliveryNotFoundException;
+import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
-import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
 import com.logiflow.delivery.dto.DeliveryView;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;

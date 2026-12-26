@@ -1,8 +1,8 @@
 package com.logiflow.delivery.controller;
 
-import com.logiflow.delivery.application.command.QuoteDeliveryHandler;
-import com.logiflow.delivery.dto.QuoteRequest;
-import com.logiflow.delivery.dto.QuoteResponse;
+import com.logiflow.delivery.application.command.quote.QuoteDeliveryHandler;
+import com.logiflow.delivery.dto.quote.QuoteRequest;
+import com.logiflow.delivery.dto.quote.QuoteResponse;
 
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.PostMapping;

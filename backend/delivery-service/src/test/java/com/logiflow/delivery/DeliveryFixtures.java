@@ -4,13 +4,13 @@ import com.logiflow.delivery.application.idempotency.CommandFingerprint;
 import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.model.entities.DeliveryQuote;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
-import com.logiflow.delivery.domain.model.valueobjects.Address;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
-import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
-import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint.Contact;
-import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint.TimeWindow;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
+import com.logiflow.delivery.domain.model.valueobjects.location.Address;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint.Contact;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint.TimeWindow;
 import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
 import com.logiflow.delivery.domain.service.DeliveryPricing;
 

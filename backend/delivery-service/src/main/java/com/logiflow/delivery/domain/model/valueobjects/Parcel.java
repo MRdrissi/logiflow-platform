@@ -1,6 +1,6 @@
 package com.logiflow.delivery.domain.model.valueobjects;
 
-import com.logiflow.delivery.domain.exception.InvalidParcelDimensionsException;
+import com.logiflow.delivery.domain.exception.validation.InvalidParcelDimensionsException;
 
 import java.math.BigDecimal;
 

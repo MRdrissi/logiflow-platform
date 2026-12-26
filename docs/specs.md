@@ -185,3 +185,16 @@ decisions that all contributors must follow.
 - Never insert mock data into Keycloak or Oracle.
 - Do not consider a validation with mock data sufficient evidence
   of integration with the real services.
+
+## 11. Backend Package Organization Strategy
+
+- Apply these rules to the main and test code of every backend service.
+- Keep at most three Java files directly in a package.
+- Split a larger package into sub-packages named after their
+  responsibility, for example `messaging.publisher` and
+  `messaging.consumer`.
+- Accept a sub-package with a single file.
+- Keep a sealed interface and its permitted types in the same package.
+- Make a type or method public only when another package needs it.
+- Mirror the main package structure in unit tests.
+- Keep integration tests under the `integration` package.

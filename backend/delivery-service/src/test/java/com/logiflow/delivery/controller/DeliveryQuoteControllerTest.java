@@ -1,11 +1,12 @@
 package com.logiflow.delivery.controller;
 
-import com.logiflow.delivery.application.command.QuoteDeliveryHandler;
-import com.logiflow.delivery.domain.exception.AddressNotResolvedException;
-import com.logiflow.delivery.domain.exception.DeliveryNotFeasibleException;
-import com.logiflow.delivery.domain.exception.QuoteInvalidException;
-import com.logiflow.delivery.domain.exception.QuoteMismatchException;
-import com.logiflow.delivery.domain.exception.RoutingServiceUnavailableException;
+import com.logiflow.delivery.application.command.quote.QuoteDeliveryHandler;
+import com.logiflow.delivery.controller.error.ApiExceptionHandler;
+import com.logiflow.delivery.domain.exception.quote.QuoteInvalidException;
+import com.logiflow.delivery.domain.exception.quote.QuoteMismatchException;
+import com.logiflow.delivery.domain.exception.routing.AddressNotResolvedException;
+import com.logiflow.delivery.domain.exception.routing.DeliveryNotFeasibleException;
+import com.logiflow.delivery.domain.exception.routing.RoutingServiceUnavailableException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
