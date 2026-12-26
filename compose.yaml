@@ -103,6 +103,37 @@ services:
       retries: 5
       start_period: 30s
 
+  driver-service:
+    build:
+      context: ./backend/driver-service
+      dockerfile: Dockerfile
+    image: logiflow-driver-service:local
+    environment:
+      DRIVER_SERVER_PORT: "6066"
+      EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+      ORACLE_DRIVER_JDBC_URL: jdbc:oracle:thin:@//oracle-db:1521/FREEPDB1
+      ORACLE_DRIVER_USERNAME: LOGIFLOW_DRIVER
+      ORACLE_DRIVER_PASSWORD: ${ORACLE_DRIVER_PASSWORD:?set ORACLE_DRIVER_PASSWORD in .env}
+      KEYCLOAK_ISSUER_URI: "http://${KEYCLOAK_HOST:-localhost}:${KEYCLOAK_PORT:-6061}/realms/smartdelivery"
+      KEYCLOAK_JWK_SET_URI: "http://keycloak:6061/realms/smartdelivery/protocol/openid-connect/certs"
+    ports:
+      - "127.0.0.1:${DRIVER_SERVICE_PORT:-6066}:6066"
+    networks:
+      - sda-net
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+      oracle-db:
+        condition: service_healthy
+      oracle-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [ "CMD", "curl", "-fsS", "http://localhost:6066/actuator/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
   oracle-db:
     image: container-registry.oracle.com/database/free:23.26.3.0
     environment:
