@@ -1,0 +1,168 @@
+package com.logiflow.delivery.infrastructure.persistence.event;
+
+import com.logiflow.delivery.domain.event.DeliveryCancelled;
+import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryEvent;
+import com.logiflow.delivery.domain.event.metadata.EventMetadata;
+import com.logiflow.delivery.domain.model.enums.CancellationReason;
+import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
+import com.logiflow.delivery.domain.model.valueobjects.Money;
+import com.logiflow.delivery.domain.model.valueobjects.Parcel;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
+
+import org.springframework.stereotype.Component;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.Objects;
+import java.util.UUID;
+
+@Component
+public class DeliveryEventSerializer {
+
+    private final JsonMapper jsonMapper =
+            JsonMapper.builder().build();
+
+    public String serialize(DeliveryEvent event) {
+
+        Objects.requireNonNull(event, "event");
+
+        if (event instanceof DeliveryCreated created) {
+
+            DeliveryCreatedPayload payload =
+                    new DeliveryCreatedPayload(
+                            created.clientId(),
+                            created.reference(),
+                            created.pickup(),
+                            created.destination(),
+                            created.parcel(),
+                            created.quoteId(),
+                            created.price()
+                    );
+
+            return jsonMapper.writeValueAsString(payload);
+        }
+
+        if (event instanceof DeliveryCancelled cancelled) {
+
+            DeliveryCancelledPayload payload =
+                    new DeliveryCancelledPayload(
+                            cancelled.cancellation().reason(),
+                            cancelled.cancellation().comment()
+                    );
+
+            return jsonMapper.writeValueAsString(payload);
+        }
+
+        throw new IllegalArgumentException(
+                "Unsupported event type: " + event.eventType()
+        );
+    }
+
+    public DeliveryEvent deserialize(
+            String eventType,
+            EventMetadata metadata,
+            String payload
+    ) {
+
+        Objects.requireNonNull(eventType, "eventType");
+        Objects.requireNonNull(metadata, "metadata");
+        Objects.requireNonNull(payload, "payload");
+
+        return switch (eventType) {
+
+            case DeliveryCreated.TYPE ->
+                    deserializeCreated(metadata, payload);
+
+            case DeliveryCancelled.TYPE ->
+                    deserializeCancelled(metadata, payload);
+
+            default -> throw new IllegalArgumentException(
+                    "Unsupported event type: " + eventType
+            );
+        };
+    }
+
+    private DeliveryCreated deserializeCreated(
+            EventMetadata metadata,
+            String payload
+    ) {
+
+        DeliveryCreatedPayload data =
+                read(payload, DeliveryCreatedPayload.class);
+
+        if (data == null) {
+            throw new IllegalArgumentException(
+                    "Creation payload cannot be null"
+            );
+        }
+
+        // A stored payload missing schema 2 data is invalid, not a programming error.
+        if (data.pickup() == null || data.destination() == null || data.parcel() == null
+                || data.quoteId() == null || data.price() == null) {
+            throw new IllegalArgumentException(
+                    "Creation payload is incomplete for schema " + metadata.eventSchemaVersion()
+            );
+        }
+
+        return new DeliveryCreated(
+                metadata,
+                data.clientId(),
+                data.reference(),
+                data.pickup(),
+                data.destination(),
+                data.parcel(),
+                data.quoteId(),
+                data.price()
+        );
+    }
+
+    private DeliveryCancelled deserializeCancelled(
+            EventMetadata metadata,
+            String payload
+    ) {
+
+        DeliveryCancelledPayload data =
+                read(payload, DeliveryCancelledPayload.class);
+
+        if (data == null) {
+            throw new IllegalArgumentException(
+                    "Cancellation payload cannot be null"
+            );
+        }
+
+        return new DeliveryCancelled(
+                metadata,
+                new CancellationDetails(data.reason(), data.comment())
+        );
+    }
+
+    // Malformed JSON or an unknown code is an invalid stored payload, not a technical failure.
+    private <T> T read(String payload, Class<T> type) {
+        try {
+            return jsonMapper.readValue(payload, type);
+        } catch (JacksonException exception) {
+            throw new IllegalArgumentException(
+                    "Invalid event payload", exception
+            );
+        }
+    }
+
+    private record DeliveryCancelledPayload(
+            CancellationReason reason,
+            String comment
+    ) {
+    }
+
+    private record DeliveryCreatedPayload(
+            String clientId,
+            String reference,
+            DeliveryPoint pickup,
+            DeliveryPoint destination,
+            Parcel parcel,
+            UUID quoteId,
+            Money price
+    ) {
+    }
+}

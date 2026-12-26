@@ -2,9 +2,9 @@ package com.logiflow.delivery.application.idempotency;
 
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
-import com.logiflow.delivery.domain.model.valueobjects.Address;
-import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
+import com.logiflow.delivery.domain.model.valueobjects.location.Address;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;

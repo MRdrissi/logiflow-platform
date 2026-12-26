@@ -1,7 +1,7 @@
 package com.logiflow.delivery.infrastructure.persistence;
 
-import com.logiflow.delivery.application.idempotency.CommandReceipt;
-import com.logiflow.delivery.application.idempotency.CommandReceiptStore;
+import com.logiflow.delivery.application.idempotency.receipt.CommandReceipt;
+import com.logiflow.delivery.application.idempotency.receipt.CommandReceiptStore;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
