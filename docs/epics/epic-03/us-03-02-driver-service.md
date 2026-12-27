@@ -79,7 +79,7 @@ One Oracle transaction locks the driver, checks the version, saves the profile a
 | `DriverCreated` | The driver gets a Keycloak account for the first time |
 | `DriverUpdated` | The profile of a driver with an account is saved |
 
-Both carry the complete profile without the email. The format is in the [Messaging Contract v1](../../contracts/messaging/v1.md#4-driver-events), and the queue in [US-03-01](us-03-01-txeventq-messaging.md).
+Both carry the complete published state of the driver, without the email. [US-03-03](us-03-03-driver-availability.md) adds `DriverAvailabilityChanged`. The format is in the [Messaging Contract v1](../../contracts/messaging/v1.md#4-driver-events), and the queue in [US-03-01](us-03-01-txeventq-messaging.md).
 
 ## 8. Operation
 
@@ -169,7 +169,7 @@ All validation evidence is available in the [screenshots directory](../../screen
 ## 12. Limitations
 
 - Driver events wait in `DRIVER_EVENTS_Q`: `delivery-service` has no handler for them yet.
-- No driver can be `BUSY` before US-03-03. The rule is covered by unit tests only.
+- No driver is `BUSY` until routes exist. The transitions are described in [US-03-03](us-03-03-driver-availability.md).
 - Activity and load stay empty until US-03-04.
 - The invitation uses the default English text of Keycloak.
 - Mailpit is for local development only. A real mail server is required before deployment.
