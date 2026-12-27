@@ -1,5 +1,4 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
 
 import { ArrowDown, ArrowUp, Eye } from "lucide-react";
 
@@ -10,6 +9,10 @@ import type {
 import {
     DeliveryStatusBadge,
 } from "@/components/deliveries/delivery-status-badge";
+
+import {
+    TableCell,
+} from "@/components/ui/table-cell";
 
 import {
     formatAmount,
@@ -142,7 +145,7 @@ function DeliveryRow({
                 {delivery.reference}
             </th>
 
-            <Cell label="Client">
+            <TableCell label="Client">
                 <Link
                     href={deliverySearchHref(
                         search,
@@ -156,29 +159,29 @@ function DeliveryRow({
 
                     {shortClientId(delivery.clientId)}
                 </Link>
-            </Cell>
+            </TableCell>
 
-            <Cell label="Pickup">
+            <TableCell label="Pickup">
                 {delivery.pickup.address.city}
-            </Cell>
+            </TableCell>
 
-            <Cell label="Drop-off">
+            <TableCell label="Drop-off">
                 {delivery.destination.address.city}
-            </Cell>
+            </TableCell>
 
-            <Cell label="Status">
+            <TableCell label="Status">
                 <DeliveryStatusBadge status={delivery.status} />
-            </Cell>
+            </TableCell>
 
-            <Cell label="Price (MAD)">
+            <TableCell label="Price (MAD)">
                 {formatAmount(delivery.price)}
-            </Cell>
+            </TableCell>
 
-            <Cell label="Created">
+            <TableCell label="Created">
                 <time dateTime={delivery.createdAt}>
                     {formatInstant(delivery.createdAt)}
                 </time>
-            </Cell>
+            </TableCell>
 
             <td className="max-lg:col-span-2 lg:px-3 lg:py-4
                            xl:px-4">
@@ -202,25 +205,5 @@ function DeliveryRow({
                 </Link>
             </td>
         </tr>
-    );
-}
-
-function Cell({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-    return (
-        <td className="wrap-anywhere lg:px-3 lg:py-4 xl:px-4">
-            <span
-                className="mb-1 block text-xs text-muted lg:hidden"
-            >
-                {label}
-            </span>
-
-            {children}
-        </td>
     );
 }

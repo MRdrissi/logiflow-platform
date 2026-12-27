@@ -4,17 +4,23 @@ import type {
     DeliveryStatus,
 } from "@/lib/api/deliveries";
 
+import {
+    firstValue,
+    listHref,
+    pagingEntries,
+    parsePaging,
+    type PageSearchParams,
+    type SearchEntry,
+} from "../search/list-url.ts";
+
 /*
  * The page URL holds the search criteria, with the parameter names of the
- * API. Two values are converted for the API: dates are local days
- * (YYYY-MM-DD) instead of UTC instants, and pages start from 1.
+ * API. Dates are local days (YYYY-MM-DD) in the URL, and UTC instants in
+ * the API.
  */
 
 export const DELIVERIES_PAGE = "/dashboard/deliveries";
 
-export const PAGE_SIZES = [6, 12, 18];
-
-const DEFAULT_SIZE = 6;
 const DEFAULT_SORT: DeliverySort = "createdAt,desc";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -27,11 +33,6 @@ const STATUSES: Record<DeliveryStatus, true> = {
 
 export const SEARCHABLE_STATUSES =
     Object.keys(STATUSES) as DeliveryStatus[];
-
-export type PageSearchParams = Record<
-    string,
-    string | string[] | undefined
->;
 
 /**
  * An empty value means that the criterion is not used.
@@ -53,21 +54,17 @@ export function parseDeliverySearch(
     params: PageSearchParams
 ): DeliverySearch {
     const statuses = [params.statuses ?? []].flat();
-    const page = first(params.page);
-    const pageNumber = /^\d{1,6}$/.test(page) ? Number(page) : 1;
-    const size = Number(first(params.size));
 
     return {
-        search: first(params.search),
+        search: firstValue(params.search),
         statuses: SEARCHABLE_STATUSES.filter(
             status => statuses.includes(status)
         ),
-        createdFrom: parseDay(first(params.createdFrom)),
-        createdTo: parseDay(first(params.createdTo)),
-        clientId: first(params.clientId),
-        page: Math.max(pageNumber - 1, 0),
-        size: PAGE_SIZES.includes(size) ? size : DEFAULT_SIZE,
-        sort: first(params.sort) === "createdAt,asc"
+        createdFrom: parseDay(firstValue(params.createdFrom)),
+        createdTo: parseDay(firstValue(params.createdTo)),
+        clientId: firstValue(params.clientId),
+        ...parsePaging(params),
+        sort: firstValue(params.sort) === "createdAt,asc"
             ? "createdAt,asc"
             : DEFAULT_SORT,
     };
@@ -95,20 +92,16 @@ export function toDeliveryFilters(
 /** Lists the URL parameters, without the default values. */
 export function deliverySearchEntries(
     search: DeliverySearch
-): [string, string][] {
-    const entries: [string, string][] = [
+): SearchEntry[] {
+    const entries: SearchEntry[] = [
         ["search", search.search],
         ...search.statuses.map(
-            (status): [string, string] => ["statuses", status]
+            (status): SearchEntry => ["statuses", status]
         ),
         ["createdFrom", search.createdFrom],
         ["createdTo", search.createdTo],
         ["clientId", search.clientId],
-        ["page", search.page === 0 ? "" : String(search.page + 1)],
-        [
-            "size",
-            search.size === DEFAULT_SIZE ? "" : String(search.size),
-        ],
+        ...pagingEntries(search),
         ["sort", search.sort === DEFAULT_SORT ? "" : search.sort],
     ];
 
@@ -120,16 +113,15 @@ export function deliverySearchHref(
     search: DeliverySearch,
     changes: Partial<DeliverySearch> = {}
 ): string {
-    const query = new URLSearchParams(
+    return listHref(
+        DELIVERIES_PAGE,
         deliverySearchEntries({ ...search, page: 0, ...changes })
-    ).toString();
-
-    return query ? `${DELIVERIES_PAGE}?${query}` : DELIVERIES_PAGE;
+    );
 }
 
 /** The delivery opened in the side panel, not validated. */
 export function parseOpenDelivery(params: PageSearchParams): string {
-    return first(params.delivery);
+    return firstValue(params.delivery);
 }
 
 /** Opens a delivery over the list, with the same criteria and page. */
@@ -137,12 +129,10 @@ export function openDeliveryHref(
     search: DeliverySearch,
     id: string
 ): string {
-    const query = new URLSearchParams([
+    return listHref(DELIVERIES_PAGE, [
         ...deliverySearchEntries(search),
         ["delivery", id],
     ]);
-
-    return `${DELIVERIES_PAGE}?${query}`;
 }
 
 /** Keeps the search text, the page size and the sort order. */
@@ -169,10 +159,6 @@ export function countAdvancedFilters(
         search.createdTo !== "",
         search.clientId !== "",
     ].filter(Boolean).length;
-}
-
-function first(value: string | string[] | undefined): string {
-    return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
 }
 
 function parseDay(value: string): string {

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Suspense } from "react";
 
 import { Package } from "lucide-react";
@@ -6,10 +5,6 @@ import { Package } from "lucide-react";
 import {
     DeliveryDetails,
 } from "@/components/deliveries/delivery-details";
-
-import {
-    DeliveryPagination,
-} from "@/components/deliveries/delivery-pagination";
 
 import {
     DeliveryPanel,
@@ -22,6 +17,14 @@ import {
 import {
     DeliveryToolbar,
 } from "@/components/deliveries/delivery-toolbar";
+
+import {
+    Pagination,
+} from "@/components/search/pagination";
+
+import {
+    EmptyState,
+} from "@/components/ui/empty-state";
 
 import {
     ErrorState,
@@ -62,8 +65,11 @@ import {
     parseOpenDelivery,
     toDeliveryFilters,
     type DeliverySearch,
-    type PageSearchParams,
 } from "@/lib/deliveries/search-params";
+
+import type {
+    PageSearchParams,
+} from "@/lib/search/list-url";
 
 type DeliveriesProps = {
     searchParams: Promise<PageSearchParams>;
@@ -91,29 +97,13 @@ async function DeliveryList({
 
     if (result.content.length === 0) {
         return (
-            <div className="mt-12 flex flex-col
-                            items-center text-center">
-
-                <Package
-                    size={64}
-                    strokeWidth={2}
-                    className="text-primary"
-                    aria-hidden="true"
-                />
-
-                <p className="mt-4 text-muted">
-                    {emptyMessage(result, search)}
-                </p>
-
-                {result.totalElements > 0 && (
-                    <Link
-                        href={deliverySearchHref(search)}
-                        className="outlined-button mt-6"
-                    >
-                        Go to first page
-                    </Link>
-                )}
-            </div>
+            <EmptyState
+                icon={Package}
+                message={emptyMessage(result, search)}
+                firstPageHref={result.totalElements > 0
+                    ? deliverySearchHref(search)
+                    : undefined}
+            />
         );
     }
 
@@ -124,7 +114,13 @@ async function DeliveryList({
                 search={search}
             />
 
-            <DeliveryPagination result={result} search={search} />
+            <Pagination
+                result={result}
+                items="deliveries"
+                path={DELIVERIES_PAGE}
+                entries={deliverySearchEntries(search)}
+                href={changes => deliverySearchHref(search, changes)}
+            />
         </>
     );
 }

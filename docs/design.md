@@ -64,6 +64,7 @@ and logical pixels for Flutter.
 | Success | #15803D | Successful operations |
 | Error | #B91C1C | Errors and destructive actions |
 | Warning | #B45309 | Warnings |
+| Accent | #6D28D9 | Accounts not yet activated |
 
 Light mode is the initial supported appearance.
 

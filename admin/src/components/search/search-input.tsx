@@ -4,43 +4,56 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import {
-    deliverySearchHref,
-    type DeliverySearch,
-} from "@/lib/deliveries/search-params";
+    listHref,
+    type SearchEntry,
+} from "@/lib/search/list-url";
 
 /** Wait for a short pause instead of sending a request per letter. */
 const TYPING_PAUSE_MS = 300;
 
-export function DeliverySearchInput({
-  search,
+/** Searches while typing. The other criteria stay in the URL. */
+export function SearchInput({
+  path,
+  entries,
+  text,
+  label,
+  maxLength,
 }: {
-  search: DeliverySearch;
+  path: string;
+  entries: SearchEntry[];
+  text: string;
+  label: string;
+  maxLength: number;
 }) {
     const router = useRouter();
 
     const input = useRef<HTMLInputElement>(null);
-    const latest = useRef(search);
+    const latest = useRef({ entries, text });
     const timer = useRef<number | undefined>(undefined);
 
     useEffect(() => {
-        latest.current = search;
+        latest.current = { entries, text };
 
         // Follow the URL, but never replace a text being typed.
         if (
             input.current &&
             input.current !== document.activeElement
         ) {
-            input.current.value = search.search;
+            input.current.value = text;
         }
-    }, [search]);
+    }, [entries, text]);
 
     useEffect(() => () => window.clearTimeout(timer.current), []);
 
-    function apply(text: string) {
-        if (text !== latest.current.search) {
+    function apply(newText: string) {
+        if (newText !== latest.current.text) {
+            const others = latest.current.entries.filter(
+                ([name]) => name !== "search" && name !== "page"
+            );
+
             // Replace: typing must not fill the browser history.
             router.replace(
-                deliverySearchHref(latest.current, { search: text }),
+                listHref(path, [["search", newText], ...others]),
                 { scroll: false }
             );
         }
@@ -50,20 +63,20 @@ export function DeliverySearchInput({
         <input
             ref={input}
             type="search"
-            defaultValue={search.search}
+            defaultValue={text}
             onChange={(event) => {
-                const text = event.target.value.trim();
+                const newText = event.target.value.trim();
 
                 window.clearTimeout(timer.current);
                 timer.current = window.setTimeout(
-                    () => apply(text),
+                    () => apply(newText),
                     TYPING_PAUSE_MS
                 );
             }}
-            maxLength={400}
+            maxLength={maxLength}
             autoComplete="off"
-            aria-label="Search by reference or address"
-            placeholder="Search by reference or address"
+            aria-label={label}
+            placeholder={label}
             className="text-input min-w-64 flex-1"
         />
     );
