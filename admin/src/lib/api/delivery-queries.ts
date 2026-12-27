@@ -17,14 +17,6 @@ import {
     type DeliveryPage,
 } from "@/lib/api/deliveries";
 
-import {
-    GatewayError,
-} from "@/lib/api/gateway-client";
-
-import {
-    requireAdminSession,
-} from "@/lib/auth/session";
-
 /*
  * Delivery reads for Server Components.
  *
@@ -42,29 +34,14 @@ export async function listDeliveries(
 }
 
 export async function getDelivery(id: string): Promise<Delivery> {
-    return fetchById(deliveryPath(id), parseDelivery);
+    return fetchForAdmin(deliveryPath(id), parseDelivery);
 }
 
 export async function getDeliveryHistory(
     id: string
 ): Promise<DeliveryHistory> {
-    return fetchById(
+    return fetchForAdmin(
         deliveryHistoryPath(id),
         parseDeliveryHistory
     );
-}
-
-/** A null path means an invalid ID: no such delivery can exist. */
-async function fetchById<T>(
-    path: string | null,
-    parse: (body: unknown) => T | null
-): Promise<T> {
-    if (path === null) {
-        // Check the administrator first, as for any other request.
-        await requireAdminSession();
-
-        throw new GatewayError("not-found");
-    }
-
-    return fetchForAdmin(path, parse);
 }

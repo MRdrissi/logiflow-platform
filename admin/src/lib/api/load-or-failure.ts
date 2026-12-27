@@ -22,7 +22,7 @@ export async function loadOrFailure<T extends object>(
             return error.failure;
         }
 
-        console.error("Unable to load the deliveries:", error);
+        console.error("Unable to load the data:", error);
 
         return "unavailable";
     }

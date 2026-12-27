@@ -13,6 +13,18 @@ export const failureMessages: Record<GatewayFailure, string> = {
         "The request is invalid. Please try again.",
     "not-found":
         "The requested information was not found.",
+    "email-used":
+        "This email address is already used by another account.",
+    "registration-used":
+        "This registration number is already used by another driver.",
+    "version-conflict":
+        "This driver has changed. Reload the details before editing.",
+    "driver-busy":
+        "This driver is on a route and cannot be edited.",
+    "account-activated":
+        "This account is already activated.",
+    "identity-unavailable":
+        "The account service is unavailable. Please try again later.",
     unavailable:
         "Service temporarily unavailable. Please try again later.",
 };

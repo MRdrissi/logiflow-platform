@@ -1,7 +1,7 @@
 /*
- * Local mock of the API Gateway: serves the synthetic deliveries of
- * deliveries.json with the filters, sort and pagination of the contract,
- * their details and their history.
+ * Local mock of the API Gateway, read-only: serves the synthetic data of
+ * deliveries.json and drivers.json with the filters, sort and pagination
+ * of their contracts.
  * Development only, see docs/specs.md, section 10.
  *
  * Usage, from admin/ (restarts when a mock file changes):
@@ -13,25 +13,38 @@ import { createServer } from "node:http";
 
 const PORT = 6070;
 
-const { content: deliveries } = JSON.parse(
-    readFileSync(
-        new URL("./deliveries.json", import.meta.url),
-        "utf8"
-    )
-);
+function readJson(name) {
+    return JSON.parse(
+        readFileSync(new URL(name, import.meta.url), "utf8")
+    );
+}
+
+const { content: deliveries } = readJson("./deliveries.json");
+const { depots, drivers } = readJson("./drivers.json");
 
 function formatAddress({ street, postalCode, city, countryCode }) {
     return `${street}, ${postalCode ?? ""} ${city}, ${countryCode}`;
 }
 
-function list(params) {
+function paginate(items, params) {
+    const page = Number(params.get("page") ?? 0);
+    const size = Number(params.get("size") ?? 20);
+
+    return {
+        content: items.slice(page * size, (page + 1) * size),
+        page,
+        size,
+        totalElements: items.length,
+        totalPages: Math.ceil(items.length / size),
+    };
+}
+
+function listDeliveries(params) {
     const search = params.get("search")?.trim().toLowerCase() ?? "";
     const statuses = params.getAll("statuses");
     const clientId = params.get("clientId");
     const from = Date.parse(params.get("createdFrom") ?? "");
     const to = Date.parse(params.get("createdTo") ?? "");
-    const page = Number(params.get("page") ?? 0);
-    const size = Number(params.get("size") ?? 20);
     const order = params.get("sort") === "createdAt,asc" ? 1 : -1;
 
     if (from > to) {
@@ -62,13 +75,47 @@ function list(params) {
             Date.parse(a.createdAt) - Date.parse(b.createdAt)
         ));
 
-    return {
-        content: matches.slice(page * size, (page + 1) * size),
-        page,
-        size,
-        totalElements: matches.length,
-        totalPages: Math.ceil(matches.length / size),
-    };
+    return paginate(matches, params);
+}
+
+/** Ignores case and accents: "helene" finds "Hélène". */
+function normalize(text) {
+    return text
+        .normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "")
+        .toLowerCase();
+}
+
+function sortName({ lastName, firstName }) {
+    return normalize(`${lastName} ${firstName}`);
+}
+
+function listDrivers(params) {
+    const search = normalize(params.get("search")?.trim() ?? "");
+    const accountStatus = params.get("accountStatus");
+    const availability = params.get("availability");
+    const vehicleType = params.get("vehicleType");
+
+    const matches = drivers
+        .filter(driver => {
+            const texts = [
+                `${driver.firstName} ${driver.lastName}`,
+                driver.email,
+                driver.phoneNumber,
+                driver.vehicle.registrationNumber,
+            ];
+
+            return (!accountStatus ||
+                    driver.accountStatus === accountStatus) &&
+                (!availability ||
+                    driver.availability === availability) &&
+                (!vehicleType ||
+                    driver.vehicle.type === vehicleType) &&
+                texts.some(text => normalize(text).includes(search));
+        })
+        .sort((a, b) => sortName(a).localeCompare(sortName(b)));
+
+    return paginate(matches, params);
 }
 
 const NOT_FOUND = { status: 404, code: "DELIVERY_NOT_FOUND" };
@@ -93,7 +140,14 @@ function history({ id, status, createdAt, updatedAt }) {
     return { deliveryId: id, events };
 }
 
-function read(pathname) {
+function readDriver(pathname) {
+    const [, id] = /^\/api\/drivers\/([^/]+)$/.exec(pathname) ?? [];
+
+    return drivers.find(driver => driver.id === id) ??
+        { status: 404, code: id && "DRIVER_NOT_FOUND" };
+}
+
+function readDelivery(pathname) {
     const [, id, resource] =
         /^\/api\/deliveries\/([^/]+)(\/history)?$/.exec(pathname) ?? [];
 
@@ -106,20 +160,31 @@ function read(pathname) {
     return resource ? history(delivery) : delivery;
 }
 
+function read(pathname, params) {
+    switch (pathname) {
+        case "/api/deliveries":
+            return listDeliveries(params);
+        case "/api/drivers":
+            return listDrivers(params);
+        case "/api/drivers/depots":
+            return depots;
+        default:
+            return pathname.startsWith("/api/drivers/")
+                ? readDriver(pathname)
+                : readDelivery(pathname);
+    }
+}
+
 createServer((request, response) => {
-    const url = new URL(request.url, "http://localhost");
+    const { pathname, searchParams } =
+        new URL(request.url, "http://localhost");
 
     let body = { status: 404 };
 
     if (!request.headers.authorization?.startsWith("Bearer ")) {
         body = { status: 401 };
-    } else if (
-        request.method === "GET" &&
-        url.pathname === "/api/deliveries"
-    ) {
-        body = list(url.searchParams);
     } else if (request.method === "GET") {
-        body = read(url.pathname);
+        body = read(pathname, searchParams);
     }
 
     // The status of a delivery is a text.
