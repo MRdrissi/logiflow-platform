@@ -106,6 +106,22 @@ export function driverSearchHref(
     );
 }
 
+/** The driver opened in the form, not validated. */
+export function parseEditedDriver(params: PageSearchParams): string {
+    return firstValue(params.edit);
+}
+
+/** Opens the form over the list, with the same criteria and page. */
+export function editDriverHref(
+    search: DriverSearch,
+    id: string
+): string {
+    return listHref(DRIVERS_PAGE, [
+        ...driverSearchEntries(search),
+        ["edit", id],
+    ]);
+}
+
 /** Keeps the search text and the page size. */
 export function clearFiltersHref(search: DriverSearch): string {
     return driverSearchHref(search, {

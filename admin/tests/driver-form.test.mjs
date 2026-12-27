@@ -6,11 +6,14 @@ import {
 } from "../src/lib/api/failure-messages.ts";
 
 import {
+    CREATION_NO_ANSWER,
     firstInvalidField,
+    hasSameValues,
     readDriverForm,
+    toDriverFormValues,
     toDriverInput,
     toRejection,
-    UNKNOWN_RESULT_MESSAGE,
+    UPDATE_NO_ANSWER,
     validateDriverForm,
 } from "../src/lib/drivers/driver-form.ts";
 
@@ -114,28 +117,61 @@ test("builds the request of the contract", () => {
     });
 });
 
+test("fills the form with the current driver", () => {
+    const { depotCode, ...identity } = toDriverInput(valid);
+
+    const driver = {
+        ...identity,
+        id: "5d0c4f0e-3f0b-4a53-9d0e-0b8f5a4c7e21",
+        depot: { code: depotCode, name: "Rabat depot" },
+        accountStatus: "ACTIVE",
+        version: 3,
+    };
+
+    assert.deepEqual(toDriverFormValues(driver), valid);
+});
+
+test("detects a change of any field", () => {
+    assert.equal(hasSameValues(valid, { ...valid }), true);
+
+    for (const field of Object.keys(valid)) {
+        assert.equal(
+            hasSameValues(valid, { ...valid, [field]: "other" }),
+            false
+        );
+    }
+});
+
+function rejectionOf(failure, noAnswer = UPDATE_NO_ANSWER) {
+    return toRejection(failure, failureMessages, noAnswer);
+}
+
 test("shows a refusal next to its field", () => {
-    assert.deepEqual(toRejection("email-used", failureMessages), {
+    assert.deepEqual(rejectionOf("email-used"), {
         errors: { email: failureMessages["email-used"] },
     });
-    assert.deepEqual(
-        toRejection("registration-used", failureMessages),
-        {
-            errors: {
-                registrationNumber:
-                    failureMessages["registration-used"],
-            },
-        }
-    );
-    assert.deepEqual(toRejection("unavailable", failureMessages), {
+    assert.deepEqual(rejectionOf("registration-used"), {
+        errors: {
+            registrationNumber: failureMessages["registration-used"],
+        },
+    });
+    assert.deepEqual(rejectionOf("driver-busy"), {
         errors: {},
-        message: failureMessages.unavailable,
+        message: failureMessages["driver-busy"],
+    });
+});
+
+test("offers to reload a driver that has changed", () => {
+    assert.deepEqual(rejectionOf("version-conflict"), {
+        errors: {},
+        message: failureMessages["version-conflict"],
+        reload: true,
     });
 });
 
 test("warns that a request without answer may have succeeded", () => {
-    assert.equal(
-        toRejection("network", failureMessages).message,
-        UNKNOWN_RESULT_MESSAGE
-    );
+    for (const noAnswer of [CREATION_NO_ANSWER, UPDATE_NO_ANSWER]) {
+        assert.equal(rejectionOf("network", noAnswer), noAnswer);
+        assert.match(noAnswer.message, /may have been saved/);
+    }
 });

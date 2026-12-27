@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { CircleAlert, CircleCheck, Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import {
     createDriverAction,
@@ -12,11 +12,12 @@ import {
     DriverFormWindow,
 } from "@/components/drivers/driver-form-window";
 
+import { useShowNotice } from "@/components/ui/notice";
+
 import type { Depot } from "@/lib/api/drivers";
 
-const SUCCESS_NOTICE_MS = 3000;
-
-type Notice = { success: boolean; text: string };
+import { CREATION_NO_ANSWER } from "@/lib/drivers/driver-form";
+import { creationNotice } from "@/lib/drivers/notices";
 
 /** The title of the page, with the creation of a driver. */
 export function DriverHeading({
@@ -26,29 +27,15 @@ export function DriverHeading({
   depots: Depot[] | string;
 }) {
     const [open, setOpen] = useState(false);
-    const [notice, setNotice] = useState<Notice | null>(null);
-
-    // A problem stays visible until the administrator closes it.
-    useEffect(() => {
-        if (!notice?.success) {
-            return;
-        }
-
-        const timer = window.setTimeout(
-            () => setNotice(null),
-            SUCCESS_NOTICE_MS
-        );
-
-        return () => window.clearTimeout(timer);
-    }, [notice]);
+    const showNotice = useShowNotice();
 
     function start() {
         if (typeof depots === "string") {
-            setNotice({ success: false, text: depots });
+            showNotice({ success: false, text: depots });
             return;
         }
 
-        setNotice(null);
+        showNotice(null);
         setOpen(true);
     }
 
@@ -80,77 +67,20 @@ export function DriverHeading({
                 </button>
             </div>
 
-            {notice && (
-                <NoticeMessage
-                    notice={notice}
-                    onDismiss={() => setNotice(null)}
-                />
-            )}
-
             {open && typeof depots !== "string" && (
                 <DriverFormWindow
                     title="Add driver"
                     submitLabel="Create driver"
                     depots={depots}
                     action={createDriverAction}
+                    noAnswer={CREATION_NO_ANSWER}
                     onClose={() => setOpen(false)}
-                    onSaved={({ name, email, invited }) => {
+                    onSaved={(driver) => {
                         setOpen(false);
-                        setNotice({
-                            success: invited,
-                            text: invited
-                                ? `${name} was created. The invitation ` +
-                                    `was sent to ${email}.`
-                                : `${name} was created, but the ` +
-                                    "invitation could not be sent " +
-                                    `to ${email}.`,
-                        });
+                        showNotice(creationNotice(driver));
                     }}
                 />
             )}
         </>
-    );
-}
-
-function NoticeMessage({
-  notice: { success, text },
-  onDismiss,
-}: {
-  notice: Notice;
-  onDismiss: () => void;
-}) {
-    const Icon = success ? CircleCheck : CircleAlert;
-
-    return (
-        <div
-            role={success ? "status" : "alert"}
-            // On small screens, stay above the navigation bar.
-            className={`fixed bottom-24 right-4 z-20 flex max-w-md
-                        items-center gap-3 rounded-xl py-3 pl-4 pr-3
-                        text-sm text-white shadow-lg
-                        max-sm:left-4 lg:bottom-4
-                        ${success ? "bg-success" : "bg-warning"}`}
-        >
-            <Icon
-                size={20}
-                strokeWidth={2}
-                className="shrink-0"
-                aria-hidden="true"
-            />
-
-            <p className="flex-1 wrap-anywhere">{text}</p>
-
-            <button
-                type="button"
-                onClick={onDismiss}
-                className="flex size-8 shrink-0 items-center
-                           justify-center rounded-full
-                           hover:bg-white/20"
-            >
-                <X size={18} strokeWidth={2} aria-hidden="true" />
-
-                <span className="sr-only">Dismiss</span>
-            </button>
-        </div>
     );
 }

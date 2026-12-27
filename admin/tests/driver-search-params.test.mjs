@@ -5,8 +5,10 @@ import {
     clearFiltersHref,
     countAdvancedFilters,
     driverSearchHref,
+    editDriverHref,
     hasFilters,
     parseDriverSearch,
+    parseEditedDriver,
     toDriverFilters,
 } from "../src/lib/drivers/search-params.ts";
 
@@ -63,6 +65,19 @@ test("returns to the first page after a change", () => {
     assert.equal(
         paramsOf(driverSearchHref(complete, { size: 18 })).page,
         undefined
+    );
+});
+
+test("opens and closes the form with the same criteria", () => {
+    const params = paramsOf(editDriverHref(complete, "some-id"));
+
+    assert.equal(parseEditedDriver(params), "some-id");
+    assert.deepEqual(parseDriverSearch(params), complete);
+
+    // Every other link of the page closes the form.
+    assert.equal(
+        parseEditedDriver(paramsOf(driverSearchHref(complete))),
+        ""
     );
 });
 

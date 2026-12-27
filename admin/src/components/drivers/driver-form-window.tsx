@@ -1,6 +1,6 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import {
     useEffect,
     useRef,
@@ -10,7 +10,7 @@ import {
     type InputHTMLAttributes,
 } from "react";
 
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, RefreshCw } from "lucide-react";
 
 import { Modal } from "@/components/ui/modal";
 
@@ -18,15 +18,15 @@ import type { Depot } from "@/lib/api/drivers";
 
 import {
     firstInvalidField,
+    hasSameValues,
     readDriverForm,
-    UNKNOWN_RESULT_MESSAGE,
     validateDriverForm,
     type DriverField,
     type DriverFormRejection,
     type DriverFormResult,
+    type DriverFormValues,
+    type SavedDriver,
 } from "@/lib/drivers/driver-form";
-
-type SavedDriver = Extract<DriverFormResult, { status: "saved" }>;
 
 const NO_REJECTION: DriverFormRejection = { errors: {} };
 
@@ -35,22 +35,33 @@ export function DriverFormWindow({
   title,
   submitLabel,
   depots,
+  initialValues,
   action,
+  noAnswer,
   onSaved,
   onClose,
 }: {
   title: string;
   submitLabel: string;
   depots: Depot[];
+  /** With them, only a real change can be submitted. */
+  initialValues?: DriverFormValues;
   action: (form: FormData) => Promise<DriverFormResult>;
+  /** Shown when the request fails without an answer. */
+  noAnswer: DriverFormRejection;
   onSaved: (driver: SavedDriver) => void;
   onClose: () => void;
 }) {
+    const router = useRouter();
+
     const dialog = useRef<HTMLDialogElement>(null);
     const form = useRef<HTMLFormElement>(null);
 
     const [saving, startSaving] = useTransition();
-    const [{ errors, message }, setRejection] = useState(NO_REJECTION);
+    const [{ errors, message, reload }, setRejection] =
+        useState(NO_REJECTION);
+
+    const [changed, setChanged] = useState(!initialValues);
 
     useEffect(() => {
         const element = dialog.current;
@@ -97,7 +108,7 @@ export function DriverFormWindow({
             const result = await send(data);
 
             if (result.status === "saved") {
-                onSaved(result);
+                onSaved(result.driver);
             } else {
                 reject(result);
             }
@@ -112,12 +123,26 @@ export function DriverFormWindow({
             // Let Next.js handle redirects to the sign-in page.
             unstable_rethrow(error);
 
-            return {
-                status: "rejected",
-                errors: {},
-                message: UNKNOWN_RESULT_MESSAGE,
-            };
+            return { status: "rejected", ...noAnswer };
         }
+    }
+
+    function checkChanges(event: FormEvent<HTMLFormElement>) {
+        if (initialValues) {
+            const values = readDriverForm(
+                new FormData(event.currentTarget)
+            );
+
+            setChanged(!hasSameValues(values, initialValues));
+        }
+    }
+
+    /** The caller opens a new form if the driver has changed. */
+    function loadAgain() {
+        startSaving(() => {
+            setRejection(NO_REJECTION);
+            router.refresh();
+        });
     }
 
     // The result of a request in progress must stay visible.
@@ -139,13 +164,20 @@ export function DriverFormWindow({
                 close();
             }}
             onClosed={() => {
-                // The browser may close the window without asking.
-                if (!dialog.current?.open) {
+                // The browser may close the window without asking. There is
+                // no window left when the page itself goes away.
+                if (dialog.current && !dialog.current.open) {
                     onClose();
                 }
             }}
         >
-            <form ref={form} onSubmit={submit} noValidate>
+            <form
+                ref={form}
+                onSubmit={submit}
+                onChange={checkChanges}
+                autoComplete="off"
+                noValidate
+            >
                 <fieldset className="mt-2">
                     <legend className="text-sm font-semibold
                                        text-primary">
@@ -155,18 +187,21 @@ export function DriverFormWindow({
                     <div className="mt-2 grid gap-x-4 sm:grid-cols-2">
                         <TextField
                             name="firstName"
+                            defaultValue={initialValues?.firstName}
                             label="First name"
                             error={errors.firstName}
                         />
 
                         <TextField
                             name="lastName"
+                            defaultValue={initialValues?.lastName}
                             label="Last name"
                             error={errors.lastName}
                         />
 
                         <TextField
                             name="email"
+                            defaultValue={initialValues?.email}
                             label="Email"
                             type="email"
                             placeholder="name@example.com"
@@ -175,6 +210,7 @@ export function DriverFormWindow({
 
                         <TextField
                             name="phoneNumber"
+                            defaultValue={initialValues?.phoneNumber}
                             label="Phone"
                             type="tel"
                             placeholder="+212600000003"
@@ -192,11 +228,13 @@ export function DriverFormWindow({
                     <div className="mt-2 grid gap-x-4 sm:grid-cols-2">
                         <DepotField
                             depots={depots}
+                            defaultValue={initialValues?.depotCode}
                             error={errors.depotCode}
                         />
 
                         <TextField
                             name="registrationNumber"
+                            defaultValue={initialValues?.registrationNumber}
                             label="License plate"
                             placeholder="41235-A-1"
                             error={errors.registrationNumber}
@@ -204,12 +242,14 @@ export function DriverFormWindow({
 
                         <TextField
                             name="brand"
+                            defaultValue={initialValues?.brand}
                             label="Brand"
                             error={errors.brand}
                         />
 
                         <TextField
                             name="model"
+                            defaultValue={initialValues?.model}
                             label="Model"
                             error={errors.model}
                         />
@@ -229,10 +269,30 @@ export function DriverFormWindow({
                         <p
                             role="alert"
                             className="min-w-48 flex-1 text-xs
-                                       text-error"
+                                       whitespace-pre-line text-error"
                         >
                             {message}
                         </p>
+                    )}
+
+                    {reload && (
+                        <button
+                            type="button"
+                            onClick={loadAgain}
+                            disabled={saving}
+                            aria-label="Reload"
+                            className="flex size-10 shrink-0 items-center
+                                       justify-center rounded-full
+                                       text-primary
+                                       hover:bg-primary-container
+                                       disabled:opacity-60"
+                        >
+                            <RefreshCw
+                                size={20}
+                                strokeWidth={2}
+                                aria-hidden="true"
+                            />
+                        </button>
                     )}
 
                     <button
@@ -247,9 +307,10 @@ export function DriverFormWindow({
 
                     <button
                         type="submit"
-                        disabled={saving}
+                        disabled={saving || !changed}
                         className="primary-button min-w-40
-                                   disabled:opacity-60"
+                                   disabled:bg-border
+                                   disabled:text-muted"
                     >
                         {saving ? "Saving..." : submitLabel}
                     </button>
@@ -314,9 +375,11 @@ function FixedField({
 
 function DepotField({
   depots,
+  defaultValue = "",
   error,
 }: {
   depots: Depot[];
+  defaultValue?: string;
   error?: string;
 }) {
     return (
@@ -333,7 +396,7 @@ function DepotField({
                     id="depotCode"
                     name="depotCode"
                     required
-                    defaultValue=""
+                    defaultValue={defaultValue}
                     {...errorAttributes("depotCode", error)}
                     className="text-input w-full appearance-none pr-12"
                 >

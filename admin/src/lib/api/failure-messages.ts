@@ -18,7 +18,7 @@ export const failureMessages: Record<GatewayFailure, string> = {
     "registration-used":
         "This license plate is already used.",
     "version-conflict":
-        "This driver has changed. Reload the details before editing.",
+        "This driver has changed.\nReload the current data before editing.",
     "driver-busy":
         "This driver is on a route and cannot be edited.",
     "account-activated":

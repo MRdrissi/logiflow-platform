@@ -1,3 +1,7 @@
+import Link from "next/link";
+
+import { Pencil } from "lucide-react";
+
 import {
     AccountStatusBadge,
     AvailabilityBadge,
@@ -14,6 +18,11 @@ import {
     vehicleName,
 } from "@/lib/drivers/format";
 
+import {
+    editDriverHref,
+    type DriverSearch,
+} from "@/lib/drivers/search-params";
+
 /*
  * Below the lg breakpoint, the columns no longer fit: each row becomes
  * a block of labelled values instead of scrolling horizontally.
@@ -21,7 +30,13 @@ import {
  * One line per driver: the email and the registration number are left out,
  * but the search still finds them.
  */
-export function DriverTable({ drivers }: { drivers: Driver[] }) {
+export function DriverTable({
+  drivers,
+  search,
+}: {
+  drivers: Driver[];
+  search: DriverSearch;
+}) {
     return (
         <div className="relative mt-6 overflow-hidden rounded-xl
                         border border-border bg-surface">
@@ -37,28 +52,35 @@ export function DriverTable({ drivers }: { drivers: Driver[] }) {
                                   max-lg:hidden">
                     <tr className="*:px-3 *:py-3 *:font-semibold
                                    xl:*:px-4">
-                        <th scope="col" className="w-[22%]">
+                        <th scope="col" className="w-[20%]">
                             Driver
                         </th>
-                        <th scope="col" className="w-[17%]">
+                        <th scope="col" className="w-[16%]">
                             Phone
                         </th>
                         <th scope="col">Vehicle</th>
-                        <th scope="col" className="w-[15%]">
+                        <th scope="col" className="w-[14%]">
                             Availability
                         </th>
-                        <th scope="col" className="w-[10%]">
+                        <th scope="col" className="w-[8%]">
                             Load
                         </th>
-                        <th scope="col" className="w-[15%]">
+                        <th scope="col" className="w-[14%]">
                             Account
+                        </th>
+                        <th scope="col" className="w-[7%]">
+                            <span className="sr-only">Edit</span>
                         </th>
                     </tr>
                 </thead>
 
                 <tbody className="max-lg:block">
                     {drivers.map((driver) => (
-                        <DriverRow key={driver.id} driver={driver} />
+                        <DriverRow
+                            key={driver.id}
+                            driver={driver}
+                            search={search}
+                        />
                     ))}
                 </tbody>
             </table>
@@ -66,7 +88,13 @@ export function DriverTable({ drivers }: { drivers: Driver[] }) {
     );
 }
 
-function DriverRow({ driver }: { driver: Driver }) {
+function DriverRow({
+  driver,
+  search,
+}: {
+  driver: Driver;
+  search: DriverSearch;
+}) {
     return (
         <tr className="border-t border-border
                        max-lg:grid max-lg:grid-cols-2
@@ -100,6 +128,49 @@ function DriverRow({ driver }: { driver: Driver }) {
             <TableCell label="Account">
                 <AccountStatusBadge status={driver.accountStatus} />
             </TableCell>
+
+            <td className="max-lg:col-span-2 lg:px-3 lg:py-4
+                           xl:px-4">
+                <EditLink driver={driver} search={search} />
+            </td>
         </tr>
+    );
+}
+
+const ACTION_STYLE =
+    "-m-2.5 inline-flex size-10 items-center justify-center " +
+    "rounded-full align-middle";
+
+/** Nothing can be edited while the driver is on a route. */
+function EditLink({
+  driver,
+  search,
+}: {
+  driver: Driver;
+  search: DriverSearch;
+}) {
+    const label = `Edit ${driverName(driver)}`;
+    const icon = <Pencil size={20} strokeWidth={2} aria-hidden="true" />;
+
+    return driver.availability === "BUSY" ? (
+        <span
+            role="link"
+            aria-disabled="true"
+            aria-label={label}
+            className={`${ACTION_STYLE} cursor-not-allowed
+                        text-muted opacity-40`}
+        >
+            {icon}
+        </span>
+    ) : (
+        <Link
+            href={editDriverHref(search, driver.id)}
+            scroll={false}
+            aria-label={label}
+            className={`${ACTION_STYLE} text-primary
+                        hover:bg-primary-container`}
+        >
+            {icon}
+        </Link>
     );
 }

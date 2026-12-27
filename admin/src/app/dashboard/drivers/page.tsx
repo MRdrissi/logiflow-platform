@@ -3,6 +3,11 @@ import { Suspense } from "react";
 import { Truck } from "lucide-react";
 
 import {
+    DriverEditor,
+    type EditorContent,
+} from "@/components/drivers/driver-editor";
+
+import {
     DriverHeading,
 } from "@/components/drivers/driver-heading";
 
@@ -30,7 +35,10 @@ import {
     LoadingState,
 } from "@/components/ui/loading-state";
 
+import { NoticeProvider } from "@/components/ui/notice";
+
 import {
+    getDriver,
     listDepots,
     listDrivers,
 } from "@/lib/api/driver-queries";
@@ -57,6 +65,7 @@ import {
     driverSearchHref,
     hasFilters,
     parseDriverSearch,
+    parseEditedDriver,
     toDriverFilters,
     type DriverSearch,
 } from "@/lib/drivers/search-params";
@@ -99,7 +108,7 @@ async function DriverList({ search }: { search: DriverSearch }) {
 
     return (
         <>
-            <DriverTable drivers={result.content} />
+            <DriverTable drivers={result.content} search={search} />
 
             <Pagination
                 result={result}
@@ -124,6 +133,40 @@ async function Heading() {
     );
 }
 
+async function Editor({
+  id,
+  search,
+}: {
+  id: string;
+  search: DriverSearch;
+}) {
+    return (
+        <DriverEditor
+            content={await loadEditorContent(id)}
+            closeHref={driverSearchHref(search, { page: search.page })}
+        />
+    );
+}
+
+async function loadEditorContent(id: string): Promise<EditorContent> {
+    const [driver, depots] = await Promise.all([
+        loadOrFailure(getDriver(id)),
+        loadOrFailure(listDepots()),
+    ]);
+
+    if (typeof driver === "string") {
+        return failureMessages[driver];
+    }
+
+    if (typeof depots === "string") {
+        return failureMessages[depots];
+    }
+
+    return driver.availability === "BUSY"
+        ? failureMessages["driver-busy"]
+        : { driver, depots };
+}
+
 function emptyMessage(
     result: DriverPage,
     search: DriverSearch
@@ -140,30 +183,40 @@ function emptyMessage(
 async function DriversContent({ searchParams }: DriversProps) {
     await requireAdminSession();
 
-    const search = parseDriverSearch(await searchParams);
+    const params = await searchParams;
+    const search = parseDriverSearch(params);
+    const editedDriver = parseEditedDriver(params);
 
     return (
         <section data-full-width>
-            <Suspense
-                fallback={<h1 className="page-title">Drivers</h1>}
-            >
-                <Heading />
-            </Suspense>
+            <NoticeProvider>
+                <Suspense
+                    fallback={<h1 className="page-title">Drivers</h1>}
+                >
+                    <Heading />
+                </Suspense>
 
-            <DriverToolbar search={search} />
+                <DriverToolbar search={search} />
 
-            {/*
-              * The key shows the loading state for new criteria, except
-              * the text: the list must not blink while typing.
-              */}
-            <Suspense
-                key={JSON.stringify({ ...search, search: "" })}
-                fallback={
-                    <LoadingState message="Loading drivers..." />
-                }
-            >
-                <DriverList search={search} />
-            </Suspense>
+                {/*
+                  * The key shows the loading state for new criteria, except
+                  * the text: the list must not blink while typing.
+                  */}
+                <Suspense
+                    key={JSON.stringify({ ...search, search: "" })}
+                    fallback={
+                        <LoadingState message="Loading drivers..." />
+                    }
+                >
+                    <DriverList search={search} />
+                </Suspense>
+
+                {editedDriver && (
+                    <Suspense key={editedDriver} fallback={null}>
+                        <Editor id={editedDriver} search={search} />
+                    </Suspense>
+                )}
+            </NoticeProvider>
         </section>
     );
 }

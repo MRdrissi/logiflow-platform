@@ -1,4 +1,8 @@
-import type { DriverInput } from "@/lib/api/drivers";
+import type {
+    AccountStatus,
+    Driver,
+    DriverInput,
+} from "@/lib/api/drivers";
 
 import type {
     GatewayFailure,
@@ -27,19 +31,39 @@ export type DriverFormValues = Record<DriverField, string>;
 
 export type DriverFormErrors = Partial<Record<DriverField, string>>;
 
-/** The message concerns the whole form. */
 export type DriverFormRejection = {
     errors: DriverFormErrors;
+    /** Concerns the whole form. */
     message?: string;
+    /** The form may show old data: offer to load it again. */
+    reload?: boolean;
+};
+
+export type SavedDriver = {
+    name: string;
+    email: string;
+    accountStatus: AccountStatus;
 };
 
 export type DriverFormResult =
-    | { status: "saved"; name: string; email: string; invited: boolean }
+    | { status: "saved"; driver: SavedDriver }
     | ({ status: "rejected" } & DriverFormRejection);
 
-export const UNKNOWN_RESULT_MESSAGE =
-    "The server did not answer. The driver may have been saved: " +
-    "search for the email before trying again.";
+// Without an answer, the change may have been saved.
+export const CREATION_NO_ANSWER: DriverFormRejection = {
+    errors: {},
+    message:
+        "The server did not answer. The driver may have been saved: " +
+        "search for the email before trying again.",
+};
+
+export const UPDATE_NO_ANSWER: DriverFormRejection = {
+    errors: {},
+    message:
+        "The server did not answer. The changes may have been saved: " +
+        "reload before trying again.",
+    reload: true,
+};
 
 // Keycloak refuses these characters in names.
 const FORBIDDEN_IN_NAMES = /[<>&"$%!#?§;*~/\\|^=[\]{}()]/;
@@ -112,10 +136,34 @@ export function toDriverInput(values: DriverFormValues): DriverInput {
     };
 }
 
+/** The current values of a driver, to fill the form. */
+export function toDriverFormValues(driver: Driver): DriverFormValues {
+    const { brand, model, registrationNumber } = driver.vehicle;
+
+    return {
+        firstName: driver.firstName,
+        lastName: driver.lastName,
+        email: driver.email,
+        phoneNumber: driver.phoneNumber,
+        depotCode: driver.depot.code,
+        registrationNumber,
+        brand,
+        model,
+    };
+}
+
+export function hasSameValues(
+    values: DriverFormValues,
+    others: DriverFormValues
+): boolean {
+    return FIELDS.every(field => values[field] === others[field]);
+}
+
 /** Shows a refusal of the Driver Service next to the field it concerns. */
 export function toRejection(
     failure: GatewayFailure,
-    messages: Record<GatewayFailure, string>
+    messages: Record<GatewayFailure, string>,
+    noAnswer: DriverFormRejection
 ): DriverFormRejection {
     switch (failure) {
         case "email-used":
@@ -127,7 +175,14 @@ export function toRejection(
             };
 
         case "network":
-            return { errors: {}, message: UNKNOWN_RESULT_MESSAGE };
+            return noAnswer;
+
+        case "version-conflict":
+            return {
+                errors: {},
+                message: messages[failure],
+                reload: true,
+            };
 
         default:
             return { errors: {}, message: messages[failure] };
