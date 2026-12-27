@@ -7,8 +7,10 @@ import {
     driverSearchHref,
     editDriverHref,
     hasFilters,
+    openDriverHref,
     parseDriverSearch,
     parseEditedDriver,
+    parseOpenDriver,
     toDriverFilters,
 } from "../src/lib/drivers/search-params.ts";
 
@@ -77,6 +79,19 @@ test("opens and closes the form with the same criteria", () => {
     // Every other link of the page closes the form.
     assert.equal(
         parseEditedDriver(paramsOf(driverSearchHref(complete))),
+        ""
+    );
+});
+
+test("opens the details with the same criteria", () => {
+    const params = paramsOf(openDriverHref(complete, "some-id"));
+
+    assert.equal(parseOpenDriver(params), "some-id");
+    assert.deepEqual(parseDriverSearch(params), complete);
+
+    // The form replaces the details.
+    assert.equal(
+        parseOpenDriver(paramsOf(editDriverHref(complete, "some-id"))),
         ""
     );
 });

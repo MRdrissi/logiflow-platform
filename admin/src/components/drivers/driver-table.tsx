@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Pencil } from "lucide-react";
+import { Eye, Pencil } from "lucide-react";
 
 import {
     AccountStatusBadge,
@@ -20,6 +20,7 @@ import {
 
 import {
     editDriverHref,
+    openDriverHref,
     type DriverSearch,
 } from "@/lib/drivers/search-params";
 
@@ -68,8 +69,8 @@ export function DriverTable({
                         <th scope="col" className="w-[14%]">
                             Account
                         </th>
-                        <th scope="col" className="w-[7%]">
-                            <span className="sr-only">Edit</span>
+                        <th scope="col" className="w-[10%]">
+                            <span className="sr-only">Actions</span>
                         </th>
                     </tr>
                 </thead>
@@ -131,7 +132,23 @@ function DriverRow({
 
             <td className="max-lg:col-span-2 lg:px-3 lg:py-4
                            xl:px-4">
-                <EditLink driver={driver} search={search} />
+                <div className="flex gap-5">
+                    <Link
+                        href={openDriverHref(search, driver.id)}
+                        scroll={false}
+                        aria-label={`View ${driverName(driver)}`}
+                        className={`${ACTION_STYLE} text-primary
+                                    hover:bg-primary-container`}
+                    >
+                        <Eye
+                            size={20}
+                            strokeWidth={2}
+                            aria-hidden="true"
+                        />
+                    </Link>
+
+                    <EditLink driver={driver} search={search} />
+                </div>
             </td>
         </tr>
     );
@@ -139,7 +156,7 @@ function DriverRow({
 
 const ACTION_STYLE =
     "-m-2.5 inline-flex size-10 items-center justify-center " +
-    "rounded-full align-middle";
+    "rounded-full";
 
 /** Nothing can be edited while the driver is on a route. */
 function EditLink({

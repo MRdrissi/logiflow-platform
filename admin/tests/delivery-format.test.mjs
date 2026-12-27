@@ -7,12 +7,13 @@ import {
     deliveryStatusLabel,
     formatAddress,
     formatAmount,
-    formatInstant,
     formatParcelSize,
     formatTimeWindow,
     parcelCategoryLabel,
     shortClientId,
 } from "../src/lib/deliveries/format.ts";
+
+import { formatInstant } from "../src/lib/format-instant.ts";
 
 test("labels statuses as in the contract", () => {
     assert.equal(deliveryStatusLabel("REQUESTED"), "Pending");

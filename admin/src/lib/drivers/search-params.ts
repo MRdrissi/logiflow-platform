@@ -106,6 +106,22 @@ export function driverSearchHref(
     );
 }
 
+/** The driver opened in the side panel, not validated. */
+export function parseOpenDriver(params: PageSearchParams): string {
+    return firstValue(params.driver);
+}
+
+/** Opens the side panel over the list, with the same criteria. */
+export function openDriverHref(
+    search: DriverSearch,
+    id: string
+): string {
+    return listHref(DRIVERS_PAGE, [
+        ...driverSearchEntries(search),
+        ["driver", id],
+    ]);
+}
+
 /** The driver opened in the form, not validated. */
 export function parseEditedDriver(params: PageSearchParams): string {
     return firstValue(params.edit);

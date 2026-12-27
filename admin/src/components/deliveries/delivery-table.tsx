@@ -16,9 +16,10 @@ import {
 
 import {
     formatAmount,
-    formatInstant,
     shortClientId,
 } from "@/lib/deliveries/format";
+
+import { formatInstant } from "@/lib/format-instant";
 
 import {
     deliverySearchHref,

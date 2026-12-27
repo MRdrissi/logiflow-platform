@@ -1,6 +1,11 @@
 import type { Notice } from "@/components/ui/notice";
 
+import type { Driver } from "@/lib/api/drivers";
+import type { GatewayFailure } from "@/lib/api/gateway-client";
+
 import type { SavedDriver } from "@/lib/drivers/driver-form";
+
+import { failureMessages } from "../api/failure-messages.ts";
 
 /** A PENDING account means that the invitation was not sent. */
 export function creationNotice(
@@ -43,4 +48,22 @@ export function updateNotice(
     }
 
     return { success: true, text: `${name} was updated.` };
+}
+
+export function invitationNotice(
+    result: Pick<Driver, "email"> | GatewayFailure
+): Notice {
+    if (typeof result !== "string") {
+        return {
+            success: true,
+            text: `The invitation was sent to ${result.email}.`,
+        };
+    }
+
+    return {
+        success: false,
+        text: result === "network"
+            ? "The server did not answer. The invitation may have been sent."
+            : failureMessages[result],
+    };
 }

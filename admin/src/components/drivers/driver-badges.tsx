@@ -49,13 +49,49 @@ export function AvailabilityBadge({
     );
 }
 
+/**
+ * Both badges as one. The account badge is complete, and covers the start
+ * of the other one by 13px: the width of its rounded end. Both have the
+ * same width, including the covered part.
+ */
+export function DriverStatusBadge({
+  accountStatus,
+  availability,
+}: {
+  accountStatus: AccountStatus;
+  availability: Availability;
+}) {
+    return (
+        <div className="flex">
+            {/* Badge colors are transparent: hide what is below. */}
+            <div className="relative z-10 flex rounded-full bg-surface">
+                <AccountStatusBadge status={accountStatus} />
+            </div>
+
+            <Badge
+                label={availabilityLabel(availability)}
+                style={availabilityStyles[availability]}
+                shape="-ml-[13px] min-w-24 rounded-r-full pl-[25px]"
+            />
+        </div>
+    );
+}
+
 /** Same width for every value: 96px fits the longest label. */
-function Badge({ label, style }: { label: string; style: string }) {
+function Badge({
+  label,
+  style,
+  shape = "min-w-24 rounded-full",
+}: {
+  label: string;
+  style: string;
+  shape?: string;
+}) {
     return (
         <span
-            className={`inline-block min-w-24 rounded-full border
-                        px-3 py-1 text-center text-xs font-medium
-                        ${style}`}
+            className={`inline-block border px-3 py-1
+                        text-center text-xs font-medium
+                        ${shape} ${style}`}
         >
             {label}
         </span>

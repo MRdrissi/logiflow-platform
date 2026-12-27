@@ -7,10 +7,6 @@ import {
 } from "@/components/deliveries/delivery-details";
 
 import {
-    DeliveryPanel,
-} from "@/components/deliveries/delivery-panel";
-
-import {
     DeliveryTable,
 } from "@/components/deliveries/delivery-table";
 
@@ -33,6 +29,8 @@ import {
 import {
     LoadingState,
 } from "@/components/ui/loading-state";
+
+import { SidePanel } from "@/components/ui/side-panel";
 
 import type {
     DeliveryPage,
@@ -198,8 +196,9 @@ async function DeliveriesContent({
             </Suspense>
 
             {openDelivery && (
-                <DeliveryPanel
+                <SidePanel
                     key={openDelivery}
+                    label="Delivery details"
                     closeHref={deliverySearchHref(
                         search,
                         { page: search.page }
@@ -217,7 +216,7 @@ async function DeliveriesContent({
                             search={search}
                         />
                     </Suspense>
-                </DeliveryPanel>
+                </SidePanel>
             )}
         </section>
     );

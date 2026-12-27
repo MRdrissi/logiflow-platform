@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
     creationNotice,
+    invitationNotice,
     updateNotice,
 } from "../src/lib/drivers/notices.ts";
 
@@ -40,4 +41,17 @@ test("mentions an invitation only after a change of email", () => {
         updateNotice(active, previousEmail).text,
         "Youssef Test was updated."
     );
+});
+
+test("reports whether the invitation was sent again", () => {
+    assert.deepEqual(invitationNotice(driver), {
+        success: true,
+        text: `The invitation was sent to ${email}.`,
+    });
+
+    for (const failure of ["account-activated", "identity-unavailable"]) {
+        assert.equal(invitationNotice(failure).success, false);
+    }
+
+    assert.match(invitationNotice("network").text, /may have been sent/);
 });

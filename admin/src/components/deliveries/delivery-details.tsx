@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import {
     Flag,
     MapPin,
@@ -8,16 +6,18 @@ import {
 } from "lucide-react";
 
 import {
-    CollapsibleSection,
-} from "@/components/deliveries/collapsible-section";
-
-import {
     DeliveryHistorySection,
 } from "@/components/deliveries/delivery-history";
 
 import {
     DeliveryStatusBadge,
 } from "@/components/deliveries/delivery-status-badge";
+
+import {
+    CollapsibleSection,
+} from "@/components/ui/collapsible-section";
+
+import { Item, ItemList } from "@/components/ui/item-list";
 
 import type {
     Delivery,
@@ -33,11 +33,12 @@ import {
     cancellationReasonLabel,
     formatAddress,
     formatAmount,
-    formatInstant,
     formatParcelSize,
     formatTimeWindow,
     parcelCategoryLabel,
 } from "@/lib/deliveries/format";
+
+import { formatInstant } from "@/lib/format-instant";
 
 export function DeliveryDetails({
   delivery,
@@ -123,7 +124,7 @@ export function DeliveryDetails({
                     icon={Package}
                     summary={[category, weight, price].join(", ")}
                 >
-                    <Items>
+                    <ItemList>
                         <Item label="Category">
                             {category}
                             {parcel.fragile && " (fragile)"}
@@ -140,7 +141,7 @@ export function DeliveryDetails({
                         <Item label="Description" wide>
                             {parcel.description}
                         </Item>
-                    </Items>
+                    </ItemList>
                 </CollapsibleSection>
 
                 <DeliveryHistorySection history={history} />
@@ -168,7 +169,7 @@ function Stop({
             icon={icon}
             summary={`${point.address.city}, ${timeWindow}`}
         >
-            <Items>
+            <ItemList>
                 <Item label={contactLabel}>
                     {point.contact.fullName}
                 </Item>
@@ -190,33 +191,7 @@ function Stop({
                         {point.instructions}
                     </Item>
                 )}
-            </Items>
+            </ItemList>
         </CollapsibleSection>
-    );
-}
-
-function Items({ children }: { children: ReactNode }) {
-    return (
-        <dl className="grid grid-cols-2 gap-4 text-sm">
-            {children}
-        </dl>
-    );
-}
-
-function Item({
-  label,
-  wide = false,
-  children,
-}: {
-  label: string;
-  /** Uses the full width of the section. */
-  wide?: boolean;
-  children: ReactNode;
-}) {
-    return (
-        <div className={wide ? "col-span-2" : undefined}>
-            <dt className="text-xs text-muted">{label}</dt>
-            <dd className="mt-1 wrap-anywhere">{children}</dd>
-        </div>
     );
 }

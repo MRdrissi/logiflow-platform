@@ -4,8 +4,11 @@ import { refresh } from "next/cache";
 
 import {
     createDriver,
+    sendDriverInvitation,
     updateDriver,
 } from "@/lib/api/driver-commands";
+
+import type { Notice } from "@/components/ui/notice";
 
 import type { Driver } from "@/lib/api/drivers";
 
@@ -33,6 +36,7 @@ import {
 } from "@/lib/drivers/driver-form";
 
 import { driverName } from "@/lib/drivers/format";
+import { invitationNotice } from "@/lib/drivers/notices";
 
 /*
  * Anyone can call a Server Action: never trust what it receives. The types
@@ -91,6 +95,19 @@ export async function updateDriverAction(
         updateDriver(id, { ...toDriverInput(values), expectedVersion }),
         UPDATE_NO_ANSWER
     );
+}
+
+export async function sendInvitationAction(
+    id: string
+): Promise<Notice> {
+    await requireAdminSession();
+
+    const result = await loadOrFailure(sendDriverInvitation(id));
+
+    // Also after a refusal: the account may have been activated.
+    refresh();
+
+    return invitationNotice(result);
 }
 
 async function saveDriver(

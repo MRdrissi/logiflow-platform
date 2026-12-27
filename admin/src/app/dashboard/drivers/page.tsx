@@ -3,6 +3,10 @@ import { Suspense } from "react";
 import { Truck } from "lucide-react";
 
 import {
+    DriverDetails,
+} from "@/components/drivers/driver-details";
+
+import {
     DriverEditor,
     type EditorContent,
 } from "@/components/drivers/driver-editor";
@@ -36,6 +40,7 @@ import {
 } from "@/components/ui/loading-state";
 
 import { NoticeProvider } from "@/components/ui/notice";
+import { SidePanel } from "@/components/ui/side-panel";
 
 import {
     getDriver,
@@ -63,9 +68,11 @@ import {
     DRIVERS_PAGE,
     driverSearchEntries,
     driverSearchHref,
+    editDriverHref,
     hasFilters,
     parseDriverSearch,
     parseEditedDriver,
+    parseOpenDriver,
     toDriverFilters,
     type DriverSearch,
 } from "@/lib/drivers/search-params";
@@ -133,6 +140,35 @@ async function Heading() {
     );
 }
 
+async function OpenDriver({
+  id,
+  search,
+}: {
+  id: string;
+  search: DriverSearch;
+}) {
+    const driver = await loadOrFailure(getDriver(id));
+
+    return typeof driver === "string" ? (
+        <div className="px-6 pt-12">
+            <ErrorState
+                title="Unable to load this driver"
+                message={failureMessages[driver]}
+                retryPath={DRIVERS_PAGE}
+                retryParams={[
+                    ...driverSearchEntries(search),
+                    ["driver", id],
+                ]}
+            />
+        </div>
+    ) : (
+        <DriverDetails
+            driver={driver}
+            editHref={editDriverHref(search, id)}
+        />
+    );
+}
+
 async function Editor({
   id,
   search,
@@ -186,6 +222,7 @@ async function DriversContent({ searchParams }: DriversProps) {
     const params = await searchParams;
     const search = parseDriverSearch(params);
     const editedDriver = parseEditedDriver(params);
+    const openDriver = parseOpenDriver(params);
 
     return (
         <section data-full-width>
@@ -215,6 +252,33 @@ async function DriversContent({ searchParams }: DriversProps) {
                     <Suspense key={editedDriver} fallback={null}>
                         <Editor id={editedDriver} search={search} />
                     </Suspense>
+                )}
+
+                {openDriver && !editedDriver && (
+                    <SidePanel
+                        key={openDriver}
+                        label="Driver details"
+                        closeHref={driverSearchHref(
+                            search,
+                            { page: search.page }
+                        )}
+                    >
+                        {/* The page cannot show notices over a panel. */}
+                        <NoticeProvider>
+                            <Suspense
+                                fallback={
+                                    <LoadingState
+                                        message="Loading driver..."
+                                    />
+                                }
+                            >
+                                <OpenDriver
+                                    id={openDriver}
+                                    search={search}
+                                />
+                            </Suspense>
+                        </NoticeProvider>
+                    </SidePanel>
                 )}
             </NoticeProvider>
         </section>

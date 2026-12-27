@@ -2,7 +2,7 @@ import { History } from "lucide-react";
 
 import {
     CollapsibleSection,
-} from "@/components/deliveries/collapsible-section";
+} from "@/components/ui/collapsible-section";
 
 import type {
     DeliveryHistory,
@@ -18,8 +18,9 @@ import type {
 
 import {
     deliveryEventLabel,
-    formatInstant,
 } from "@/lib/deliveries/format";
+
+import { formatInstant } from "@/lib/format-instant";
 
 /** Business events, newest first as returned by the API. */
 export function DeliveryHistorySection({

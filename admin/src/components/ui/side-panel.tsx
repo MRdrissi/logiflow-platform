@@ -28,10 +28,12 @@ function slide(
 }
 
 /** Side panel over the list. The URL decides whether it is open. */
-export function DeliveryPanel({
+export function SidePanel({
+  label,
   closeHref,
   children,
 }: {
+  label: string;
   closeHref: string;
   children: ReactNode;
 }) {
@@ -44,7 +46,11 @@ export function DeliveryPanel({
 
         if (element && !element.open) {
             element.showModal();
-            void slide(element, "normal");
+
+            // A finished animation would still move the notices, which are
+            // placed from the edges of the screen.
+            void slide(element, "normal")
+                .then(animation => animation.cancel());
         }
 
         // A hidden page must not keep a window open.
@@ -71,7 +77,7 @@ export function DeliveryPanel({
     return (
         <dialog
             ref={dialog}
-            aria-label="Delivery details"
+            aria-label={label}
             onCancel={(event) => {
                 event.preventDefault();
                 close();
