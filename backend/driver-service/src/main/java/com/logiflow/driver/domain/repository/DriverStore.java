@@ -11,6 +11,14 @@ public interface DriverStore {
 
     Optional<Driver> find(UUID id);
 
+    // Reserves the driver until the end of the current transaction.
+    Optional<Driver> lock(UUID id);
+
+    // Saves the profile and its account status. The caller holds the lock.
+    void update(Driver driver);
+
+    Optional<String> findAccountId(UUID id);
+
     // Remembers the Keycloak account, even if the email is not sent afterwards.
     void linkAccount(UUID id, String accountId);
 

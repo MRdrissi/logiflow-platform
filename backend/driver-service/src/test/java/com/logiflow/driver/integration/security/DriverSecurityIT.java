@@ -19,6 +19,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -69,6 +70,10 @@ class DriverSecurityIT {
     @MockitoBean
     private JdbcTemplate jdbcTemplate;
 
+    // Spring creates it only with a data source.
+    @MockitoBean
+    private TransactionOperations transactions;
+
     // ==================================================
     // TEST INFRASTRUCTURE
     // ==================================================
@@ -114,7 +119,7 @@ class DriverSecurityIT {
         );
     }
 
-    // 404 proves that the driver passes the security rules:
+    // 405 proves that the driver passes the security rules:
     // the profile endpoint is added in ST-03-02-05.
     @Test
     void shouldLetDriverReachOwnProfilePath() throws Exception {
@@ -124,7 +129,7 @@ class DriverSecurityIT {
                 ISSUER.sign(withRoles(List.of("DRIVER")).build())
         );
 
-        assertEquals(404, response.statusCode());
+        assertEquals(405, response.statusCode());
     }
 
     @Test

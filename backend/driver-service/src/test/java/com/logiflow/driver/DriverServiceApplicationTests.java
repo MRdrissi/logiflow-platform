@@ -6,6 +6,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -29,6 +30,10 @@ class DriverServiceApplicationTests {
 
     @MockitoBean
     private JdbcTemplate jdbcTemplate;
+
+    // Spring creates it only with a data source.
+    @MockitoBean
+    private TransactionOperations transactions;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;

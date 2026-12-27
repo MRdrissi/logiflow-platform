@@ -1,0 +1,68 @@
+package com.logiflow.driver.infrastructure.messaging;
+
+import com.logiflow.driver.domain.model.Depot;
+import com.logiflow.driver.domain.model.Driver;
+import com.logiflow.driver.domain.model.Vehicle;
+import com.logiflow.driver.domain.model.enums.VehicleType;
+
+import org.springframework.stereotype.Component;
+
+import tools.jackson.databind.json.JsonMapper;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+// Published format of the driver events (messaging contract v1, section 4).
+@Component
+class DriverMessageSerializer {
+
+    private static final int SCHEMA_VERSION = 1;
+    private static final String AGGREGATE_TYPE = "Driver";
+
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
+
+    // The API has no command ID: the message starts its own correlation.
+    String serialize(UUID messageId, String type, Driver driver, Instant occurredAt) {
+
+        return jsonMapper.writeValueAsString(new MessageEnvelope(
+                messageId,
+                type,
+                SCHEMA_VERSION,
+                new MessageEnvelope.Aggregate(AGGREGATE_TYPE, driver.id(), driver.version()),
+                occurredAt,
+                messageId,
+                Payload.of(driver)
+        ));
+    }
+
+    // The email, the account and its status are never published.
+    private record Payload(
+            String firstName,
+            String lastName,
+            String phoneNumber,
+            Depot depot,
+            VehiclePayload vehicle
+    ) {
+
+        static Payload of(Driver driver) {
+
+            Vehicle vehicle = driver.vehicle();
+
+            return new Payload(
+                    driver.identity().firstName(),
+                    driver.identity().lastName(),
+                    driver.identity().phoneNumber(),
+                    driver.depot(),
+                    new VehiclePayload(vehicle.type(), vehicle.brand(), vehicle.model(),
+                            vehicle.registrationNumber(),
+                            Vehicle.MAX_WEIGHT_KG, Vehicle.MAX_VOLUME_M3));
+        }
+    }
+
+    private record VehiclePayload(
+            VehicleType type, String brand, String model, String registrationNumber,
+            BigDecimal maxWeightKg, BigDecimal maxVolumeM3
+    ) {
+    }
+}

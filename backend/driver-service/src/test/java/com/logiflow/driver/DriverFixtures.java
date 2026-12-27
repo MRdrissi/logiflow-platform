@@ -1,6 +1,7 @@
 package com.logiflow.driver;
 
 import com.logiflow.driver.domain.command.CreateDriver;
+import com.logiflow.driver.domain.command.UpdateDriver;
 import com.logiflow.driver.domain.model.Depot;
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.Vehicle;
@@ -46,6 +47,14 @@ public final class DriverFixtures {
               }
             }
             """;
+
+    public static UpdateDriver update(Driver.Identity identity) {
+        return new UpdateDriver(DRIVER_ID, 1, identity, "RABAT", VEHICLE);
+    }
+
+    public static Driver.Identity identity(String email, String phoneNumber) {
+        return new Driver.Identity("Youssef", "Test", email, phoneNumber);
+    }
 
     private DriverFixtures() {
     }

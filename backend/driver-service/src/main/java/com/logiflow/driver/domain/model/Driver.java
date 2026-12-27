@@ -1,5 +1,6 @@
 package com.logiflow.driver.domain.model;
 
+import com.logiflow.driver.domain.exception.update.DriverBusyException;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
 import com.logiflow.driver.domain.model.enums.Availability;
 
@@ -25,6 +26,22 @@ public record Driver(
     ) {
         return new Driver(id, identity, depot, vehicle,
                 AccountStatus.PENDING, Availability.OFFLINE, 1, now, now);
+    }
+
+    // Nothing can be edited during a route. The availability never changes here.
+    public Driver update(Identity identity, Depot depot, Vehicle vehicle, Instant now) {
+
+        if (availability == Availability.BUSY) {
+            throw new DriverBusyException();
+        }
+
+        // The invitation was sent to the previous address.
+        boolean newInvitation = accountStatus.awaitsFirstAccess()
+                && !this.identity.email().equals(identity.email());
+
+        return new Driver(id, identity, depot, vehicle,
+                newInvitation ? AccountStatus.PENDING : accountStatus,
+                availability, version + 1, createdAt, now);
     }
 
     public record Identity(
@@ -59,6 +76,13 @@ public record Driver(
             if (phoneNumber == null || !PHONE_NUMBER.matcher(phoneNumber).matches()) {
                 throw new IllegalArgumentException("Invalid phone number");
             }
+        }
+
+        // Name and email are also stored in Keycloak.
+        public boolean hasSameAccountData(Identity other) {
+            return firstName.equals(other.firstName)
+                    && lastName.equals(other.lastName)
+                    && email.equals(other.email);
         }
 
         private static String requireName(String value, String message) {

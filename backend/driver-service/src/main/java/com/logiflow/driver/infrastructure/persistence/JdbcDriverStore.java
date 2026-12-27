@@ -12,6 +12,8 @@ import com.logiflow.driver.domain.repository.DriverStore;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -55,6 +57,32 @@ public class JdbcDriverStore implements DriverStore {
             FROM DRIVERS d
             JOIN DEPOTS p ON p.CODE = d.DEPOT_CODE
             WHERE d.DRIVER_ID = ?
+            """;
+
+    private static final String LOCK = SELECT + " FOR UPDATE OF d.DRIVER_ID";
+
+    private static final String UPDATE = """
+            UPDATE DRIVERS
+            SET FIRST_NAME = ?,
+                LAST_NAME = ?,
+                EMAIL = ?,
+                PHONE_NUMBER = ?,
+                DEPOT_CODE = ?,
+                VEHICLE_TYPE = ?,
+                VEHICLE_BRAND = ?,
+                VEHICLE_MODEL = ?,
+                REGISTRATION_NUMBER = ?,
+                ACCOUNT_STATUS = ?,
+                PROFILE_VERSION = ?,
+                UPDATED_AT = ?
+            WHERE DRIVER_ID = ?
+            """;
+
+    private static final String SELECT_ACCOUNT = """
+            SELECT ACCOUNT_ID
+            FROM DRIVERS
+            WHERE DRIVER_ID = ?
+              AND ACCOUNT_ID IS NOT NULL
             """;
 
     private static final String LINK_ACCOUNT = """
@@ -127,6 +155,44 @@ public class JdbcDriverStore implements DriverStore {
     public Optional<Driver> find(UUID id) {
         return jdbcTemplate.query(SELECT,
                 (resultSet, rowNumber) -> mapDriver(resultSet), id.toString()).stream().findFirst();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Driver> lock(UUID id) {
+        return jdbcTemplate.query(LOCK,
+                (resultSet, rowNumber) -> mapDriver(resultSet), id.toString()).stream().findFirst();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void update(Driver driver) {
+        try {
+            jdbcTemplate.update(UPDATE, statement -> {
+                statement.setString(1, driver.identity().firstName());
+                statement.setString(2, driver.identity().lastName());
+                statement.setString(3, driver.identity().email());
+                statement.setString(4, driver.identity().phoneNumber());
+                statement.setString(5, driver.depot().code());
+                statement.setString(6, driver.vehicle().type().name());
+                statement.setString(7, driver.vehicle().brand());
+                statement.setString(8, driver.vehicle().model());
+                statement.setString(9, driver.vehicle().registrationNumber());
+                statement.setString(10, driver.accountStatus().name());
+                statement.setInt(11, driver.version());
+                statement.setObject(12, driver.updatedAt().atOffset(ZoneOffset.UTC),
+                        Types.TIMESTAMP_WITH_TIMEZONE);
+                statement.setString(13, driver.id().toString());
+            });
+        } catch (DataIntegrityViolationException violation) {
+            throw translate(violation);
+        }
+    }
+
+    @Override
+    public Optional<String> findAccountId(UUID id) {
+        return jdbcTemplate.queryForList(SELECT_ACCOUNT, String.class, id.toString())
+                .stream().findFirst();
     }
 
     @Override

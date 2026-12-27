@@ -25,10 +25,10 @@ from test_delivery_infrastructure import (  # noqa: E402
 DRIVERS = GATEWAY + "/api/drivers"
 MAILPIT = "http://localhost:8025"
 
-EXPECTED_CHECKS = 6
+EXPECTED_CHECKS = 8
 
 
-def post(url, token, body=None):
+def post(url, token, body=None, method="POST"):
 
     data = b"" if body is None else json.dumps(body).encode()
 
@@ -38,7 +38,7 @@ def post(url, token, body=None):
     }
 
     try:
-        with urlopen(Request(url, data=data, headers=headers, method="POST"),
+        with urlopen(Request(url, data=data, headers=headers, method=method),
                      timeout=60) as response:
             return response.status, json.loads(response.read())
 
@@ -114,7 +114,24 @@ def run_checks(token):
             f"Second invitation: HTTP {status}")
     passed("Invitation sent again", "HTTP 200")
 
-    return 6
+    # The old invitation went to the wrong address: a new one must follow.
+    new_email = f"driver.new.{suffix}@logiflow.test"
+    change = body | {"expectedVersion": 1, "email": new_email, "depotCode": "SALE"}
+    url = f"{DRIVERS}/{driver['id']}"
+
+    status, updated = post(url, token, change, "PUT")
+    require(status == 200, f"Update: HTTP {status} {updated.get('code')}")
+    require((updated["version"], updated["depot"]["code"], updated["accountStatus"])
+            == (2, "SALE", "SENT"), "Unexpected updated driver")
+    require(count_emails(new_email) == 1, "New address not invited")
+    passed("Driver updated, new address invited", "HTTP 200, version 2")
+
+    status, error = post(url, token, change, "PUT")
+    require((status, error.get("code")) == (409, "VERSION_CONFLICT"),
+            f"Old version: HTTP {status} {error.get('code')}")
+    passed("Old version refused", "HTTP 409")
+
+    return 8
 
 
 def run():

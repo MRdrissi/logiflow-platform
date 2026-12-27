@@ -79,6 +79,25 @@ public class KeycloakDriverAccounts implements DriverAccounts {
     }
 
     @Override
+    public void updateAccount(String accountId, Driver.Identity identity) {
+
+        ResponseEntity<JsonNode> response = send(authorized(accessToken(), restClient.put()
+                .uri("/admin/realms/{realm}/users/{id}", realm, accountId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of(
+                        "email", identity.email(),
+                        "firstName", identity.firstName(),
+                        "lastName", identity.lastName()
+                ))));
+
+        if (response.getStatusCode().isSameCodeAs(HttpStatus.CONFLICT)) {
+            throw new EmailAlreadyUsedException();
+        }
+
+        requireSuccess(response);
+    }
+
+    @Override
     public void sendInvitation(String accountId) {
 
         requireSuccess(send(authorized(accessToken(), restClient.put()

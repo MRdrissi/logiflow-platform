@@ -1,4 +1,4 @@
-package com.logiflow.driver.dto;
+package com.logiflow.driver.dto.request;
 
 import com.logiflow.driver.domain.command.CreateDriver;
 import com.logiflow.driver.domain.model.Driver;

@@ -5,6 +5,8 @@ import com.logiflow.driver.domain.exception.account.EmailAlreadyUsedException;
 import com.logiflow.driver.domain.exception.account.IdentityServiceUnavailableException;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.driver.RegistrationNumberAlreadyUsedException;
+import com.logiflow.driver.domain.exception.update.DriverBusyException;
+import com.logiflow.driver.domain.exception.update.DriverVersionConflictException;
 import com.logiflow.driver.dto.ApiError;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -77,14 +79,30 @@ public class ApiExceptionHandler {
                 exception.getMessage(), request);
     }
 
+    @ExceptionHandler(DriverVersionConflictException.class)
+    public ResponseEntity<ApiError> versionConflict(
+            DriverVersionConflictException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "VERSION_CONFLICT",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(DriverBusyException.class)
+    public ResponseEntity<ApiError> driverBusy(
+            DriverBusyException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "DRIVER_BUSY",
+                exception.getMessage(), request);
+    }
+
     @ExceptionHandler(IdentityServiceUnavailableException.class)
     public ResponseEntity<ApiError> identityUnavailable(
             IdentityServiceUnavailableException exception, HttpServletRequest request
     ) {
-        LOGGER.warn("Invitation not sent: {}", exception.getMessage(), exception);
+        LOGGER.warn("Keycloak operation failed: {}", exception.getMessage(), exception);
 
         return error(HttpStatus.SERVICE_UNAVAILABLE, "IDENTITY_SERVICE_UNAVAILABLE",
-                "The invitation cannot be sent right now. Please try again.", request);
+                "The driver account service is unavailable. Please try again.", request);
     }
 
     @ExceptionHandler(Exception.class)

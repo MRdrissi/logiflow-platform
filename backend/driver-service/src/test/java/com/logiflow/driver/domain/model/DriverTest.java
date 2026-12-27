@@ -1,5 +1,8 @@
 package com.logiflow.driver.domain.model;
 
+import com.logiflow.driver.domain.exception.update.DriverBusyException;
+import com.logiflow.driver.domain.model.enums.AccountStatus;
+import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
 
 import org.junit.jupiter.api.Test;
@@ -7,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static com.logiflow.driver.DriverFixtures.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -36,6 +40,33 @@ class DriverTest {
     void refusesInvalidIdentity(String first, String last, String email, String phone) {
         assertThrows(IllegalArgumentException.class,
                 () -> new Driver.Identity(first, last, email, phone));
+    }
+
+    @Test
+    void refusesEveryChangeDuringARoute() {
+
+        Driver active = driver(AccountStatus.ACTIVE);
+        Driver busy = new Driver(active.id(), active.identity(), active.depot(),
+                active.vehicle(), active.accountStatus(), Availability.BUSY,
+                active.version(), active.createdAt(), active.updatedAt());
+
+        assertThrows(DriverBusyException.class, () -> busy.update(
+                identity(IDENTITY.email(), "+212600000004"), RABAT, VEHICLE, NOW));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PENDING, PENDING", "SENT, PENDING", "ACTIVE, ACTIVE", "SUSPENDED, SUSPENDED"})
+    void needsANewInvitationWhenTheEmailChangesBeforeTheFirstAccess(
+            AccountStatus before, AccountStatus after
+    ) {
+        Driver updated = driver(before).update(
+                identity("new@example.com", IDENTITY.phoneNumber()),
+                RABAT, VEHICLE, NOW.plusSeconds(60));
+
+        assertEquals(after, updated.accountStatus());
+        assertEquals(2, updated.version());
+        assertEquals(NOW, updated.createdAt());
+        assertEquals(NOW.plusSeconds(60), updated.updatedAt());
     }
 
     @ParameterizedTest

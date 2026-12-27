@@ -1,4 +1,4 @@
-package com.logiflow.driver.application.command;
+package com.logiflow.driver.application.command.invitation;
 
 import com.logiflow.driver.domain.exception.account.AccountAlreadyActivatedException;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;

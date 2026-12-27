@@ -1,16 +1,19 @@
 package com.logiflow.driver.controller;
 
 import com.logiflow.driver.application.command.CreateDriverHandler;
-import com.logiflow.driver.application.command.SendInvitationHandler;
+import com.logiflow.driver.application.command.UpdateDriverHandler;
+import com.logiflow.driver.application.command.invitation.SendInvitationHandler;
 import com.logiflow.driver.domain.model.Depot;
 import com.logiflow.driver.domain.repository.DepotStore;
-import com.logiflow.driver.dto.DriverRequest;
 import com.logiflow.driver.dto.DriverView;
+import com.logiflow.driver.dto.request.DriverRequest;
+import com.logiflow.driver.dto.request.UpdateDriverRequest;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,13 +40,16 @@ public class DriverController {
 
     private final DepotStore depots;
     private final CreateDriverHandler create;
+    private final UpdateDriverHandler update;
     private final SendInvitationHandler invite;
 
     public DriverController(
-            DepotStore depots, CreateDriverHandler create, SendInvitationHandler invite
+            DepotStore depots, CreateDriverHandler create,
+            UpdateDriverHandler update, SendInvitationHandler invite
     ) {
         this.depots = depots;
         this.create = create;
+        this.update = update;
         this.invite = invite;
     }
 
@@ -55,9 +61,15 @@ public class DriverController {
     @PostMapping(consumes = "application/json")
     public ResponseEntity<DriverView> create(@RequestBody byte[] body) {
 
-        DriverView view = DriverView.from(create.handle(decode(body).toCommand()));
+        DriverView view = DriverView.from(create.handle(decode(body, DriverRequest.class).toCommand()));
 
         return ResponseEntity.created(URI.create("/api/drivers/" + view.id())).body(view);
+    }
+
+    @PutMapping(path = "/{id}", consumes = "application/json")
+    public DriverView update(@PathVariable String id, @RequestBody byte[] body) {
+        return DriverView.from(update.handle(
+                decode(body, UpdateDriverRequest.class).toCommand(uuid(id))));
     }
 
     @PostMapping("/{id}/invitation")
@@ -72,9 +84,9 @@ public class DriverController {
         return UUID.fromString(value);
     }
 
-    private static DriverRequest decode(byte[] body) {
+    private static <T> T decode(byte[] body, Class<T> type) {
         try {
-            DriverRequest request = COMMANDS.readValue(body, DriverRequest.class);
+            T request = COMMANDS.readValue(body, type);
             if (request != null) {
                 return request;
             }

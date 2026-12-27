@@ -1,5 +1,6 @@
 package com.logiflow.driver.application.command;
 
+import com.logiflow.driver.application.command.invitation.DriverInvitation;
 import com.logiflow.driver.domain.command.CreateDriver;
 import com.logiflow.driver.domain.exception.account.EmailAlreadyUsedException;
 import com.logiflow.driver.domain.exception.account.IdentityServiceUnavailableException;

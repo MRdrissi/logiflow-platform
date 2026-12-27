@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static com.logiflow.driver.DriverFixtures.DRIVER_ID;
+import static com.logiflow.driver.DriverFixtures.IDENTITY;
 import static com.logiflow.driver.DriverFixtures.driver;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -48,6 +49,7 @@ class KeycloakDriverAccountsTest {
         replies.put("GET " + ROLES + "/available", new Reply(200, DRIVER_ROLE));
         replies.put("POST " + ROLES, new Reply(204, ""));
         replies.put("PUT " + USERS + "/account-1/execute-actions-email", new Reply(204, ""));
+        replies.put("PUT " + USERS + "/account-1", new Reply(204, ""));
 
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
@@ -117,6 +119,25 @@ class KeycloakDriverAccountsTest {
 
         assertThrows(IdentityServiceUnavailableException.class, () ->
                 accounts("test-secret").ensureAccount(driver(AccountStatus.PENDING)));
+    }
+
+    @Test
+    void updatesOnlyTheNameAndTheEmail() {
+
+        accounts("test-secret").updateAccount("account-1", IDENTITY);
+
+        String update = request("PUT " + USERS + "/account-1 ");
+        assertTrue(update.contains("\"email\":\"youssef.test@example.com\""), update);
+        assertFalse(update.contains("username"), update);
+        assertFalse(update.contains("enabled"), update);
+    }
+
+    @Test
+    void reportsANewEmailUsedByAnotherAccount() {
+        replies.put("PUT " + USERS + "/account-1", new Reply(409, "{}"));
+
+        assertThrows(EmailAlreadyUsedException.class, () ->
+                accounts("test-secret").updateAccount("account-1", IDENTITY));
     }
 
     @Test
