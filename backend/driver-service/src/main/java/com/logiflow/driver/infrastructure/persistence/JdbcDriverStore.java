@@ -7,6 +7,7 @@ import com.logiflow.driver.domain.model.Vehicle;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
 import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
+import com.logiflow.driver.domain.repository.DriverFilter;
 import com.logiflow.driver.domain.repository.DriverStore;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,6 +21,9 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -56,10 +60,34 @@ public class JdbcDriverStore implements DriverStore {
                 p.LONGITUDE
             FROM DRIVERS d
             JOIN DEPOTS p ON p.CODE = d.DEPOT_CODE
-            WHERE d.DRIVER_ID = ?
             """;
 
-    private static final String LOCK = SELECT + " FOR UPDATE OF d.DRIVER_ID";
+    private static final String SELECT_BY_ID = SELECT + "WHERE d.DRIVER_ID = ?";
+
+    private static final String SELECT_BY_ACCOUNT = SELECT + "WHERE d.ACCOUNT_ID = ?";
+
+    // Ignores case and the accents of Latin letters. Other alphabets are unchanged.
+    private static final String FOLD = "TRANSLATE(LOWER(%s), "
+            + "'àáâãäåçèéêëìíîïñòóôõöùúûüýÿ', "
+            + "'aaaaaaceeeeiiiinooooouuuuyy')";
+
+    private static final String SEARCH = """
+             AND (INSTR(%s, %s) > 0
+               OR INSTR(LOWER(d.EMAIL), LOWER(?)) > 0
+               OR INSTR(d.PHONE_NUMBER, ?) > 0
+               OR INSTR(LOWER(d.REGISTRATION_NUMBER), LOWER(?)) > 0)
+            """.formatted(
+            FOLD.formatted("d.FIRST_NAME || ' ' || d.LAST_NAME"),
+            FOLD.formatted("?"));
+
+    private static final String PAGE = """
+             ORDER BY %s, %s, d.DRIVER_ID
+            OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
+            """.formatted(
+            FOLD.formatted("d.LAST_NAME"),
+            FOLD.formatted("d.FIRST_NAME"));
+
+    private static final String LOCK = SELECT_BY_ID + " FOR UPDATE OF d.DRIVER_ID";
 
     private static final String UPDATE = """
             UPDATE DRIVERS
@@ -96,6 +124,13 @@ public class JdbcDriverStore implements DriverStore {
             SET ACCOUNT_STATUS = 'SENT'
             WHERE DRIVER_ID = ?
               AND ACCOUNT_STATUS = 'PENDING'
+            """;
+
+    private static final String ACTIVATE = """
+            UPDATE DRIVERS
+            SET ACCOUNT_STATUS = 'ACTIVE'
+            WHERE ACCOUNT_ID = ?
+              AND ACCOUNT_STATUS IN ('PENDING', 'SENT')
             """;
 
     private static final String DELETE = """
@@ -153,8 +188,61 @@ public class JdbcDriverStore implements DriverStore {
 
     @Override
     public Optional<Driver> find(UUID id) {
-        return jdbcTemplate.query(SELECT,
+        return jdbcTemplate.query(SELECT_BY_ID,
                 (resultSet, rowNumber) -> mapDriver(resultSet), id.toString()).stream().findFirst();
+    }
+
+    @Override
+    public Optional<Driver> findByAccount(String accountId) {
+        return jdbcTemplate.query(SELECT_BY_ACCOUNT,
+                (resultSet, rowNumber) -> mapDriver(resultSet), accountId).stream().findFirst();
+    }
+
+    @Override
+    public long count(DriverFilter filter) {
+
+        List<Object> parameters = new ArrayList<>();
+        String sql = "SELECT COUNT(*) FROM DRIVERS d" + conditions(filter, parameters);
+
+        return jdbcTemplate.queryForObject(sql, Long.class, parameters.toArray());
+    }
+
+    @Override
+    public List<Driver> search(DriverFilter filter) {
+
+        List<Object> parameters = new ArrayList<>();
+        String sql = SELECT + conditions(filter, parameters) + PAGE;
+
+        parameters.add(filter.offset());
+        parameters.add(filter.size());
+
+        return jdbcTemplate.query(sql,
+                (resultSet, rowNumber) -> mapDriver(resultSet), parameters.toArray());
+    }
+
+    // Every value is a bind parameter: the SQL text contains no user input.
+    private static String conditions(DriverFilter filter, List<Object> parameters) {
+
+        StringBuilder sql = new StringBuilder(" WHERE 1 = 1");
+
+        if (filter.accountStatus() != null) {
+            sql.append(" AND d.ACCOUNT_STATUS = ?");
+            parameters.add(filter.accountStatus().name());
+        }
+        if (filter.availability() != null) {
+            sql.append(" AND d.AVAILABILITY = ?");
+            parameters.add(filter.availability().name());
+        }
+        if (filter.vehicleType() != null) {
+            sql.append(" AND d.VEHICLE_TYPE = ?");
+            parameters.add(filter.vehicleType().name());
+        }
+        if (!filter.search().isEmpty()) {
+            sql.append(SEARCH);
+            parameters.addAll(Collections.nCopies(4, filter.search()));
+        }
+
+        return sql.toString();
     }
 
     @Override
@@ -203,6 +291,11 @@ public class JdbcDriverStore implements DriverStore {
     @Override
     public void markInvitationSent(UUID id) {
         jdbcTemplate.update(MARK_SENT, id.toString());
+    }
+
+    @Override
+    public void activate(String accountId) {
+        jdbcTemplate.update(ACTIVATE, accountId);
     }
 
     @Override

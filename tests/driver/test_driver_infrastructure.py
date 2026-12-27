@@ -112,8 +112,8 @@ def test_driver(server, metadata):
     check("Service | driver management", DRIVER_SERVICE + ADMIN_ENDPOINT,
           token, 403)
 
-    # The role is accepted. The profile itself is added in ST-03-02-05.
-    check("Gateway | own profile, not implemented", GATEWAY + DRIVER_ENDPOINT,
+    # The role is accepted, but driver1 exists in Keycloak only.
+    check("Gateway | no driver profile", GATEWAY + DRIVER_ENDPOINT,
           token, 404)
 
     logout(server, metadata, tokens, "driver1")

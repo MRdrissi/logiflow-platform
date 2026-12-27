@@ -1,8 +1,10 @@
 package com.logiflow.driver.controller;
 
 import com.logiflow.driver.application.command.CreateDriverHandler;
+import com.logiflow.driver.application.command.OpenProfileHandler;
 import com.logiflow.driver.application.command.UpdateDriverHandler;
 import com.logiflow.driver.application.command.invitation.SendInvitationHandler;
+import com.logiflow.driver.application.query.DriverQueries;
 import com.logiflow.driver.controller.error.ApiExceptionHandler;
 import com.logiflow.driver.domain.exception.account.AccountAlreadyActivatedException;
 import com.logiflow.driver.domain.exception.account.EmailAlreadyUsedException;
@@ -12,7 +14,11 @@ import com.logiflow.driver.domain.exception.driver.RegistrationNumberAlreadyUsed
 import com.logiflow.driver.domain.exception.update.DriverBusyException;
 import com.logiflow.driver.domain.exception.update.DriverVersionConflictException;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
+import com.logiflow.driver.domain.model.enums.Availability;
+import com.logiflow.driver.domain.model.enums.VehicleType;
 import com.logiflow.driver.domain.repository.DepotStore;
+import com.logiflow.driver.domain.repository.DriverFilter;
+import com.logiflow.driver.dto.DriverPage;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,6 +27,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -44,9 +52,12 @@ class DriverControllerTest {
     private final CreateDriverHandler create = mock(CreateDriverHandler.class);
     private final UpdateDriverHandler update = mock(UpdateDriverHandler.class);
     private final SendInvitationHandler invite = mock(SendInvitationHandler.class);
+    private final OpenProfileHandler openProfile = mock(OpenProfileHandler.class);
+    private final DriverQueries queries = mock(DriverQueries.class);
 
     private final MockMvc mvc = MockMvcBuilders
-            .standaloneSetup(new DriverController(depots, create, update, invite))
+            .standaloneSetup(new DriverController(
+                    depots, create, update, invite, openProfile, queries))
             .setControllerAdvice(new ApiExceptionHandler(Clock.fixed(NOW, ZoneOffset.UTC)))
             .build();
 
@@ -130,6 +141,61 @@ class DriverControllerTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
 
         verifyNoInteractions(update);
+    }
+
+    @Test
+    void listsDrivers() throws Exception {
+        var filter = new DriverFilter(1, 5, "41235",
+                AccountStatus.SENT, Availability.OFFLINE, VehicleType.CAR);
+        when(queries.list(filter)).thenReturn(
+                DriverPage.of(List.of(driver(AccountStatus.SENT)), filter, 6));
+
+        mvc.perform(get("/api/drivers?page=1&size=5&search= 41235 &accountStatus=SENT"
+                        + "&availability=OFFLINE&vehicleType=CAR"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$.content[0].id").value(DRIVER_ID.toString()))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.totalElements").value(6))
+                .andExpect(jsonPath("$.totalPages").value(2));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "?page=-1", "?size=0", "?size=101", "?page=first",
+            "?accountStatus=ACCEPTED", "?availability=ONLINE", "?vehicleType=TRUCK",
+            "/not-a-uuid"
+    })
+    void refusesInvalidQuery(String query) throws Exception {
+        mvc.perform(get("/api/drivers" + query))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        verifyNoInteractions(queries);
+    }
+
+    @Test
+    void showsADriver() throws Exception {
+        when(queries.detail(DRIVER_ID)).thenReturn(driver(AccountStatus.ACTIVE));
+
+        mvc.perform(get("/api/drivers/" + DRIVER_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(14))
+                .andExpect(jsonPath("$.activity").isEmpty());
+    }
+
+    @Test
+    void findsTheOwnProfileFromTheTokenOnly() throws Exception {
+        when(openProfile.handle("account-1")).thenReturn(driver(AccountStatus.ACTIVE));
+
+        Jwt token = Jwt.withTokenValue("token")
+                .header("alg", "none").subject("account-1").build();
+
+        mvc.perform(get("/api/drivers/me").principal(new JwtAuthenticationToken(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountStatus").value("ACTIVE"));
+
+        verifyNoInteractions(queries);
     }
 
     static Stream<Arguments> failures() {

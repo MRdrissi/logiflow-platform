@@ -20,6 +20,7 @@ from test_delivery_infrastructure import (  # noqa: E402
     request,
     require,
 )
+from test_driver_infrastructure import wait_for_route  # noqa: E402
 
 
 DRIVERS = GATEWAY + "/api/drivers"
@@ -62,6 +63,8 @@ def count_emails(address):
 def run_checks(token):
 
     print("\n=== DRIVER INVITATION ===\n")
+
+    wait_for_route(token)
 
     status, _, raw = request(DRIVERS + "/depots", token)
     require(status == 200, f"Depots: HTTP {status}")

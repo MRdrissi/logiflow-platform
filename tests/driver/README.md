@@ -20,7 +20,7 @@ Authenticate `admin1`, then `driver1`, in the browser.
 | `admin1` | Driver management | 200 |
 | `admin1` | `/api/drivers/me` | 403 |
 | `driver1` | Driver management | 403 |
-| `driver1` | `/api/drivers/me` | 404 until ST-03-02-05 |
+| `driver1` | `/api/drivers/me` | 404, no driver profile |
 
 ```text
 ALL TESTS PASSED: 10/10
@@ -46,3 +46,22 @@ ALL TESTS PASSED: 8/8
 ```
 
 Open the email in [Mailpit](http://localhost:8025) to choose the driver's password.
+
+## Driver list, details and own profile
+
+Same requirements as the previous script.
+
+```powershell
+python -B .\tests\driver\test_driver_profile.py
+```
+
+1. Authenticate `admin1`. The script creates a driver, then checks the search, a filter and the details.
+2. When the script pauses, open the invitation in Mailpit and choose a password.
+3. Press Enter and sign in with the email displayed by the script.
+
+The script then checks that the first access activates the account, and that the driver
+cannot open the list or the details (403).
+
+```text
+ALL TESTS PASSED: 7/7
+```

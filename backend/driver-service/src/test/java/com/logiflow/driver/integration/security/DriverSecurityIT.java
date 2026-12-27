@@ -119,8 +119,8 @@ class DriverSecurityIT {
         );
     }
 
-    // 405 proves that the driver passes the security rules:
-    // the profile endpoint is added in ST-03-02-05.
+    // The mocked database is empty: this error proves that the driver
+    // passes the security rules.
     @Test
     void shouldLetDriverReachOwnProfilePath() throws Exception {
 
@@ -129,7 +129,8 @@ class DriverSecurityIT {
                 ISSUER.sign(withRoles(List.of("DRIVER")).build())
         );
 
-        assertEquals(405, response.statusCode());
+        assertEquals(404, response.statusCode());
+        assertTrue(response.body().contains("DRIVER_NOT_FOUND"));
     }
 
     @Test
@@ -152,6 +153,8 @@ class DriverSecurityIT {
             "/api/drivers/discovery/test, CLIENT",
             "/api/drivers, DRIVER",
             "/api/drivers, CLIENT",
+            "/api/drivers/5d0c4f0e-3f0b-4a53-9d0e-0b8f5a4c7e21, DRIVER",
+            "/api/drivers/5d0c4f0e-3f0b-4a53-9d0e-0b8f5a4c7e21, CLIENT",
             "/api/drivers/me, ADMIN",
             "/api/drivers/me, CLIENT"
     })
