@@ -1,6 +1,7 @@
 package com.logiflow.driver.domain.model;
 
 import com.logiflow.driver.domain.exception.shift.AccountSuspendedException;
+import com.logiflow.driver.domain.exception.shift.DriverOfflineException;
 import com.logiflow.driver.domain.exception.update.DriverBusyException;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
 import com.logiflow.driver.domain.model.enums.Availability;
@@ -69,6 +70,30 @@ public record Driver(
         return availability == Availability.AVAILABLE
                 ? withAvailability(Availability.OFFLINE, null, now)
                 : this;
+    }
+
+    public Driver startRoute(Instant now) {
+
+        if (availability == Availability.OFFLINE) {
+            throw new DriverOfflineException();
+        }
+
+        return availability == Availability.AVAILABLE
+                ? withAvailability(Availability.BUSY, shiftStartedAt, now)
+                : this;
+    }
+
+    public Driver endRoute(Instant now) {
+        return availability == Availability.BUSY
+                ? withAvailability(Availability.AVAILABLE, shiftStartedAt, now)
+                : this;
+    }
+
+    // Ends the shift even during a route. The account stays as it is.
+    public Driver becomeUnavailable(Instant now) {
+        return availability == Availability.OFFLINE
+                ? this
+                : withAvailability(Availability.OFFLINE, null, now);
     }
 
     private Driver withAvailability(
