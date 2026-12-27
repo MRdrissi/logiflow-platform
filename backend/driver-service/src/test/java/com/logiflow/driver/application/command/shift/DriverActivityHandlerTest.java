@@ -5,12 +5,14 @@ import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
 import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.repository.DriverStore;
+import com.logiflow.driver.domain.service.DriverEvents;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static com.logiflow.driver.DriverFixtures.*;
@@ -23,8 +25,11 @@ class DriverActivityHandlerTest {
 
     private final DriverStore drivers = mock(DriverStore.class);
 
-    private final DriverActivityHandler handler = new DriverActivityHandler(drivers,
-            TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final DriverEvents events = mock(DriverEvents.class);
+
+    private final DriverActivityHandler handler = new DriverActivityHandler(
+            new AvailabilityChange(drivers, events, Clock.fixed(NOW, ZoneOffset.UTC)),
+            TransactionOperations.withoutTransaction());
 
     private void stored(Availability availability) {
         when(drivers.lock(DRIVER_ID)).thenReturn(Optional.of(
@@ -32,7 +37,7 @@ class DriverActivityHandlerTest {
     }
 
     @Test
-    void savesEveryChange() {
+    void savesAndPublishesEveryChange() {
 
         stored(Availability.AVAILABLE);
         Driver busy = handler.routeStarted(DRIVER_ID);
@@ -45,18 +50,20 @@ class DriverActivityHandlerTest {
         assertEquals(Availability.AVAILABLE, available.availability());
         assertEquals(Availability.OFFLINE, offline.availability());
 
-        verify(drivers).update(busy);
-        verify(drivers).update(available);
-        verify(drivers).update(offline);
+        for (Driver changed : List.of(busy, available, offline)) {
+            verify(drivers).update(changed);
+            verify(events).availabilityChanged(changed, NOW);
+        }
     }
 
     @Test
-    void savesNothingWhenNothingChanges() {
+    void savesAndPublishesNothingWhenNothingChanges() {
 
         stored(Availability.BUSY);
         handler.routeStarted(DRIVER_ID);
 
         verify(drivers, never()).update(any());
+        verifyNoInteractions(events);
     }
 
     @Test

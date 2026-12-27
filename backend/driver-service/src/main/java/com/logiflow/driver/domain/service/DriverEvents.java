@@ -10,4 +10,6 @@ public interface DriverEvents {
     void created(Driver driver, Instant occurredAt);
 
     void updated(Driver driver, Instant occurredAt);
+
+    void availabilityChanged(Driver driver, Instant occurredAt);
 }

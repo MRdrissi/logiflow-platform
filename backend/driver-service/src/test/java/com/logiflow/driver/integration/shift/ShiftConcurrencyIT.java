@@ -10,6 +10,7 @@ import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
 import com.logiflow.driver.domain.repository.DepotStore;
 import com.logiflow.driver.domain.repository.DriverStore;
+import com.logiflow.driver.domain.service.DriverEvents;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.util.UUID;
@@ -56,6 +58,10 @@ class ShiftConcurrencyIT {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    // These tests commit: no message may stay in the queue.
+    @MockitoBean
+    private DriverEvents events;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final UUID id = UUID.randomUUID();

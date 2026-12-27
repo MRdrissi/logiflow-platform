@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.UUID;
 
-// The message commits or rolls back with the profile.
+// The message commits or rolls back with the driver.
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
 public class DriverEventPublisher implements DriverEvents {
@@ -56,6 +56,11 @@ public class DriverEventPublisher implements DriverEvents {
     @Override
     public void updated(Driver driver, Instant occurredAt) {
         publish("DriverUpdated", driver, occurredAt);
+    }
+
+    @Override
+    public void availabilityChanged(Driver driver, Instant occurredAt) {
+        publish("DriverAvailabilityChanged", driver, occurredAt);
     }
 
     private void publish(String type, Driver driver, Instant occurredAt) {

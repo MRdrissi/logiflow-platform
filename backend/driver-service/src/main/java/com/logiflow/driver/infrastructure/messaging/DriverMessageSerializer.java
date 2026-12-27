@@ -3,6 +3,7 @@ package com.logiflow.driver.infrastructure.messaging;
 import com.logiflow.driver.domain.model.Depot;
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.Vehicle;
+import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
 
 import org.springframework.stereotype.Component;
@@ -36,13 +37,16 @@ class DriverMessageSerializer {
         ));
     }
 
+    // Every event carries the complete state, so the latest version is always enough.
     // The email, the account and its status are never published.
     private record Payload(
             String firstName,
             String lastName,
             String phoneNumber,
             Depot depot,
-            VehiclePayload vehicle
+            VehiclePayload vehicle,
+            Availability availability,
+            Instant shiftStartedAt
     ) {
 
         static Payload of(Driver driver) {
@@ -56,7 +60,9 @@ class DriverMessageSerializer {
                     driver.depot(),
                     new VehiclePayload(vehicle.type(), vehicle.brand(), vehicle.model(),
                             vehicle.registrationNumber(),
-                            Vehicle.MAX_WEIGHT_KG, Vehicle.MAX_VOLUME_M3));
+                            Vehicle.MAX_WEIGHT_KG, Vehicle.MAX_VOLUME_M3),
+                    driver.availability(),
+                    driver.shiftStartedAt());
         }
     }
 

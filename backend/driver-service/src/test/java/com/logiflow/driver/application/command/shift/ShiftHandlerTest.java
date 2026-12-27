@@ -6,6 +6,7 @@ import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
 import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.repository.DriverStore;
+import com.logiflow.driver.domain.service.DriverEvents;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionOperations;
@@ -23,8 +24,11 @@ class ShiftHandlerTest {
 
     private final DriverStore drivers = mock(DriverStore.class);
 
+    private final DriverEvents events = mock(DriverEvents.class);
+
     private final ShiftHandler handler = new ShiftHandler(drivers,
-            TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC));
+            new AvailabilityChange(drivers, events, Clock.fixed(NOW, ZoneOffset.UTC)),
+            TransactionOperations.withoutTransaction());
 
     private void stored(Driver driver) {
         when(drivers.findByAccount("account-1")).thenReturn(Optional.of(driver));
@@ -32,19 +36,21 @@ class ShiftHandlerTest {
     }
 
     @Test
-    void savesTheStartAndTheEnd() {
+    void savesAndPublishesTheStartAndTheEnd() {
 
         stored(driver(AccountStatus.ACTIVE));
         Driver started = handler.start("account-1");
 
         assertEquals(NOW, started.shiftStartedAt());
         verify(drivers).update(started);
+        verify(events).availabilityChanged(started, NOW);
 
         stored(started);
         Driver ended = handler.end("account-1");
 
         assertEquals(Availability.OFFLINE, ended.availability());
         verify(drivers).update(ended);
+        verify(events).availabilityChanged(ended, NOW);
     }
 
     @Test
@@ -59,12 +65,13 @@ class ShiftHandlerTest {
     }
 
     @Test
-    void savesNothingWhenNothingChanges() {
+    void savesAndPublishesNothingWhenNothingChanges() {
 
         stored(onShift(AccountStatus.ACTIVE, Availability.AVAILABLE));
 
         assertEquals(1, handler.start("account-1").version());
         verify(drivers, never()).update(any());
+        verifyNoInteractions(events);
     }
 
     @Test

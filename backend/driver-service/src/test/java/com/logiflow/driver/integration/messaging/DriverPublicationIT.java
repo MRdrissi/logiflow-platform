@@ -3,6 +3,8 @@ package com.logiflow.driver.integration.messaging;
 import com.logiflow.driver.application.command.CreateDriverHandler;
 import com.logiflow.driver.application.command.UpdateDriverHandler;
 import com.logiflow.driver.application.command.invitation.SendInvitationHandler;
+import com.logiflow.driver.application.command.shift.DriverActivityHandler;
+import com.logiflow.driver.application.command.shift.ShiftHandler;
 import com.logiflow.driver.domain.command.CreateDriver;
 import com.logiflow.driver.domain.command.UpdateDriver;
 import com.logiflow.driver.domain.exception.account.EmailAlreadyUsedException;
@@ -11,6 +13,7 @@ import com.logiflow.driver.domain.exception.update.DriverVersionConflictExceptio
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.Vehicle;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
+import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.service.DriverAccounts;
@@ -23,6 +26,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionOperations;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -32,6 +36,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -65,6 +70,15 @@ class DriverPublicationIT {
 
     @Autowired
     private SendInvitationHandler invite;
+
+    @Autowired
+    private ShiftHandler shifts;
+
+    @Autowired
+    private DriverActivityHandler activity;
+
+    @Autowired
+    private TransactionOperations transactions;
 
     @Autowired
     private DriverStore drivers;
@@ -126,6 +140,7 @@ class DriverPublicationIT {
         assertEquals("+212600000004", last.at("/payload/phoneNumber").asString());
         assertEquals("SALE", last.at("/payload/depot/code").asString());
         assertEquals(500, last.at("/payload/vehicle/maxWeightKg").asInt());
+        assertEquals("OFFLINE", last.at("/payload/availability").asString());
         assertFalse(last.toString().contains(email()), "The email must not be published");
     }
 
@@ -203,6 +218,56 @@ class DriverPublicationIT {
         assertThrows(EmailAlreadyUsedException.class, () -> create.handle(newDriver()));
 
         assertEquals(0, messages().size());
+    }
+
+    @Test
+    void shouldPublishOneMessagePerAvailabilityChange() throws SQLException {
+
+        Driver created = create.handle(newDriver());
+        String accountId = drivers.findAccountId(created.id()).orElseThrow();
+
+        Driver started = shifts.start(accountId);
+        shifts.start(accountId);
+        activity.routeStarted(created.id());
+        activity.routeEnded(created.id());
+        shifts.end(accountId);
+
+        List<JsonNode> messages = messages();
+
+        assertEquals(List.of(1, 2, 3, 4, 5), messages.stream()
+                .map(message -> message.at("/aggregate/version").asInt()).toList());
+
+        List<JsonNode> changes = messages.subList(1, 5);
+
+        assertTrue(changes.stream().allMatch(message ->
+                "DriverAvailabilityChanged".equals(message.get("type").asString())));
+        assertEquals(List.of("AVAILABLE", "BUSY", "AVAILABLE", "OFFLINE"), changes.stream()
+                .map(message -> message.at("/payload/availability").asString()).toList());
+
+        assertEquals(started.shiftStartedAt(), Instant.parse(
+                changes.get(1).at("/payload/shiftStartedAt").asString()));
+        assertTrue(changes.get(3).at("/payload/shiftStartedAt").isNull());
+
+        // The latest message is enough to know the whole driver.
+        assertEquals("+212600000003", changes.get(3).at("/payload/phoneNumber").asString());
+        assertEquals(plate(), changes.get(3)
+                .at("/payload/vehicle/registrationNumber").asString());
+    }
+
+    @Test
+    void shouldPublishNothingForARolledBackAvailability() throws SQLException {
+
+        Driver created = create.handle(newDriver());
+        shifts.start(drivers.findAccountId(created.id()).orElseThrow());
+
+        transactions.executeWithoutResult(status -> {
+            activity.routeStarted(created.id());
+            status.setRollbackOnly();
+        });
+
+        assertEquals(Availability.AVAILABLE,
+                drivers.find(created.id()).orElseThrow().availability());
+        assertEquals(2, messages().size());
     }
 
     private String email() {

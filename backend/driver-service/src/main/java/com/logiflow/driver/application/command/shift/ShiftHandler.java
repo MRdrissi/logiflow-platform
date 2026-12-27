@@ -7,33 +7,36 @@ import com.logiflow.driver.domain.repository.DriverStore;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
 
-import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
-import java.util.function.UnaryOperator;
+import java.util.function.BiFunction;
 
 // Only the driver starts or ends a shift. Closing the application changes nothing.
 @Service
 public class ShiftHandler {
 
     private final DriverStore drivers;
+    private final AvailabilityChange availability;
     private final TransactionOperations transactions;
-    private final Clock clock;
 
-    public ShiftHandler(DriverStore drivers, TransactionOperations transactions, Clock clock) {
+    ShiftHandler(
+            DriverStore drivers, AvailabilityChange availability,
+            TransactionOperations transactions
+    ) {
         this.drivers = drivers;
+        this.availability = availability;
         this.transactions = transactions;
-        this.clock = clock;
     }
 
     public Driver start(String accountId) {
-        return change(accountId, driver -> driver.startShift(clock.instant()));
+        return change(accountId, Driver::startShift);
     }
 
     public Driver end(String accountId) {
-        return change(accountId, driver -> driver.endShift(clock.instant()));
+        return change(accountId, Driver::endShift);
     }
 
-    private Driver change(String accountId, UnaryOperator<Driver> operation) {
+    private Driver change(String accountId, BiFunction<Driver, Instant, Driver> operation) {
         return transactions.execute(status -> {
 
             // Like the profile, this can be the first access of the driver.
@@ -42,15 +45,7 @@ public class ShiftHandler {
             UUID id = drivers.findByAccount(accountId)
                     .orElseThrow(DriverNotFoundException::new).id();
 
-            // The state is read again under the lock.
-            Driver current = drivers.lock(id).orElseThrow(DriverNotFoundException::new);
-            Driver changed = operation.apply(current);
-
-            if (!changed.equals(current)) {
-                drivers.update(changed);
-            }
-
-            return changed;
+            return availability.apply(id, operation);
         });
     }
 }
