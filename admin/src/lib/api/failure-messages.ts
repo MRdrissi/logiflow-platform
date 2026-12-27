@@ -14,9 +14,9 @@ export const failureMessages: Record<GatewayFailure, string> = {
     "not-found":
         "The requested information was not found.",
     "email-used":
-        "This email address is already used by another account.",
+        "This email address is already used.",
     "registration-used":
-        "This registration number is already used by another driver.",
+        "This license plate is already used.",
     "version-conflict":
         "This driver has changed. Reload the details before editing.",
     "driver-busy":

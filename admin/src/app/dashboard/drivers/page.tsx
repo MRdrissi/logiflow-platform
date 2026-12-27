@@ -3,6 +3,10 @@ import { Suspense } from "react";
 import { Truck } from "lucide-react";
 
 import {
+    DriverHeading,
+} from "@/components/drivers/driver-heading";
+
+import {
     DriverTable,
 } from "@/components/drivers/driver-table";
 
@@ -27,6 +31,7 @@ import {
 } from "@/components/ui/loading-state";
 
 import {
+    listDepots,
     listDrivers,
 } from "@/lib/api/driver-queries";
 
@@ -107,6 +112,18 @@ async function DriverList({ search }: { search: DriverSearch }) {
     );
 }
 
+async function Heading() {
+    const depots = await loadOrFailure(listDepots());
+
+    return (
+        <DriverHeading
+            depots={typeof depots === "string"
+                ? failureMessages[depots]
+                : depots}
+        />
+    );
+}
+
 function emptyMessage(
     result: DriverPage,
     search: DriverSearch
@@ -127,9 +144,11 @@ async function DriversContent({ searchParams }: DriversProps) {
 
     return (
         <section data-full-width>
-            <h1 className="page-title">
-                Drivers
-            </h1>
+            <Suspense
+                fallback={<h1 className="page-title">Drivers</h1>}
+            >
+                <Heading />
+            </Suspense>
 
             <DriverToolbar search={search} />
 

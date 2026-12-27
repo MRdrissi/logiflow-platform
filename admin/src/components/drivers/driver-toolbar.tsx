@@ -24,7 +24,7 @@ export function DriverToolbar({
                 path={DRIVERS_PAGE}
                 entries={driverSearchEntries(search)}
                 text={search.search}
-                label="Search by name, email, phone or registration"
+                label="Search by name, email, phone or license plate"
                 maxLength={254}
             />
 

@@ -6,6 +6,8 @@ import { useRef, type FormEvent, type ReactNode } from "react";
 
 import { SlidersHorizontal, X } from "lucide-react";
 
+import { Modal } from "@/components/ui/modal";
+
 /** The window of the advanced filters. The caller holds their draft. */
 export function FilterDialog({
   path,
@@ -70,40 +72,13 @@ export function FilterDialog({
                 )}
             </div>
 
-            <dialog
+            <Modal
                 ref={dialog}
-                aria-labelledby="advanced-filters-title"
-                className="m-auto w-[calc(100%-32px)] max-w-lg
-                           rounded-xl border border-border
-                           bg-surface p-6 text-foreground
-                           backdrop:bg-foreground/50"
+                titleId="advanced-filters-title"
+                title="Advanced filters"
+                onClose={close}
             >
                 <Form action={path} onSubmit={submit}>
-                    <div className="flex items-center justify-between">
-                        <h2
-                            id="advanced-filters-title"
-                            className="section-title"
-                        >
-                            Advanced filters
-                        </h2>
-
-                        <button
-                            type="button"
-                            onClick={close}
-                            className="flex size-10 items-center
-                                       justify-center rounded-full
-                                       text-muted hover:bg-background"
-                        >
-                            <X
-                                size={24}
-                                strokeWidth={2}
-                                aria-hidden="true"
-                            />
-
-                            <span className="sr-only">Close</span>
-                        </button>
-                    </div>
-
                     {children}
 
                     <div className="mt-8 flex flex-wrap
@@ -133,7 +108,7 @@ export function FilterDialog({
                         </button>
                     </div>
                 </Form>
-            </dialog>
+            </Modal>
         </>
     );
 }
