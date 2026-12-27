@@ -16,6 +16,7 @@ import '../widgets/delivery_list_card.dart';
 class MyDeliveriesScreen extends StatefulWidget {
   final DeliveryRepository deliveries;
   final DeliveryTab initialTab;
+  final int deliveryRevision;
   final Future<void> Function(Delivery delivery) onViewDelivery;
 
   const MyDeliveriesScreen({
@@ -23,6 +24,7 @@ class MyDeliveriesScreen extends StatefulWidget {
     required this.deliveries,
     required this.onViewDelivery,
     this.initialTab = DeliveryTab.all,
+    this.deliveryRevision = 0,
   });
 
   @override
@@ -60,6 +62,12 @@ class _MyDeliveriesScreenState extends State<MyDeliveriesScreen> {
       _expandedId = null;
       _search.clear();
       _start();
+    } else if (oldWidget.deliveryRevision != widget.deliveryRevision) {
+      // Invalidate the old rows after cancellation, keeping search and filters.
+      _expandedId = null;
+      if (_list.phase != DeliveryListPhase.invalidSearch) {
+        unawaited(_list.applyFilters(_list.filters));
+      }
     }
   }
 
