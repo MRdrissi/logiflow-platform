@@ -27,3 +27,21 @@ ALL TESTS PASSED: 10/10
 ```
 
 Access tokens are never printed or stored.
+
+## Driver invitation
+
+Requires `DRIVER_SERVICE_CLIENT_SECRET` in `.env`, Keycloak and Mailpit.
+
+```powershell
+python -B .\tests\driver\test_driver_invitation.py
+```
+
+Authenticate `admin1`. The script creates a new test driver through the Gateway, then checks
+the invitation email, both duplicate email cases (409) and a second invitation.
+The test driver stays in Oracle and Keycloak.
+
+```text
+ALL TESTS PASSED: 6/6
+```
+
+Open the email in [Mailpit](http://localhost:8025) to choose the driver's password.

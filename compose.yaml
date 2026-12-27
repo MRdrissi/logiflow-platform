@@ -114,6 +114,8 @@ services:
       ORACLE_DRIVER_JDBC_URL: jdbc:oracle:thin:@//oracle-db:1521/FREEPDB1
       ORACLE_DRIVER_USERNAME: LOGIFLOW_DRIVER
       ORACLE_DRIVER_PASSWORD: ${ORACLE_DRIVER_PASSWORD:?set ORACLE_DRIVER_PASSWORD in .env}
+      DRIVER_SERVICE_CLIENT_SECRET: ${DRIVER_SERVICE_CLIENT_SECRET:?set DRIVER_SERVICE_CLIENT_SECRET in .env}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:${KEYCLOAK_PORT:-6061}
       KEYCLOAK_ISSUER_URI: "http://${KEYCLOAK_HOST:-localhost}:${KEYCLOAK_PORT:-6061}/realms/smartdelivery"
       KEYCLOAK_JWK_SET_URI: "http://keycloak:6061/realms/smartdelivery/protocol/openid-connect/certs"
     ports:
@@ -127,6 +129,10 @@ services:
         condition: service_healthy
       oracle-init:
         condition: service_completed_successfully
+      keycloak-init:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
     healthcheck:
       test: [ "CMD", "curl", "-fsS", "http://localhost:6066/actuator/health" ]
       interval: 10s
@@ -218,6 +224,14 @@ services:
       retries: 12
       start_period: 60s
 
+  # Local mailbox: receives the invitations and never forwards them.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+    networks:
+      - sda-net
+
   keycloak-init:
     image: quay.io/keycloak/keycloak:26.8.2
     entrypoint: ["/bin/bash", "/opt/keycloak/scripts/sync-realm.sh"]
@@ -227,6 +241,7 @@ services:
       KC_CLI_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
 
       NEXTJS_ADMIN_CLIENT_SECRET: ${NEXTJS_ADMIN_CLIENT_SECRET:?set NEXTJS_ADMIN_CLIENT_SECRET in .env}
+      DRIVER_SERVICE_CLIENT_SECRET: ${DRIVER_SERVICE_CLIENT_SECRET:?set DRIVER_SERVICE_CLIENT_SECRET in .env}
 
       KEYCLOAK_TEST_CLIENT_PASSWORD: ${KEYCLOAK_TEST_CLIENT_PASSWORD:-}
       KEYCLOAK_TEST_CLIENT2_PASSWORD: ${KEYCLOAK_TEST_CLIENT2_PASSWORD:-}

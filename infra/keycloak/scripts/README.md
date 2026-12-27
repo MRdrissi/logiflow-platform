@@ -45,6 +45,9 @@ automatic synchronization.
 
 - Imports missing realm resources using `SKIP`.
 - Updates the login theme and Flutter Web redirect URIs.
+- Sends emails to the local Mailpit mailbox.
+- Gives the `driver-service` service account the `manage-users` role only,
+  and its client the `kc-admin-api` scope required since Keycloak 26.8.2.
 - Initializes missing test user passwords.
 - Preserves existing credentials and persistent data.
 - Exits after synchronization without restarting continuously.
@@ -66,6 +69,9 @@ Required `.env` variables:
 - `KEYCLOAK_TEST_CLIENT_PASSWORD`
 - `KEYCLOAK_TEST_DRIVER_PASSWORD`
 - `KEYCLOAK_TEST_ADMIN_PASSWORD`
+
+- `DRIVER_SERVICE_CLIENT_SECRET`: at least 32 characters among
+  letters, digits, `_` and `-`
 
 Optional `.env` variable:
 

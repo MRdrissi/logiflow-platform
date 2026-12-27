@@ -1,0 +1,84 @@
+package com.logiflow.driver.domain.model;
+
+import com.logiflow.driver.domain.model.enums.AccountStatus;
+import com.logiflow.driver.domain.model.enums.Availability;
+
+import java.time.Instant;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+public record Driver(
+        UUID id,
+        Identity identity,
+        Depot depot,
+        Vehicle vehicle,
+        AccountStatus accountStatus,
+        Availability availability,
+        int version,
+        Instant createdAt,
+        Instant updatedAt
+) {
+
+    public static Driver create(
+            UUID id, Identity identity, Depot depot, Vehicle vehicle, Instant now
+    ) {
+        return new Driver(id, identity, depot, vehicle,
+                AccountStatus.PENDING, Availability.OFFLINE, 1, now, now);
+    }
+
+    public record Identity(
+            String firstName,
+            String lastName,
+            String email,
+            String phoneNumber
+    ) {
+
+        // Keycloak refuses these characters in names.
+        private static final Pattern FORBIDDEN_IN_NAMES =
+                Pattern.compile("[<>&\"$%!#?§;*~/\\\\|^=\\[\\]{}()\\p{Cntrl}]");
+
+        private static final Pattern EMAIL = Pattern.compile(
+                "[a-z0-9._%+'-]{1,64}@[a-z0-9-]+(\\.[a-z0-9-]+)+");
+
+        private static final Pattern PHONE_NUMBER =
+                Pattern.compile("\\+[0-9]{8,15}");
+
+        public Identity {
+
+            firstName = requireName(firstName, "Invalid first name");
+            lastName = requireName(lastName, "Invalid last name");
+
+            email = requireText(email, 254, "Invalid email")
+                    .toLowerCase(Locale.ROOT);
+
+            if (!EMAIL.matcher(email).matches()) {
+                throw new IllegalArgumentException("Invalid email");
+            }
+
+            if (phoneNumber == null || !PHONE_NUMBER.matcher(phoneNumber).matches()) {
+                throw new IllegalArgumentException("Invalid phone number");
+            }
+        }
+
+        private static String requireName(String value, String message) {
+
+            String name = requireText(value, 100, message);
+
+            if (FORBIDDEN_IN_NAMES.matcher(name).find()) {
+                throw new IllegalArgumentException(message);
+            }
+
+            return name;
+        }
+    }
+
+    static String requireText(String value, int maxLength, String message) {
+
+        if (value == null || value.isBlank() || value.strip().length() > maxLength) {
+            throw new IllegalArgumentException(message);
+        }
+
+        return value.strip();
+    }
+}
