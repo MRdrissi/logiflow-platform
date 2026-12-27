@@ -50,7 +50,7 @@ public class SecurityConfig {
                                 "/actuator/health/readiness"
                         ).permitAll()
 
-                        .requestMatchers("/api/drivers/me")
+                        .requestMatchers("/api/drivers/me/**")
                         .hasRole("DRIVER")
                         .requestMatchers("/api/drivers/**")
                         .hasRole("ADMIN")

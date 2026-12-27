@@ -22,7 +22,7 @@ public interface DriverStore {
     // Reserves the driver until the end of the current transaction.
     Optional<Driver> lock(UUID id);
 
-    // Saves the profile and its account status. The caller holds the lock.
+    // Saves the profile, its account status and the shift. The caller holds the lock.
     void update(Driver driver);
 
     Optional<String> findAccountId(UUID id);

@@ -6,6 +6,7 @@ import com.logiflow.driver.domain.model.Depot;
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.Vehicle;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
+import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
 
 import java.math.BigDecimal;
@@ -60,9 +61,12 @@ public final class DriverFixtures {
     }
 
     public static Driver driver(AccountStatus status) {
-        Driver driver = Driver.create(DRIVER_ID, IDENTITY, RABAT, VEHICLE, NOW);
-        return new Driver(driver.id(), driver.identity(), driver.depot(), driver.vehicle(),
-                status, driver.availability(), driver.version(),
-                driver.createdAt(), driver.updatedAt());
+        return new Driver(DRIVER_ID, IDENTITY, RABAT, VEHICLE,
+                status, Availability.OFFLINE, null, 1, NOW, NOW);
+    }
+
+    public static Driver onShift(AccountStatus status, Availability availability) {
+        return new Driver(DRIVER_ID, IDENTITY, RABAT, VEHICLE,
+                status, availability, NOW, 1, NOW, NOW);
     }
 }

@@ -5,6 +5,7 @@ import com.logiflow.driver.domain.exception.account.EmailAlreadyUsedException;
 import com.logiflow.driver.domain.exception.account.IdentityServiceUnavailableException;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.driver.RegistrationNumberAlreadyUsedException;
+import com.logiflow.driver.domain.exception.shift.AccountSuspendedException;
 import com.logiflow.driver.domain.exception.update.DriverBusyException;
 import com.logiflow.driver.domain.exception.update.DriverVersionConflictException;
 import com.logiflow.driver.dto.ApiError;
@@ -99,6 +100,14 @@ public class ApiExceptionHandler {
             DriverBusyException exception, HttpServletRequest request
     ) {
         return error(HttpStatus.CONFLICT, "DRIVER_BUSY",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(AccountSuspendedException.class)
+    public ResponseEntity<ApiError> accountSuspended(
+            AccountSuspendedException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "ACCOUNT_SUSPENDED",
                 exception.getMessage(), request);
     }
 

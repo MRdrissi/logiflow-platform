@@ -133,6 +133,18 @@ class DriverSecurityIT {
         assertTrue(response.body().contains("DRIVER_NOT_FOUND"));
     }
 
+    // Shift operations accept POST only: 405 proves that the driver passes the security rules.
+    @Test
+    void shouldLetDriverReachShiftPath() throws Exception {
+
+        HttpResponse<String> response = request(
+                "/api/drivers/me/shift/start",
+                ISSUER.sign(withRoles(List.of("DRIVER")).build())
+        );
+
+        assertEquals(405, response.statusCode());
+    }
+
     @Test
     void shouldPermitHealthWithoutToken() throws Exception {
 
@@ -156,7 +168,9 @@ class DriverSecurityIT {
             "/api/drivers/5d0c4f0e-3f0b-4a53-9d0e-0b8f5a4c7e21, DRIVER",
             "/api/drivers/5d0c4f0e-3f0b-4a53-9d0e-0b8f5a4c7e21, CLIENT",
             "/api/drivers/me, ADMIN",
-            "/api/drivers/me, CLIENT"
+            "/api/drivers/me, CLIENT",
+            "/api/drivers/me/shift/start, ADMIN",
+            "/api/drivers/me/shift/end, CLIENT"
     })
     void shouldRejectIncorrectRole(String endpoint, String role)
             throws Exception {

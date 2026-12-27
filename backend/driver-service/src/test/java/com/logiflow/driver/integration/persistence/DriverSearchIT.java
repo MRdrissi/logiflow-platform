@@ -92,7 +92,8 @@ class DriverSearchIT {
 
         drivers.linkAccount(youssef.id(), UUID.randomUUID().toString());
         drivers.markInvitationSent(youssef.id());
-        jdbcTemplate.update("UPDATE DRIVERS SET AVAILABILITY = 'AVAILABLE' WHERE DRIVER_ID IN (?, ?)",
+        jdbcTemplate.update("UPDATE DRIVERS SET AVAILABILITY = 'AVAILABLE', "
+                        + "SHIFT_STARTED_AT = SYSTIMESTAMP WHERE DRIVER_ID IN (?, ?)",
                 youssef.id().toString(), adam.id().toString());
 
         assertPage(filter(AccountStatus.SENT, null), 1, youssef);

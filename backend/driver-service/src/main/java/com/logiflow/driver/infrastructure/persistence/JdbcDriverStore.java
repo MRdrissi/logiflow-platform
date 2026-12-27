@@ -101,6 +101,8 @@ public class JdbcDriverStore implements DriverStore {
                 VEHICLE_MODEL = ?,
                 REGISTRATION_NUMBER = ?,
                 ACCOUNT_STATUS = ?,
+                AVAILABILITY = ?,
+                SHIFT_STARTED_AT = ?,
                 PROFILE_VERSION = ?,
                 UPDATED_AT = ?
             WHERE DRIVER_ID = ?
@@ -267,10 +269,14 @@ public class JdbcDriverStore implements DriverStore {
                 statement.setString(8, driver.vehicle().model());
                 statement.setString(9, driver.vehicle().registrationNumber());
                 statement.setString(10, driver.accountStatus().name());
-                statement.setInt(11, driver.version());
-                statement.setObject(12, driver.updatedAt().atOffset(ZoneOffset.UTC),
+                statement.setString(11, driver.availability().name());
+                statement.setObject(12, driver.shiftStartedAt() == null
+                                ? null : driver.shiftStartedAt().atOffset(ZoneOffset.UTC),
                         Types.TIMESTAMP_WITH_TIMEZONE);
-                statement.setString(13, driver.id().toString());
+                statement.setInt(13, driver.version());
+                statement.setObject(14, driver.updatedAt().atOffset(ZoneOffset.UTC),
+                        Types.TIMESTAMP_WITH_TIMEZONE);
+                statement.setString(15, driver.id().toString());
             });
         } catch (DataIntegrityViolationException violation) {
             throw translate(violation);
@@ -304,6 +310,10 @@ public class JdbcDriverStore implements DriverStore {
     }
 
     private static Driver mapDriver(ResultSet resultSet) throws SQLException {
+
+        OffsetDateTime shiftStartedAt =
+                resultSet.getObject("SHIFT_STARTED_AT", OffsetDateTime.class);
+
         return new Driver(
                 UUID.fromString(resultSet.getString("DRIVER_ID")),
                 new Driver.Identity(
@@ -319,6 +329,7 @@ public class JdbcDriverStore implements DriverStore {
                         resultSet.getString("REGISTRATION_NUMBER")),
                 AccountStatus.valueOf(resultSet.getString("ACCOUNT_STATUS")),
                 Availability.valueOf(resultSet.getString("AVAILABILITY")),
+                shiftStartedAt == null ? null : shiftStartedAt.toInstant(),
                 resultSet.getInt("PROFILE_VERSION"),
                 resultSet.getObject("CREATED_AT", OffsetDateTime.class).toInstant(),
                 resultSet.getObject("UPDATED_AT", OffsetDateTime.class).toInstant()

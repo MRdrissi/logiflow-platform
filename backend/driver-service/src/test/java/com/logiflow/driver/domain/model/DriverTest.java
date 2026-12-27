@@ -45,10 +45,7 @@ class DriverTest {
     @Test
     void refusesEveryChangeDuringARoute() {
 
-        Driver active = driver(AccountStatus.ACTIVE);
-        Driver busy = new Driver(active.id(), active.identity(), active.depot(),
-                active.vehicle(), active.accountStatus(), Availability.BUSY,
-                active.version(), active.createdAt(), active.updatedAt());
+        Driver busy = onShift(AccountStatus.ACTIVE, Availability.BUSY);
 
         assertThrows(DriverBusyException.class, () -> busy.update(
                 identity(IDENTITY.email(), "+212600000004"), RABAT, VEHICLE, NOW));

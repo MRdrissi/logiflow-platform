@@ -85,7 +85,7 @@ class DriverControllerTest {
         postDriver(REQUEST)
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "/api/drivers/" + DRIVER_ID))
-                .andExpect(jsonPath("$.length()").value(14))
+                .andExpect(jsonPath("$.length()").value(15))
                 .andExpect(jsonPath("$.accountStatus").value("SENT"))
                 .andExpect(jsonPath("$.availability").value("OFFLINE"))
                 .andExpect(jsonPath("$.vehicle.maxWeightKg").value(500))
@@ -180,7 +180,7 @@ class DriverControllerTest {
 
         mvc.perform(get("/api/drivers/" + DRIVER_ID))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(14))
+                .andExpect(jsonPath("$.length()").value(15))
                 .andExpect(jsonPath("$.activity").isEmpty());
     }
 

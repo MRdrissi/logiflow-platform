@@ -1,5 +1,6 @@
 package com.logiflow.driver.domain.model;
 
+import com.logiflow.driver.domain.exception.shift.AccountSuspendedException;
 import com.logiflow.driver.domain.exception.update.DriverBusyException;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
 import com.logiflow.driver.domain.model.enums.Availability;
@@ -16,6 +17,8 @@ public record Driver(
         Vehicle vehicle,
         AccountStatus accountStatus,
         Availability availability,
+        // Null while the driver is offline.
+        Instant shiftStartedAt,
         int version,
         Instant createdAt,
         Instant updatedAt
@@ -25,7 +28,7 @@ public record Driver(
             UUID id, Identity identity, Depot depot, Vehicle vehicle, Instant now
     ) {
         return new Driver(id, identity, depot, vehicle,
-                AccountStatus.PENDING, Availability.OFFLINE, 1, now, now);
+                AccountStatus.PENDING, Availability.OFFLINE, null, 1, now, now);
     }
 
     // Nothing can be edited during a route. The availability never changes here.
@@ -41,7 +44,38 @@ public record Driver(
 
         return new Driver(id, identity, depot, vehicle,
                 newInvitation ? AccountStatus.PENDING : accountStatus,
-                availability, version + 1, createdAt, now);
+                availability, shiftStartedAt, version + 1, createdAt, now);
+    }
+
+    // Repeating the command keeps the first start time.
+    public Driver startShift(Instant now) {
+
+        if (accountStatus == AccountStatus.SUSPENDED) {
+            throw new AccountSuspendedException();
+        }
+
+        return availability == Availability.OFFLINE
+                ? withAvailability(Availability.AVAILABLE, now, now)
+                : this;
+    }
+
+    // Until parcels are tracked, BUSY is the only sign of a route or parcels on board.
+    public Driver endShift(Instant now) {
+
+        if (availability == Availability.BUSY) {
+            throw new DriverBusyException();
+        }
+
+        return availability == Availability.AVAILABLE
+                ? withAvailability(Availability.OFFLINE, null, now)
+                : this;
+    }
+
+    private Driver withAvailability(
+            Availability availability, Instant shiftStartedAt, Instant now
+    ) {
+        return new Driver(id, identity, depot, vehicle, accountStatus,
+                availability, shiftStartedAt, version + 1, createdAt, now);
     }
 
     public record Identity(

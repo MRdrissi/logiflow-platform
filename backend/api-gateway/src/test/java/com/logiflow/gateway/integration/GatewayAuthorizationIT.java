@@ -163,6 +163,7 @@ class GatewayAuthorizationIT {
             "/api/driver/test, DRIVER",
             "/api/admin/test, ADMIN",
             "/api/drivers/me, DRIVER",
+            "/api/drivers/me/shift/start, DRIVER",
             "/api/drivers, ADMIN",
             "/api/drivers/discovery/test, ADMIN"
     })
@@ -205,6 +206,7 @@ class GatewayAuthorizationIT {
             "/api/admin/test, DRIVER",
             "/api/drivers/me, CLIENT",
             "/api/drivers/me, ADMIN",
+            "/api/drivers/me/shift/start, ADMIN",
             "/api/drivers, CLIENT",
             "/api/drivers, DRIVER",
             "/api/drivers/discovery/test, DRIVER"

@@ -21,7 +21,7 @@ from test_delivery_infrastructure import (
 )
 
 
-EXPECTED_CHECKS = 7
+EXPECTED_CHECKS = 10
 
 
 def get(url, token):
@@ -88,6 +88,25 @@ def check_driver(token, driver):
     require((profile["accountStatus"], profile["version"]) == ("ACTIVE", 1),
             f"Unexpected status {profile['accountStatus']}")
     passed("Own profile, account activated", "HTTP 200, ACTIVE")
+
+    shift = DRIVERS + "/me/shift"
+
+    status, started = post(shift + "/start", token)
+    require(status == 200 and started["availability"] == "AVAILABLE"
+            and started["shiftStartedAt"],
+            f"Start of shift: HTTP {status} {started.get('code')}")
+    passed("Shift started", "HTTP 200, AVAILABLE")
+
+    status, repeated = post(shift + "/start", token)
+    require(status == 200 and repeated == started,
+            f"Repeated start: HTTP {status}")
+    passed("Repeated start changes nothing", "HTTP 200, same time")
+
+    status, ended = post(shift + "/end", token)
+    require(status == 200 and ended["availability"] == "OFFLINE"
+            and ended["shiftStartedAt"] is None,
+            f"End of shift: HTTP {status} {ended.get('code')}")
+    passed("Shift ended", "HTTP 200, OFFLINE")
 
     status, _ = get(DRIVERS, token)
     require(status == 403, f"List: HTTP {status}")
