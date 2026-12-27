@@ -7,6 +7,7 @@ import com.logiflow.driver.domain.command.CreateDriver;
 import com.logiflow.driver.domain.command.UpdateDriver;
 import com.logiflow.driver.domain.exception.account.EmailAlreadyUsedException;
 import com.logiflow.driver.domain.exception.account.IdentityServiceUnavailableException;
+import com.logiflow.driver.domain.exception.update.DriverVersionConflictException;
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.Vehicle;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
@@ -35,6 +36,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -135,6 +141,40 @@ class DriverPublicationIT {
 
         assertEquals(created, drivers.find(created.id()).orElseThrow());
         assertEquals(1, messages().size());
+    }
+
+    // The first update still holds the driver when the second one starts:
+    // without the lock, both would read version 1 and succeed.
+    @Test
+    void shouldAcceptOnlyOneOfTwoSimultaneousUpdates() throws Exception {
+
+        Driver created = create.handle(newDriver());
+        CountDownLatch firstIsSaving = new CountDownLatch(1);
+
+        doAnswer(call -> {
+            firstIsSaving.countDown();
+            Thread.sleep(1000);
+            return null;
+        }).when(accounts).updateAccount(any(), any());
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+
+        try {
+            Future<Driver> first = executor.submit(() -> update.handle(
+                    change(created, "+212600000004", "new." + email())));
+            assertTrue(firstIsSaving.await(30, TimeUnit.SECONDS));
+
+            assertThrows(DriverVersionConflictException.class, () -> update.handle(
+                    change(created, "+212600000005", email())));
+
+            assertEquals(2, first.get(30, TimeUnit.SECONDS).version());
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals("+212600000004", drivers.find(created.id())
+                .orElseThrow().identity().phoneNumber());
+        assertEquals(2, messages().size());
     }
 
     @Test

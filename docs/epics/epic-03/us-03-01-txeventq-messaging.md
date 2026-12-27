@@ -4,7 +4,7 @@
 
 Let microservices exchange events reliably through Oracle TxEventQ. A message is published in the same transaction as the business change, applied once by its consumer, retried a limited number of times, then kept in an exception queue.
 
-`delivery-service` publishes its events and provides a reusable consumer. `driver-service` does not exist yet: this user story prepares its schema, queue and subscriber.
+`delivery-service` publishes its events and provides a reusable consumer. This user story also prepares the schema, queue and subscriber of `driver-service`, created in [US-03-02](us-03-02-driver-service.md).
 
 ## 2. Architecture
 
