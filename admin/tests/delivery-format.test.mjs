@@ -17,6 +17,9 @@ import { formatInstant } from "../src/lib/format-instant.ts";
 
 test("labels statuses as in the contract", () => {
     assert.equal(deliveryStatusLabel("REQUESTED"), "Pending");
+    assert.equal(deliveryStatusLabel("SCHEDULED"), "Scheduled");
+    assert.equal(deliveryEventLabel("DeliveryAssigned"), "Driver assigned");
+    assert.equal(deliveryEventLabel("DeliveryReassigned"), "Assignment updated");
     assert.equal(deliveryStatusLabel("CANCELLED"), "Cancelled");
 });
 

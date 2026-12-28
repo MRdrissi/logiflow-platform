@@ -176,7 +176,7 @@ void main() {
         'size': ['2'],
         'tab': ['ACTIVE'],
         'sort': ['createdAt,desc'],
-        'statuses': ['REQUESTED', 'CANCELLED'],
+        'statuses': ['REQUESTED', 'SCHEDULED', 'CANCELLED'],
         'search': ['Salé + A&B'],
         'createdFrom': ['2027-01-10T12:00:00Z'],
         'createdTo': ['2027-01-11T00:00:00Z'],

@@ -122,6 +122,20 @@ class MissionIT {
     }
 
     @Test
+    void shouldEnforceStatusAndRemovalTimeTogether() {
+        UUID delivery = assigned(youssef, "A", 9);
+        String update = "UPDATE MISSIONS SET STATUS = ?, REMOVED_AT = ? WHERE DELIVERY_ID = ?";
+        assertThrows(DataIntegrityViolationException.class, () ->
+                jdbcTemplate.update(update, "SCHEDULED", null, delivery.toString()));
+        assertThrows(DataIntegrityViolationException.class, () ->
+                jdbcTemplate.update(update, "ASSIGNED", NOW.atOffset(ZoneOffset.UTC), delivery.toString()));
+        for (String reason : List.of("CANCELLED", "REASSIGNED")) {
+            assertThrows(DataIntegrityViolationException.class, () ->
+                    jdbcTemplate.update(update, reason, null, delivery.toString()));
+        }
+    }
+
+    @Test
     void shouldRefuseTwoCurrentMissionsForOneDelivery() {
 
         UUID delivery = assigned(youssef, "A", 9);

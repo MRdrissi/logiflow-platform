@@ -1,8 +1,10 @@
 package com.logiflow.delivery.infrastructure.messaging.publisher;
 
+import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
+import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
@@ -14,6 +16,8 @@ import com.logiflow.delivery.infrastructure.messaging.MessageEnvelope;
 import org.springframework.stereotype.Component;
 
 import tools.jackson.databind.json.JsonMapper;
+
+import java.util.UUID;
 
 // Published format, independent of the Event Store format (messaging contract v1).
 @Component
@@ -56,6 +60,18 @@ class DeliveryMessageSerializer {
             );
         }
 
+        if (event instanceof DeliveryAssigned assigned) {
+            var current = assigned.assignment();
+            return new AssignedPayload(current.driverId(), current.routeId());
+        }
+
+        if (event instanceof DeliveryReassigned reassigned) {
+            var previous = reassigned.previousAssignment();
+            var current = reassigned.assignment();
+            return new ReassignedPayload(previous.driverId(), previous.routeId(),
+                    current.driverId(), current.routeId());
+        }
+
         if (event instanceof DeliveryCancelled cancelled) {
             return new CancelledPayload(
                     cancelled.cancellation().reason()
@@ -74,6 +90,11 @@ class DeliveryMessageSerializer {
             Parcel parcel
     ) {
     }
+
+    private record AssignedPayload(UUID driverId, UUID routeId) {}
+
+    private record ReassignedPayload(UUID previousDriverId, UUID previousRouteId,
+                                     UUID driverId, UUID routeId) {}
 
     private record CancelledPayload(CancellationReason reason) {
     }

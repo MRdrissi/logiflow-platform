@@ -1,8 +1,11 @@
 package com.logiflow.delivery.infrastructure.persistence.event;
 
+import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 
 import org.junit.jupiter.api.Test;
 
@@ -191,5 +194,38 @@ class DeliveryEventSerializerTest {
                         )
                 )
         );
+    }
+
+    @Test
+    void assignmentRoundTripsUsingOnlyItsTwoIds() {
+        var pair = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+        var assigned = new DeliveryAssigned(metadata(2, 2), pair);
+        String payload = serializer.serialize(assigned);
+        assertEquals("""
+                {"driverId":"%s","routeId":"%s"}""".formatted(pair.driverId(), pair.routeId()), payload);
+        assertEquals(assigned, serializer.deserialize(assigned.eventType(), assigned.metadata(), payload));
+    }
+
+    @Test
+    void reassignmentRoundTripsBothRoutesWithSchemaTwo() {
+        var first = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+        var next = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+        var event = new DeliveryReassigned(metadata(3, 2), first, next);
+        String payload = serializer.serialize(event);
+        assertEquals(event, serializer.deserialize(event.eventType(), event.metadata(), payload));
+        assertFalse(payload.contains("metadata"));
+    }
+
+    @Test
+    void incompleteOrMalformedAssignmentsCannotBeReplayed() {
+        String pair = """
+                {"driverId":"%s","routeId":"%s"}""".formatted(UUID.randomUUID(), UUID.randomUUID());
+        for (String invalid : new String[]{"null", "{}", "[]", "{", pair.replace("driverId", "other"),
+                pair.replace("routeId", "other"), pair.replaceFirst("[0-9a-f]{8}-", "bad-")}) {
+            assertThrows(IllegalArgumentException.class, () ->
+                    serializer.deserialize(DeliveryAssigned.TYPE, metadata(2, 2), invalid));
+        }
+        assertThrows(IllegalArgumentException.class, () ->
+                serializer.deserialize(DeliveryReassigned.TYPE, metadata(3, 2), pair));
     }
 }

@@ -17,7 +17,7 @@ import {
 
 const DELIVERIES_PATH = "/api/deliveries";
 
-const DELIVERY_STATUSES = ["REQUESTED", "CANCELLED"] as const;
+const DELIVERY_STATUSES = ["REQUESTED", "SCHEDULED", "CANCELLED"] as const;
 
 const CANCELLATION_REASONS = [
     "NO_LONGER_NEEDED",
@@ -29,6 +29,8 @@ const CANCELLATION_REASONS = [
 
 const DELIVERY_EVENT_TYPES = [
     "DeliveryCreated",
+    "DeliveryAssigned",
+    "DeliveryReassigned",
     "DeliveryCancelled",
 ] as const;
 

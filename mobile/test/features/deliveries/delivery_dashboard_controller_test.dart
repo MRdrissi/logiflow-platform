@@ -74,6 +74,26 @@ void main() {
     await pending;
   }
 
+  test('Scheduled deliveries stay active and cancellable', () async {
+    final pending = model.refresh();
+    repo.replies.first.complete(
+      DeliveryPage.fromJson({
+        'content': [
+          {...v2.requested, 'status': 'SCHEDULED', 'version': 2},
+        ],
+        'page': 0,
+        'size': 2,
+        'totalElements': 1,
+        'totalPages': 1,
+      }),
+    );
+    repo.answer(1, []);
+    await pending;
+    final item = model.active.items.single;
+    expect(item.status, DeliveryStatus.scheduled);
+    expect(item.canCancel, isTrue);
+  });
+
   test('Idle, loading and empty are distinct for each section', () async {
     expect(repo.calls, isEmpty);
     expect(model.loading, isFalse);

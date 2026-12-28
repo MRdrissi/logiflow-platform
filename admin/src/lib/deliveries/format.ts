@@ -11,11 +11,14 @@ import { formatInstant } from "../format-instant.ts";
 
 const STATUS_LABELS: Record<DeliveryStatus, string> = {
     REQUESTED: "Pending",
+    SCHEDULED: "Scheduled",
     CANCELLED: "Cancelled",
 };
 
 const EVENT_LABELS: Record<DeliveryEventType, string> = {
     DeliveryCreated: "Delivery created",
+    DeliveryAssigned: "Driver assigned",
+    DeliveryReassigned: "Assignment updated",
     DeliveryCancelled: "Delivery cancelled",
 };
 

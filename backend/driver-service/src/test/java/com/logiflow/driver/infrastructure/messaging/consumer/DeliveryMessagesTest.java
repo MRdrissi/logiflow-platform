@@ -1,0 +1,55 @@
+package com.logiflow.driver.infrastructure.messaging.consumer;
+
+import com.logiflow.driver.infrastructure.messaging.DeliveryEnvelope;
+
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.math.BigDecimal;
+import java.util.Map;
+
+import static com.logiflow.driver.DriverFixtures.*;
+import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.*;
+
+class DeliveryMessagesTest {
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    private DeliveryEnvelope created(Map<String, Object> parcel) {
+        var object = new DeliveryEnvelope(randomUUID(), "DeliveryCreated", 1,
+                new DeliveryEnvelope.Aggregate("Delivery", randomUUID(), 1), NOW, randomUUID(),
+                json.valueToTree(Map.of("reference", MISSION.reference(), "pickup", MISSION.pickup(),
+                        "destination", MISSION.destination(), "parcel", parcel, "extra", "ignored")));
+        return DeliveryEnvelope.parse(json.writeValueAsString(object));
+    }
+
+    @Test
+    void decimalSidesAreMultipliedInCentimetresBeforeConversion() {
+        var envelope = created(Map.of("lengthCm", 12.5, "widthCm", 2.5, "heightCm", 4,
+                "category", "BOOKS", "fragile", true, "weightKg", 0.375));
+        var job = DeliveryMessages.job(envelope);
+        assertEquals(0, new BigDecimal("0.000125").compareTo(job.parcel().volumeM3()));
+        assertTrue(job.parcel().fragile());
+        assertEquals(MISSION.route().date(), job.routeDate());
+    }
+
+    @Test
+    void missingFragilityAndNonPositiveDimensionsAreRejected() {
+        var missing = created(Map.of("lengthCm", 1, "widthCm", 1, "heightCm", 1,
+                "category", "BOOKS", "weightKg", 1));
+        var negative = created(Map.of("lengthCm", -1, "widthCm", -2, "heightCm", 1,
+                "category", "BOOKS", "weightKg", 1, "fragile", false));
+        assertThrows(IllegalArgumentException.class, () -> DeliveryMessages.validate(missing));
+        assertThrows(IllegalArgumentException.class, () -> DeliveryMessages.validate(negative));
+    }
+
+    @Test
+    void unknownTypesAndOutOfContractVersionsAreRejected() {
+        var aggregate = new DeliveryEnvelope.Aggregate("Delivery", randomUUID(), 1);
+        var payload = json.createObjectNode().put("reason", "OTHER");
+        for (String type : new String[]{"DeliveryCancelled", "DeliveryAssigned", "Unrecognized"}) {
+            var envelope = new DeliveryEnvelope(randomUUID(), type, 1, aggregate, NOW, randomUUID(), payload);
+            assertThrows(IllegalArgumentException.class, () -> DeliveryMessages.validate(envelope));
+        }
+    }
+}

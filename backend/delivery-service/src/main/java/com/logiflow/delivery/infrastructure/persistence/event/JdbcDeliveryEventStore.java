@@ -192,7 +192,7 @@ public class JdbcDeliveryEventStore
             throw exception;
         }
 
-        projector.project(snapshot);
+        projector.project(snapshot, history);
         publisher.publish(event);
     }
 
@@ -255,7 +255,7 @@ public class JdbcDeliveryEventStore
                             }
                             current = current.apply(event);
                         }
-                        projector.project(current);
+                        projector.project(current, List.of(event));
                     }
                 });
     }

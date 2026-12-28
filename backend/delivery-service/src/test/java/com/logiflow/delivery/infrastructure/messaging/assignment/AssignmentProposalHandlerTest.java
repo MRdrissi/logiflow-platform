@@ -1,0 +1,86 @@
+package com.logiflow.delivery.infrastructure.messaging.assignment;
+
+import com.logiflow.delivery.domain.command.CancelDelivery;
+import com.logiflow.delivery.domain.event.DeliveryAssigned;
+import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.repository.DeliveryEventStore;
+import com.logiflow.delivery.infrastructure.messaging.MessageEnvelope;
+
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static com.logiflow.delivery.DeliveryFixtures.*;
+import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class AssignmentProposalHandlerTest {
+    private final UUID id = randomUUID();
+    private final UUID driver = randomUUID();
+    private final UUID route = randomUUID();
+    private final UUID correlation = randomUUID();
+    private final Instant now = Instant.parse("2027-01-10T13:00:00Z");
+    private final Delivery requested = Delivery.from(Delivery.create(
+            createCommand(correlation, "client", PICKUP, DESTINATION, PARCEL),
+            id, REFERENCE, PRICE, randomUUID(), now.minusSeconds(10)));
+    private final DeliveryEventStore store = mock(DeliveryEventStore.class);
+    private final AssignmentProposalHandler handler = new AssignmentProposalHandler(
+            store, Clock.fixed(now, ZoneOffset.UTC));
+
+    private MessageEnvelope proposal(int schema) {
+        return new MessageEnvelope(randomUUID(), "DeliveryAssignmentProposed", schema,
+                new MessageEnvelope.Aggregate("Delivery", id, 1), now, correlation,
+                JsonMapper.builder().build().valueToTree(Map.of("driverId", driver, "routeId", route)));
+    }
+
+    @Test
+    void onlyTheFirstProposalAdvancesTheAggregate() {
+        when(store.load(id)).thenReturn(Optional.of(requested));
+        handler.handle(proposal(1));
+        var captured = ArgumentCaptor.forClass(DeliveryAssigned.class);
+        verify(store).append(captured.capture());
+        var event = captured.getValue();
+        assertEquals(driver, event.assignment().driverId());
+        assertEquals(route, event.assignment().routeId());
+        assertEquals(correlation, event.metadata().commandId());
+        assertEquals(2, event.metadata().aggregateVersion());
+        when(store.load(id)).thenReturn(Optional.of(requested.apply(event)));
+        handler.handle(proposal(1));
+        verify(store, times(1)).append(any());
+    }
+
+    @Test
+    void cancellationBeforeTheProposalWins() {
+        var cancelled = requested.apply(requested.cancel(
+                new CancelDelivery(randomUUID(), id, "client", 1, CANCELLATION), randomUUID(), now));
+        when(store.load(id)).thenReturn(Optional.of(cancelled));
+        handler.handle(proposal(1));
+        verify(store, never()).append(any());
+    }
+
+    @Test
+    void acknowledgementIsConsumedWithoutAdvancingTheDelivery() {
+        var payload = JsonMapper.builder().build().valueToTree(Map.of(
+                "driverId", driver, "deliveryId", id, "acknowledgedAt", now.toString()));
+        var mission = new MessageEnvelope.Aggregate("Mission", randomUUID(), 2);
+        handler.handle(new MessageEnvelope(randomUUID(), "DeliveryAcknowledged", 1,
+                mission, now, correlation, payload));
+        assertThrows(IllegalArgumentException.class, () -> handler.handle(new MessageEnvelope(
+                randomUUID(), "DeliveryAcknowledged", 1, mission, now.plusSeconds(1), correlation, payload)));
+        verifyNoInteractions(store);
+    }
+
+    @Test
+    void invalidSchemaNeverReachesTheStore() {
+        assertThrows(IllegalArgumentException.class, () -> handler.handle(proposal(2)));
+        verifyNoInteractions(store);
+    }
+}

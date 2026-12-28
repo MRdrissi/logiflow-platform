@@ -1,11 +1,14 @@
 package com.logiflow.delivery.infrastructure.persistence.event;
 
+import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
+import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
@@ -44,6 +47,19 @@ public class DeliveryEventSerializer {
             return jsonMapper.writeValueAsString(payload);
         }
 
+        if (event instanceof DeliveryAssigned assigned) {
+            var current = assigned.assignment();
+            return jsonMapper.writeValueAsString(new AssignedPayload(
+                    current.driverId(), current.routeId()));
+        }
+
+        if (event instanceof DeliveryReassigned reassigned) {
+            var previous = reassigned.previousAssignment();
+            var current = reassigned.assignment();
+            return jsonMapper.writeValueAsString(new ReassignedPayload(
+                    previous.driverId(), previous.routeId(), current.driverId(), current.routeId()));
+        }
+
         if (event instanceof DeliveryCancelled cancelled) {
 
             DeliveryCancelledPayload payload =
@@ -74,6 +90,25 @@ public class DeliveryEventSerializer {
 
             case DeliveryCreated.TYPE ->
                     deserializeCreated(metadata, payload);
+
+            case DeliveryAssigned.TYPE -> {
+                var data = read(payload, AssignedPayload.class);
+                if (data == null || data.driverId() == null || data.routeId() == null) {
+                    throw new IllegalArgumentException("Incomplete assignment payload");
+                }
+                yield new DeliveryAssigned(metadata, new DeliveryAssignment(data.driverId(), data.routeId()));
+            }
+
+            case DeliveryReassigned.TYPE -> {
+                var data = read(payload, ReassignedPayload.class);
+                if (data == null || data.previousDriverId() == null || data.previousRouteId() == null
+                        || data.driverId() == null || data.routeId() == null) {
+                    throw new IllegalArgumentException("Incomplete reassignment payload");
+                }
+                yield new DeliveryReassigned(metadata,
+                        new DeliveryAssignment(data.previousDriverId(), data.previousRouteId()),
+                        new DeliveryAssignment(data.driverId(), data.routeId()));
+            }
 
             case DeliveryCancelled.TYPE ->
                     deserializeCancelled(metadata, payload);
@@ -148,6 +183,11 @@ public class DeliveryEventSerializer {
             );
         }
     }
+
+    private record AssignedPayload(UUID driverId, UUID routeId) {}
+
+    private record ReassignedPayload(UUID previousDriverId, UUID previousRouteId,
+                                     UUID driverId, UUID routeId) {}
 
     private record DeliveryCancelledPayload(
             CancellationReason reason,

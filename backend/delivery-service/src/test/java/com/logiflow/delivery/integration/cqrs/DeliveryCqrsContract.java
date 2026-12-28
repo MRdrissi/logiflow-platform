@@ -1,5 +1,9 @@
 package com.logiflow.delivery.integration.cqrs;
 
+import com.logiflow.delivery.domain.command.AssignDelivery;
+import com.logiflow.delivery.domain.command.ReassignDelivery;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
+import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
 import com.logiflow.delivery.infrastructure.messaging.publisher.DeliveryEventPublisher;
 import com.logiflow.delivery.infrastructure.persistence.projection.DeliveryProjectionRebuild;
@@ -21,6 +25,7 @@ import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static com.logiflow.delivery.DeliveryFixtures.*;
@@ -45,6 +50,7 @@ abstract class DeliveryCqrsContract {
 
     @Autowired WebApplicationContext context;
     @Autowired DeliveryQuoteStore quotes;
+    @Autowired DeliveryEventStore store;
     @Autowired DeliveryProjectionRebuild replay;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean JwtDecoder decoder;
@@ -232,5 +238,108 @@ abstract class DeliveryCqrsContract {
         assertThrows(IllegalStateException.class, replay::rebuild);
         assertEquals(original, body(mvc.perform(get(BASE + "/" + original.get("id").asString())
                 .with(client)).andExpect(status().isOk())));
+    }
+
+    private DeliveryAssignment assign(UUID id) {
+        var assignment = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+        var delivery = store.load(id).orElseThrow();
+        store.append(delivery.assign(new AssignDelivery(UUID.randomUUID(), id, 1, assignment),
+                UUID.randomUUID(), Instant.now()));
+        return assignment;
+    }
+
+    @Test
+    @Transactional
+    void scheduledDeliveryIsActiveVisibleToItsOwnerAndSafeToReplay() throws Exception {
+        UUID createKey = UUID.randomUUID();
+        String request = order(owner);
+        var created = body(write(BASE, client, createKey, request).andExpect(status().isCreated()));
+        assertFalse(created.has("assignment"));
+        UUID id = UUID.fromString(created.get("id").asString());
+        String path = BASE + "/" + id;
+        var first = assign(id);
+
+        var detail = body(mvc.perform(get(path).with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SCHEDULED"))
+                .andExpect(jsonPath("$.version").value(2))
+                .andExpect(jsonPath("$.assignment.driverId").value(first.driverId().toString()))
+                .andExpect(jsonPath("$.assignment.routeId").value(first.routeId().toString())));
+        mvc.perform(get(BASE).with(client).param("tab", "ACTIVE").param("statuses", "SCHEDULED"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].assignment.driverId").value(first.driverId().toString()));
+        mvc.perform(get(BASE).with(client).param("tab", "HISTORY"))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(path).with(stranger)).andExpect(status().isNotFound());
+        mvc.perform(get(path + "/history").with(stranger)).andExpect(status().isNotFound());
+        mvc.perform(get(path + "/history").with(driver)).andExpect(status().isForbidden());
+        var history = body(mvc.perform(get(path + "/history").with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.events.length()").value(2))
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryAssigned"))
+                .andExpect(jsonPath("$.events[0].status").value("SCHEDULED"))
+                .andExpect(jsonPath("$.events[0].length()").value(4)));
+        assertEquals(created, body(write(BASE, client, createKey, request).andExpect(status().isCreated())));
+        replay.rebuild();
+        assertEquals(detail, body(mvc.perform(get(path).with(client)).andExpect(status().isOk())));
+        assertEquals(history, body(mvc.perform(get(path + "/history").with(client)).andExpect(status().isOk())));
+
+        write(path + "/cancel", client, UUID.randomUUID(), CANCEL)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+        assertEquals(2, store.loadEvents(id).size());
+    }
+
+    @Test
+    @Transactional
+    void reassignmentAndOwnerCancellationKeepAllFourStepsAcrossRebuilds() throws Exception {
+        var created = createOrder();
+        UUID id = UUID.fromString(created.get("id").asString());
+        String path = BASE + "/" + id;
+        var first = assign(id);
+        var second = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+        store.append(store.load(id).orElseThrow().reassign(
+                new ReassignDelivery(UUID.randomUUID(), id, 2, second), UUID.randomUUID(), Instant.now()));
+        assertEquals(first, store.loadAtVersion(id, 2).orElseThrow().assignment());
+        assertEquals(second, store.load(id).orElseThrow().assignment());
+        mvc.perform(get(path).with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignment.driverId").value(second.driverId().toString()))
+                .andExpect(jsonPath("$.assignment.routeId").value(second.routeId().toString()));
+
+        UUID key = UUID.randomUUID();
+        String cancel = CANCEL.replace(":1", ":3");
+        var result = body(write(path + "/cancel", client, key, cancel).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(4)).andExpect(jsonPath("$.status").value("CANCELLED")));
+        assertFalse(result.has("assignment"));
+        assertEquals(created.get("price"), result.get("price"));
+        assertEquals(result, body(write(path + "/cancel", client, key, cancel).andExpect(status().isOk())));
+        mvc.perform(get(BASE).with(client).param("tab", "ACTIVE")).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(BASE).with(client).param("tab", "HISTORY")).andExpect(jsonPath("$.totalElements").value(1));
+        var history = body(mvc.perform(get(path + "/history").with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events.length()").value(4))
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryCancelled"))
+                .andExpect(jsonPath("$.events[1].type").value("DeliveryReassigned"))
+                .andExpect(jsonPath("$.events[1].status").value("SCHEDULED"))
+                .andExpect(jsonPath("$.events[2].type").value("DeliveryAssigned"))
+                .andExpect(jsonPath("$.events[3].type").value("DeliveryCreated"))
+                .andExpect(jsonPath("$.events[*].payload").doesNotExist()));
+        var events = store.loadEvents(id);
+        assertEquals(4, events.size());
+        org.mockito.Mockito.clearInvocations(publisher);
+        replay.rebuild();
+        replay.rebuild();
+        org.mockito.Mockito.verifyNoInteractions(publisher);
+        assertEquals(events, store.loadEvents(id));
+        assertEquals(result, body(mvc.perform(get(path).with(client)).andExpect(status().isOk())));
+        assertEquals(history, body(mvc.perform(get(path + "/history").with(admin)).andExpect(status().isOk())));
+    }
+
+    @Test
+    @Transactional
+    void appendToAStreamWithoutAProjectionRestoresAllSteps() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        jdbc.update("DELETE FROM DELIVERY_READ_MODEL WHERE DELIVERY_ID = ?", id.toString());
+        assign(id);
+        mvc.perform(get(BASE + "/" + id + "/history").with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events.length()").value(2))
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryAssigned"))
+                .andExpect(jsonPath("$.events[1].type").value("DeliveryCreated"));
     }
 }

@@ -125,6 +125,8 @@ class _DeliveryTimelineState extends State<DeliveryTimeline> {
         .where(
           (event) =>
               event.type == 'DeliveryCreated' ||
+              event.type == 'DeliveryAssigned' ||
+              event.type == 'DeliveryReassigned' ||
               event.type == 'DeliveryCancelled',
         )
         .toList(growable: false);
@@ -172,7 +174,12 @@ class _EventRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final cancelled = event.type == 'DeliveryCancelled';
+    final (label, description) = switch (event.type) {
+      'DeliveryAssigned' => ('Scheduled', 'Driver assigned.'),
+      'DeliveryReassigned' => ('Reassigned', 'Delivery assignment updated.'),
+      'DeliveryCancelled' => ('Cancelled', 'Delivery request cancelled.'),
+      _ => ('Confirmed', 'Delivery request created.'),
+    };
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: colors.onSurfaceVariant,
     );
@@ -212,18 +219,13 @@ class _EventRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  cancelled ? 'Cancelled' : 'Confirmed',
+                  label,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 Text(_timestamp(context), style: secondary),
-                Text(
-                  cancelled
-                      ? 'Delivery request cancelled.'
-                      : 'Delivery request created.',
-                  style: secondary,
-                ),
+                Text(description, style: secondary),
               ],
             ),
           ),

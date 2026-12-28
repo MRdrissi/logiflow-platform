@@ -188,6 +188,18 @@ test("rejects IDs that are not UUIDs", () => {
     }
 });
 
+test("parses a scheduled delivery and its assignment history", () => {
+    const scheduled = { ...requested, status: "SCHEDULED", version: 2 };
+    assert.deepEqual(parseDelivery(scheduled), scheduled);
+    const steps = {
+        deliveryId: requested.id,
+        events: ["DeliveryReassigned", "DeliveryAssigned"].map((type, index) => ({
+            type, status: "SCHEDULED", version: 3 - index, occurredAt: requested.updatedAt,
+        })),
+    };
+    assert.deepEqual(parseDeliveryHistory(steps), steps);
+});
+
 test("parses requested and cancelled deliveries", () => {
     assert.deepEqual(parseDelivery(requested), requested);
     assert.deepEqual(parseDelivery(cancelled), cancelled);
