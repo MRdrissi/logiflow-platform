@@ -1,4 +1,4 @@
-package com.logiflow.driver.infrastructure.persistence;
+package com.logiflow.driver.infrastructure.persistence.mission;
 
 import com.logiflow.driver.domain.model.mission.Mission;
 import com.logiflow.driver.domain.model.mission.MissionStatus;
@@ -119,7 +119,7 @@ public class JdbcMissionStore implements MissionStore {
     }
 
     // Both stops have the same columns, with their own prefix.
-    private static Mission.Stop mapStop(ResultSet resultSet, String prefix) throws SQLException {
+    static Mission.Stop mapStop(ResultSet resultSet, String prefix) throws SQLException {
         return new Mission.Stop(
                 new Mission.Address(
                         resultSet.getString(prefix + "_STREET"),
@@ -133,7 +133,7 @@ public class JdbcMissionStore implements MissionStore {
                         instant(resultSet, prefix + "_END_AT")));
     }
 
-    private static Instant instant(ResultSet resultSet, String column) throws SQLException {
+    static Instant instant(ResultSet resultSet, String column) throws SQLException {
 
         OffsetDateTime value = resultSet.getObject(column, OffsetDateTime.class);
 

@@ -10,10 +10,14 @@ import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
 import com.logiflow.driver.domain.model.mission.Mission;
 import com.logiflow.driver.domain.model.mission.MissionStatus;
+import com.logiflow.driver.domain.model.route.Route;
+import com.logiflow.driver.domain.model.route.RouteStop;
+import com.logiflow.driver.domain.model.route.StopType;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 // Data of the contract examples.
@@ -117,6 +121,80 @@ public final class DriverFixtures {
               "assignedAt": "2027-01-10T12:01:00Z",
               "acknowledgedAt": null,
               "removedAt": null
+            }
+            """;
+
+    // The parcel of the mission is on board.
+    public static final Route ROUTE = new Route("RT-038", LocalDate.of(2027, 1, 11), 3, List.of(
+            new RouteStop(1, StopType.PICKUP, MISSION.deliveryId(), MISSION.reference(),
+                    MISSION.pickup(), new BigDecimal("0.5"), new BigDecimal("0.001536"), true,
+                    new BigDecimal("3.2"),
+                    Instant.parse("2027-01-11T10:00:00Z"),
+                    Instant.parse("2027-01-11T10:08:00Z")),
+            new RouteStop(2, StopType.DROP_OFF, MISSION.deliveryId(), MISSION.reference(),
+                    MISSION.destination(), new BigDecimal("0.5"), new BigDecimal("0.001536"), true,
+                    new BigDecimal("8.4"),
+                    Instant.parse("2027-01-11T10:58:00Z"), null)));
+
+    public static final String ROUTE_BODY = """
+            {
+              "reference": "RT-038",
+              "date": "2027-01-11",
+              "version": 3,
+              "completedStops": 1,
+              "totalStops": 2,
+              "remainingDistanceKm": 8.4,
+              "load": {
+                "parcelCount": 1,
+                "weightKg": 0.5,
+                "volumeM3": 0.001536
+              },
+              "stops": [
+                {
+                  "rank": 1,
+                  "type": "PICKUP",
+                  "status": "COMPLETED",
+                  "deliveryId": "a18a512b-7f91-44ac-8f07-c5e29e2db311",
+                  "deliveryReference": "LF-20270110-0042",
+                  "acknowledged": true,
+                  "address": {
+                    "street": "Avenue Mohammed V",
+                    "city": "Rabat",
+                    "postalCode": "10000",
+                    "countryCode": "MA",
+                    "latitude": 34.016,
+                    "longitude": -6.835
+                  },
+                  "timeWindow": {
+                    "startAt": "2027-01-11T09:45:00Z",
+                    "endAt": "2027-01-11T10:15:00Z"
+                  },
+                  "estimatedArrivalAt": "2027-01-11T10:00:00Z",
+                  "completedAt": "2027-01-11T10:08:00Z"
+                },
+                {
+                  "rank": 2,
+                  "type": "DROP_OFF",
+                  "status": "NEXT",
+                  "deliveryId": "a18a512b-7f91-44ac-8f07-c5e29e2db311",
+                  "deliveryReference": "LF-20270110-0042",
+                  "acknowledged": true,
+                  "address": {
+                    "street": "Avenue Hassan II",
+                    "city": "Salé",
+                    "postalCode": null,
+                    "countryCode": "MA",
+                    "latitude": 34.038,
+                    "longitude": -6.807
+                  },
+                  "timeWindow": {
+                    "startAt": "2027-01-11T10:45:00Z",
+                    "endAt": "2027-01-11T11:15:00Z"
+                  },
+                  "estimatedArrivalAt": "2027-01-11T10:58:00Z",
+                  "completedAt": null
+                }
+              ]
             }
             """;
 

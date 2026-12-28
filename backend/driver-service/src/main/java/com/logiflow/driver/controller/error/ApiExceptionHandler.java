@@ -7,6 +7,7 @@ import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.driver.RegistrationNumberAlreadyUsedException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
+import com.logiflow.driver.domain.exception.route.RouteNotFoundException;
 import com.logiflow.driver.domain.exception.shift.AccountSuspendedException;
 import com.logiflow.driver.domain.exception.update.DriverBusyException;
 import com.logiflow.driver.domain.exception.update.DriverVersionConflictException;
@@ -70,6 +71,14 @@ public class ApiExceptionHandler {
             MissionNotFoundException exception, HttpServletRequest request
     ) {
         return error(HttpStatus.NOT_FOUND, "MISSION_NOT_FOUND",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(RouteNotFoundException.class)
+    public ResponseEntity<ApiError> routeNotFound(
+            RouteNotFoundException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.NOT_FOUND, "ROUTE_NOT_FOUND",
                 exception.getMessage(), request);
     }
 

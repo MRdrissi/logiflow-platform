@@ -18,7 +18,7 @@ import java.util.UUID;
 @Service
 public class MissionQueries {
 
-    private static final ZoneId LOCAL_ZONE = ZoneId.of("Africa/Casablanca");
+    static final ZoneId LOCAL_ZONE = ZoneId.of("Africa/Casablanca");
 
     private final DriverStore drivers;
     private final MissionStore missions;
