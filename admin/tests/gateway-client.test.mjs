@@ -63,6 +63,31 @@ test("maps HTTP errors", async (t) => {
     }
 });
 
+test("maps domain errors from their code", async (t) => {
+    const failures = [
+        [400, "VALIDATION_ERROR", "invalid"],
+        [404, "DELIVERY_NOT_FOUND", "not-found"],
+        [400, undefined, "unavailable"],
+        [404, undefined, "unavailable"],
+        [404, "VALIDATION_ERROR", "unavailable"],
+        [500, "INTERNAL_ERROR", "unavailable"],
+    ];
+
+    for (const [status, code, failure] of failures) {
+        const fetchMock = mockFetch(
+            t,
+            async () => Response.json({ status, code }, { status })
+        );
+
+        await assert.rejects(request(), {
+            name: "GatewayError",
+            failure,
+        });
+
+        fetchMock.mock.restore();
+    }
+});
+
 test("reports an unreachable Gateway or a timeout", async (t) => {
     const errors = [
         new TypeError("fetch failed"),

@@ -21,6 +21,8 @@ import 'features/auth/presentation/screens/error_screen.dart';
 import 'features/auth/presentation/screens/access_denied_screen.dart';
 
 import 'features/client/presentation/screens/client_home_screen.dart';
+import 'features/deliveries/data/delivery_api_service.dart';
+import 'features/deliveries/data/delivery_repository.dart';
 import 'features/driver/presentation/screens/driver_home_screen.dart';
 
 class LogiFlowApp extends StatefulWidget {
@@ -42,6 +44,7 @@ class _LogiFlowAppState extends State<LogiFlowApp> {
   late final SessionController _controller;
   late final ApiClient _apiClient;
   late final ProfileService _profileService;
+  late final DeliveryRepository _deliveries;
 
   @override
   void initState() {
@@ -56,6 +59,7 @@ class _LogiFlowAppState extends State<LogiFlowApp> {
     );
 
     _profileService = ProfileService(_apiClient);
+    _deliveries = DeliveryRepository(DeliveryApiService(_apiClient));
 
     unawaited(_controller.initialize());
   }
@@ -73,6 +77,7 @@ class _LogiFlowAppState extends State<LogiFlowApp> {
 
     return switch (_controller.role) {
       MobileRole.client => ClientHomeScreen(
+        deliveries: _deliveries,
         profileCard: profileCard,
         refreshCount: _controller.refreshCount,
         onRefresh: _controller.refresh,

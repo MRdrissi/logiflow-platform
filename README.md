@@ -34,3 +34,4 @@ docker compose up -d --build
 - [Design system](docs/design.md)
 - [Conventions](docs/conventions/)
 - [EPIC-01 overview](docs/epics/epic-01/README.md)
+- [EPIC-02 overview](docs/epics/epic-02/README.md)

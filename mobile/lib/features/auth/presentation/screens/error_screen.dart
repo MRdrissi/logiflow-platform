@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../widgets/auth_layout.dart';
 
@@ -17,7 +18,7 @@ class ErrorScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Icon(
-            Icons.error_outline,
+            LucideIcons.circleAlert,
             size: 80,
             color: Theme.of(context).colorScheme.error,
           ),

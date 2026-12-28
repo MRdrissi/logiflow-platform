@@ -72,6 +72,12 @@ export async function POST(request: NextRequest) {
             }
         );
 
+        // Force reauthentication when returning from access denied.
+        // Preserve the default SSO behavior for regular sign-ins.
+        if (request.nextUrl.searchParams.get("switchAccount") === "1") {
+            authorizationUrl.searchParams.set("prompt", "login");
+        }
+
         const transaction = await encryptTransaction({
             state,
             nonce,

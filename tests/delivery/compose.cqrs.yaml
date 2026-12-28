@@ -1,0 +1,42 @@
+# Standalone disposable test stack. No host ports or application volumes.
+name: logiflow-cqrs-test
+services:
+  oracle-db:
+    image: container-registry.oracle.com/database/free:23.26.3.0
+    environment:
+      ORACLE_PWD: ${ORACLE_ADMIN_PASSWORD:?set ORACLE_ADMIN_PASSWORD}
+      ORACLE_CHARACTERSET: AL32UTF8
+    volumes:
+      - test-data:/opt/oracle/oradata
+
+  oracle-init:
+    image: container-registry.oracle.com/database/free:23.26.3.0
+    entrypoint: ["/bin/bash", "/opt/logiflow/oracle/scripts/init-schemas.sh"]
+    environment:
+      ORACLE_ADMIN_PASSWORD: ${ORACLE_ADMIN_PASSWORD:?set ORACLE_ADMIN_PASSWORD}
+      ORACLE_APP_PASSWORD: ${ORACLE_APP_PASSWORD:?set ORACLE_APP_PASSWORD}
+      ORACLE_DELIVERY_PASSWORD: ${ORACLE_DELIVERY_PASSWORD:?set ORACLE_DELIVERY_PASSWORD}
+    volumes:
+      - ../../infra/oracle/scripts:/opt/logiflow/oracle/scripts:ro
+    depends_on:
+      oracle-db:
+        condition: service_healthy
+
+  checks:
+    build:
+      context: ../../backend/delivery-service
+      target: build
+    environment:
+      ORACLE_DELIVERY_PASSWORD: ${ORACLE_DELIVERY_PASSWORD:?set ORACLE_DELIVERY_PASSWORD}
+      ORACLE_DELIVERY_JDBC_URL: jdbc:oracle:thin:@//oracle-db:1521/FREEPDB1
+    command:
+      - ./mvnw
+      - -B
+      - test
+      - -Dtest=DeliveryCqrsIT,DeliveryEventCompatibilityIT,DeliveryWriteConsistencyIT,DeliveryIdempotencyRecoveryIT,DeliveryQuoteIT
+    depends_on:
+      oracle-init:
+        condition: service_completed_successfully
+
+volumes:
+  test-data:

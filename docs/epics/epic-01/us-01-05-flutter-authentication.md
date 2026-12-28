@@ -209,5 +209,5 @@ All captures are in the
   do not prove mobile compatibility.
 - Browser session storage does not protect tokens against XSS.
 - Local URLs use HTTP. HTTPS is required outside local development.
-- Inter typography and Lucide icons remain to be aligned with the
+- Color tokens and component styles remain to be aligned with the
   [Design System](../../design.md).

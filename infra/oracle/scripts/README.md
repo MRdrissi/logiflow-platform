@@ -1,42 +1,61 @@
-# Oracle Schema Initialization
+# Oracle Schema Provisioning
 
-## Purpose
+## Overview
 
-The `init-schema.sh` script provisions the LogiFlow
-application user and schema in `FREEPDB1`.
+The `oracle-init` one-shot container provisions
+all LogiFlow schemas in Oracle FREEPDB1.
 
-## Configuration
+| Service | Schema | Password variable |
+| --- | --- | --- |
+| API | LOGIFLOW_APP | ORACLE_APP_PASSWORD |
+| Delivery Service | LOGIFLOW_DELIVERY | ORACLE_DELIVERY_PASSWORD |
 
-Set `ORACLE_APP_PASSWORD` in the local `.env` file.
+Application passwords must contain exactly
+64 lowercase hexadecimal characters.
 
-The password must contain exactly 64 lowercase
-hexadecimal characters.
+Configure credentials in the local `.env` file.
+Never commit credentials.
 
-Never commit passwords or credentials.
+## Startup
 
-## Usage
+From the repository root:
 
-Run the following commands from the repository root:
+```powershell
+docker compose up -d
+```
+
+Docker Compose automatically:
+
+1. Waits for Oracle to become healthy.
+2. Runs `oracle-init`.
+3. Starts dependent services after successful provisioning.
+
+## Manual Provisioning
 
 ```powershell
 docker compose up -d --wait oracle-db
-docker compose exec -T oracle-db bash /opt/logiflow/oracle/scripts/init-schema.sh
+docker compose run --rm --no-deps oracle-init
 ```
 
-The script must be executed manually after the initial
-Oracle deployment or after recreating the database volume.
+The script is idempotent. Existing users, passwords
+and data are preserved.
 
-## Behavior
+Existing database passwords must match `.env`.
 
-- Creates the `LOGIFLOW_APP` user and schema if missing.
-- Grants `CREATE SESSION`, `CREATE TABLE` and `CREATE SEQUENCE`.
-- Assigns a 1 GiB quota on the `USERS` tablespace at creation.
-- Validates the application connection to `FREEPDB1`.
-- Preserves existing data and passwords.
+## Adding a Schema
 
-## Limitations
+1. Add its password variable to `.env.example`
+   and the local `.env`.
+2. Expose the variable to `oracle-init` in Compose.
+3. Validate the password in `init-schemas.sh`.
+4. Register the schema using `provision_schema`.
+5. Configure the service to depend on `oracle-init`.
 
-The script is idempotent and can be executed repeatedly.
+## Responsibilities
 
-Existing passwords are not automatically updated.
-Schema migrations are managed separately.
+- Oracle: database storage.
+- Oracle Init: users, quotas and privileges.
+- Flyway: service-specific schema migrations.
+
+Each microservice owns its schema and its
+independent Flyway migration history.

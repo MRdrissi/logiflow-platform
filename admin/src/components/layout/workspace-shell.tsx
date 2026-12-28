@@ -15,6 +15,8 @@ export function WorkspaceShell({
 
             <main className="mx-auto w-full flex-1
                              max-w-[var(--workspace-width)]
+                             has-[[data-full-width]]:max-w-none
+                             lg:has-[[data-full-width]]:px-16
                              p-6">
                 {children}
             </main>

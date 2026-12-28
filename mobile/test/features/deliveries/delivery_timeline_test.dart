@@ -1,0 +1,210 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/deliveries/domain/delivery.dart';
+import 'package:mobile/features/deliveries/presentation/widgets/delivery_timeline.dart';
+
+import 'v2_fixtures.dart' as v2;
+
+List<DeliveryEvent> get _history => DeliveryHistory.fromJson(v2.history).events;
+
+Future<void> _show(
+  WidgetTester tester, {
+  List<DeliveryEvent>? events,
+  bool loading = false,
+  bool hasError = false,
+  Future<void> Function()? onRetry,
+  double textScale = 1,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light,
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: DeliveryTimeline(
+                events: events ?? _history,
+                loading: loading,
+                hasError: hasError,
+                onRetry: onRetry ?? () async {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> _toggle(WidgetTester tester) async {
+  await tester.tap(find.text('Delivery timeline'));
+  await tester.pump();
+}
+
+void main() {
+  testWidgets('Starts collapsed and toggles without another read', (
+    tester,
+  ) async {
+    var retries = 0;
+    await _show(
+      tester,
+      onRetry: () async {
+        retries++;
+      },
+    );
+    expect(find.text('Delivery timeline'), findsOneWidget);
+    expect(find.text('Confirmed'), findsNothing);
+    expect(find.text('Cancelled'), findsNothing);
+    await _toggle(tester);
+    expect(find.text('Confirmed'), findsOneWidget);
+    await _toggle(tester);
+    expect(find.text('Confirmed'), findsNothing);
+    expect(find.text('Cancelled'), findsNothing);
+    expect(retries, 0);
+  });
+
+  testWidgets('Cancelled stays readable with the latest event first', (
+    tester,
+  ) async {
+    await _show(tester);
+    await _toggle(tester);
+    final cancelled = tester.getTopLeft(find.text('Cancelled')).dy;
+    final confirmed = tester.getTopLeft(find.text('Confirmed')).dy;
+    expect(cancelled, lessThan(confirmed));
+    expect(find.text('Delivery request cancelled.'), findsOneWidget);
+    expect(find.text('Delivery request created.'), findsOneWidget);
+    expect(find.textContaining('DeliveryCancelled'), findsNothing);
+    expect(find.textContaining('DeliveryCreated'), findsNothing);
+  });
+
+  testWidgets('Pending shows only the completed creation step', (tester) async {
+    await _show(tester, events: [_history.last]);
+    await _toggle(tester);
+    expect(find.text('Confirmed'), findsOneWidget);
+    for (final label in [
+      'Scheduled',
+      'Picking up',
+      'In transit',
+      'Delivered',
+      'Cancelled',
+    ]) {
+      expect(find.text(label), findsNothing);
+    }
+  });
+
+  testWidgets('Shows the date and time on the local clock', (tester) async {
+    final local = DateTime(2027, 1, 12, 23, 47);
+    final event = DeliveryEvent.fromJson({
+      'type': 'DeliveryCreated',
+      'occurredAt': local.toUtc().toIso8601String(),
+    });
+    await _show(tester, events: [event]);
+    await _toggle(tester);
+    final context = tester.element(find.byType(DeliveryTimeline));
+    final date = MaterialLocalizations.of(context).formatShortDate(local);
+    expect(find.text('$date · 23:47'), findsOneWidget);
+  });
+
+  testWidgets('A missing timestamp is never replaced by the current time', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      events: [
+        DeliveryEvent.fromJson({'type': 'DeliveryCreated'}),
+      ],
+    );
+    await _toggle(tester);
+    expect(find.text('Confirmed'), findsOneWidget);
+    expect(find.text('Date and time unavailable'), findsOneWidget);
+  });
+
+  testWidgets('Unknown event names never appear in the public timeline', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      events: [
+        DeliveryEvent.fromJson({'type': 'InternalProjectionRebuilt'}),
+        _history.last,
+      ],
+    );
+    await _toggle(tester);
+    expect(find.textContaining('InternalProjectionRebuilt'), findsNothing);
+    expect(find.text('Confirmed'), findsOneWidget);
+    expect(find.text('Cancelled'), findsNothing);
+  });
+
+  testWidgets('Empty history is distinct from an error', (tester) async {
+    await _show(tester, events: const []);
+    await _toggle(tester);
+    expect(find.text('No delivery events available.'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('Loading then success preserves the expanded card', (
+    tester,
+  ) async {
+    await _show(tester, loading: true, events: const []);
+    await _toggle(tester);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.text('No delivery events available.'), findsNothing);
+    expect(find.text('Retry'), findsNothing);
+    await _show(tester);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.text('Cancelled'), findsOneWidget);
+  });
+
+  testWidgets('Error hides stale rows and a double tap makes one retry', (
+    tester,
+  ) async {
+    final pending = Completer<void>();
+    var calls = 0;
+    await _show(
+      tester,
+      hasError: true,
+      onRetry: () {
+        calls++;
+        return pending.future;
+      },
+    );
+    await _toggle(tester);
+    expect(find.text('Could not load the delivery timeline.'), findsOneWidget);
+    expect(find.text('Confirmed'), findsNothing);
+    expect(calls, 0);
+    await tester.tap(find.text('Retry'));
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(calls, 1);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    pending.complete();
+    await tester.pump();
+    await _show(tester);
+    expect(find.text('Retry'), findsNothing);
+    expect(find.text('Confirmed'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Large text wraps on a narrow screen and the last step is reachable',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 340);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await _show(tester, textScale: 2);
+      await _toggle(tester);
+      final last = find.text('Delivery request created.');
+      await tester.ensureVisible(last);
+      await tester.pumpAndSettle();
+      expect(last.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

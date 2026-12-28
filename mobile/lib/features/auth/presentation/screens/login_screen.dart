@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../widgets/auth_layout.dart';
 
@@ -20,12 +21,12 @@ class LoginScreen extends StatelessWidget {
             child: IconButton(
               onPressed: onBack,
               tooltip: 'Back',
-              icon: const Icon(Icons.arrow_back),
+              icon: const Icon(LucideIcons.arrowLeft),
             ),
           ),
           const SizedBox(height: 16),
           Icon(
-            Icons.account_circle_outlined,
+            LucideIcons.userRound,
             size: 80,
             color: Theme.of(context).colorScheme.primary,
           ),

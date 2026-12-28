@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/config/app_config.dart';
 import '../widgets/auth_layout.dart';
@@ -16,7 +17,7 @@ class WelcomeScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Icon(
-            Icons.local_shipping_outlined,
+            LucideIcons.truck,
             size: 96,
             color: Theme.of(context).colorScheme.primary,
           ),

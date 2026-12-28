@@ -1,0 +1,26 @@
+package com.logiflow.delivery.dto;
+
+import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
+import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.Money;
+import com.logiflow.delivery.domain.model.valueobjects.Parcel;
+
+import java.time.Instant;
+import java.util.UUID;
+
+// Same representation for reads and original command results, including retries.
+public record DeliveryView(
+        UUID id, String reference, String clientId,
+        DeliveryPoint pickup, DeliveryPoint destination, Parcel parcel,
+        Money price, DeliveryStatus status, CancellationDetails cancellation,
+        int version, Instant createdAt, Instant updatedAt
+) {
+    public static DeliveryView from(Delivery delivery) {
+        return new DeliveryView(delivery.id(), delivery.reference(), delivery.clientId(),
+                delivery.pickup(), delivery.destination(), delivery.parcel(),
+                delivery.price(), delivery.status(), delivery.cancellation(),
+                delivery.version(), delivery.createdAt(), delivery.updatedAt());
+    }
+}

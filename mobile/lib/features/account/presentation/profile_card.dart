@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/network/api_client.dart';
 import '../data/profile_service.dart';
@@ -59,13 +60,13 @@ class _ProfileCardState extends State<ProfileCard> {
     return Column(
       children: [
         ListTile(
-          leading: const Icon(Icons.badge_outlined),
+          leading: const Icon(LucideIcons.userRound),
           title: const Text('Username'),
           subtitle: Text(profile.username),
         ),
         const Divider(height: 1),
         ListTile(
-          leading: const Icon(Icons.verified_outlined),
+          leading: const Icon(LucideIcons.badgeCheck),
           title: const Text('Identity verified'),
           subtitle: Text(
             profile.roles.isEmpty
@@ -88,7 +89,7 @@ class _ProfileCardState extends State<ProfileCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Icon(
-            Icons.error_outline,
+            LucideIcons.circleAlert,
             size: 40,
             color: Theme.of(context).colorScheme.error,
           ),
@@ -103,7 +104,7 @@ class _ProfileCardState extends State<ProfileCard> {
           const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: _retry,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(LucideIcons.refreshCw),
             label: const Text('Try again'),
           ),
         ],

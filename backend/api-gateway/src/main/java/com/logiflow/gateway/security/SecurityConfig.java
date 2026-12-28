@@ -76,6 +76,9 @@ public class SecurityConfig {
                         .pathMatchers("/api/admin/test")
                         .hasRole("ADMIN")
 
+                        .pathMatchers("/api/deliveries/**")
+                        .hasAnyRole("CLIENT", "ADMIN")
+
                         .anyExchange().authenticated()
                 )
 

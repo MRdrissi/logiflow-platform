@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/widgets/workspace_shell.dart';
 
@@ -25,7 +26,7 @@ class DriverHomeScreen extends StatelessWidget {
       activityLabel: 'Tasks',
       activityTitle: 'Assigned deliveries',
       activityDescription: 'View your delivery assignments.',
-      activityIcon: Icons.local_shipping_outlined,
+      activityIcon: LucideIcons.truck,
       profileCard: profileCard,
       refreshCount: refreshCount,
       onRefresh: onRefresh,
