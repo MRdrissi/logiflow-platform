@@ -27,6 +27,7 @@ import tools.jackson.databind.JsonNode;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -123,6 +124,17 @@ class AcknowledgeMissionIT {
         assertEquals(driver.toString(), message.at("/payload/driverId").asString());
         assertEquals(first.acknowledgedAt(),
                 Instant.parse(message.at("/payload/acknowledgedAt").asString()));
+    }
+
+    @Test
+    void shouldIgnoreTheMissionOfAnotherDriver() throws SQLException {
+
+        Optional<UUID> acknowledged = transactions.execute(status ->
+                missions.acknowledge(UUID.randomUUID(), delivery, NOW));
+
+        assertEquals(Optional.empty(), acknowledged);
+        assertEquals(MissionStatus.ASSIGNED, stored().status());
+        assertEquals(0, messages().size());
     }
 
     @Test
