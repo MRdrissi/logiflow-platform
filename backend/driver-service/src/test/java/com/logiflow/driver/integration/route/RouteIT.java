@@ -142,8 +142,10 @@ class RouteIT {
         String mission = MissionRows.insert(jdbcTemplate, driver, delivery, "LF-1",
                 MissionStatus.ACKNOWLEDGED, MISSION.pickup().timeWindow().startAt(), NOW);
 
-        jdbcTemplate.update("INSERT INTO ROUTES VALUES (?, ?, ?, 3)",
-                reference, driver.toString(), Date.valueOf(date));
+        jdbcTemplate.update("""
+                INSERT INTO ROUTES (ROUTE_REFERENCE, DRIVER_ID, ROUTE_DATE, ROUTE_VERSION, ROUTE_ID)
+                VALUES (?, ?, ?, 3, ?)
+                """, reference, driver.toString(), Date.valueOf(date), UUID.randomUUID().toString());
         insertStop(reference, 2, StopType.DROP_OFF, mission, "8.4", null);
         insertStop(reference, 1, StopType.PICKUP, mission, "3.2", NOW);
         if (started) {

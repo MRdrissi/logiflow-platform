@@ -1,0 +1,59 @@
+package com.logiflow.driver.domain.service.assignment;
+
+import com.logiflow.driver.domain.model.mission.Mission.Address;
+import com.logiflow.driver.domain.model.mission.Mission.Stop;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+
+public record DeliveryJob(String reference, Stop pickup, Stop destination, Load parcel) {
+
+    public static final ZoneId ROUTE_ZONE = ZoneId.of("Africa/Casablanca");
+
+    public DeliveryJob {
+        checkText(reference, 100);
+        checkStop(pickup);
+        checkStop(destination);
+        if (parcel == null || pickup.timeWindow().startAt().isAfter(destination.timeWindow().endAt())) {
+            throw new IllegalArgumentException("Invalid delivery job");
+        }
+    }
+
+    public LocalDate routeDate() {
+        return pickup.timeWindow().startAt().atZone(ROUTE_ZONE).toLocalDate();
+    }
+
+    public record Load(String category, BigDecimal weightKg, Boolean fragile, BigDecimal volumeM3) {
+        public Load {
+            checkText(category, 20);
+            if (weightKg == null || weightKg.signum() <= 0 || weightKg.stripTrailingZeros().scale() > 3
+                    || volumeM3 == null || volumeM3.signum() <= 0 || fragile == null) {
+                throw new IllegalArgumentException("Invalid parcel");
+            }
+        }
+    }
+
+    private static void checkStop(Stop stop) {
+        if (stop == null || stop.address() == null || stop.timeWindow() == null
+                || stop.timeWindow().startAt() == null || stop.timeWindow().endAt() == null
+                || stop.timeWindow().startAt().isAfter(stop.timeWindow().endAt())) {
+            throw new IllegalArgumentException("Invalid stop");
+        }
+        Address a = stop.address();
+        checkText(a.street(), 255);
+        checkText(a.city(), 100);
+        if (a.countryCode() == null || a.countryCode().length() != 2
+                || (a.postalCode() != null && a.postalCode().length() > 20)
+                || a.latitude() == null || a.latitude().abs().compareTo(BigDecimal.valueOf(90)) > 0
+                || a.longitude() == null || a.longitude().abs().compareTo(BigDecimal.valueOf(180)) > 0) {
+            throw new IllegalArgumentException("Invalid stop address");
+        }
+    }
+
+    private static void checkText(String text, int limit) {
+        if (text == null || text.isBlank() || text.length() > limit) {
+            throw new IllegalArgumentException("Missing or invalid delivery field");
+        }
+    }
+}

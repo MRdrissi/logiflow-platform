@@ -1,0 +1,279 @@
+package com.logiflow.driver.integration.assignment;
+
+import com.logiflow.driver.domain.model.Driver;
+import com.logiflow.driver.domain.model.Vehicle;
+import com.logiflow.driver.domain.model.enums.VehicleType;
+import com.logiflow.driver.domain.model.mission.MissionStatus;
+import com.logiflow.driver.domain.model.route.Route;
+import com.logiflow.driver.domain.model.route.StopType;
+import com.logiflow.driver.domain.repository.DepotStore;
+import com.logiflow.driver.domain.repository.DriverStore;
+import com.logiflow.driver.domain.repository.mission.MissionStore;
+import com.logiflow.driver.domain.repository.route.RouteStore;
+import com.logiflow.driver.domain.service.assignment.DriverSelection;
+import com.logiflow.driver.infrastructure.messaging.AssignmentPublisher;
+import com.logiflow.driver.infrastructure.messaging.DeliveryEnvelope;
+import com.logiflow.driver.infrastructure.messaging.consumer.DeliveryAssignmentHandler;
+import com.logiflow.driver.infrastructure.persistence.AssignmentStore;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+
+import tools.jackson.databind.json.JsonMapper;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static com.logiflow.driver.DriverFixtures.*;
+import static java.util.UUID.randomUUID;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+// Oracle through V7. No live dequeue/commit, one isolated depot, rolled back after every test.
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
+        "eureka.client.enabled=false", "logiflow.assignment.enabled=false"
+})
+@Transactional
+class AssignmentIT {
+    @Autowired AssignmentStore assignments;
+    @Autowired DriverSelection selection;
+    @Autowired DriverStore drivers;
+    @Autowired MissionStore missions;
+    @Autowired RouteStore routes;
+    @Autowired DepotStore depots;
+    @Autowired JdbcTemplate jdbc;
+
+    private final AssignmentPublisher publisher = mock(AssignmentPublisher.class);
+    private final UUID delivery = randomUUID();
+    private final UUID correlation = randomUUID();
+    private final String city = "TEST" + delivery.toString().substring(0, 10);
+    private final JsonMapper json = JsonMapper.builder().build();
+    private DeliveryAssignmentHandler handler;
+
+    @BeforeEach
+    void setup() {
+        jdbc.update("""
+                INSERT INTO DEPOTS (CODE, NAME, CITY, LATITUDE, LONGITUDE)
+                VALUES (?, 'Test depot', ?, 34.0209, -6.8416)
+                """, city, city);
+        handler = new DeliveryAssignmentHandler(assignments, selection, publisher,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private UUID driver() {
+        var id = randomUUID();
+        var key = id.toString().substring(0, 13);
+        drivers.insert(Driver.create(id, new Driver.Identity("Test", "Test",
+                key + "@example.com", "+212600000003"), depots.find(city).orElseThrow(),
+                new Vehicle(VehicleType.CAR, "Renault", "Kangoo", key), NOW));
+        drivers.linkAccount(id, id.toString());
+        drivers.activate(id.toString());
+        drivers.update(drivers.lock(id).orElseThrow().startShift(NOW));
+        return id;
+    }
+
+    private DeliveryEnvelope event(String type, int version, Object body) {
+        return event(delivery, type, version, body);
+    }
+
+    private DeliveryEnvelope event(UUID id, String type, int version, Object body) {
+        var envelope = new DeliveryEnvelope(randomUUID(), type, 1,
+                new DeliveryEnvelope.Aggregate("Delivery", id, version),
+                NOW.plusSeconds(version - 1L), correlation, json.valueToTree(body));
+        return DeliveryEnvelope.parse(json.writeValueAsString(envelope));
+    }
+
+    private DeliveryEnvelope created() {
+        var pickup = Map.of("address", Map.of("city", city, "street", "Street",
+                        "countryCode", "MA", "latitude", 34.016, "longitude", -6.835),
+                "timeWindow", MISSION.pickup().timeWindow());
+        var parcel = Map.of("lengthCm", 32, "widthCm", 24, "heightCm", 2,
+                "fragile", false, "weightKg", 0.5, "category", "DOCUMENTS");
+        return event("DeliveryCreated", 1, Map.of("reference", MISSION.reference(),
+                "pickup", pickup, "destination", MISSION.destination(), "parcel", parcel));
+    }
+
+    @Test
+    void replayDoesNotProposeTwiceAndOnlyConfirmedWorkIsVisible() {
+        var first = driver();
+        var original = created();
+        handler.handle(original);
+        handler.handle(original);
+        handler.handle(created());
+        var route = ArgumentCaptor.forClass(UUID.class);
+        verify(publisher, times(1)).propose(eq(delivery), eq(correlation), eq(first), route.capture(), eq(NOW));
+        assertTrue(missions.find(first, delivery).isEmpty());
+        var assignment = event("DeliveryAssigned", 2, Map.of("driverId", first, "routeId", route.getValue()));
+        handler.handle(assignment);
+        handler.handle(assignment);
+        var row = missions.find(first, delivery).orElseThrow();
+        assertEquals(MissionStatus.ASSIGNED, row.status());
+        assertNull(row.removedAt());
+        assertEquals(MISSION.reference(), row.reference());
+        assertEquals(MISSION.route().date(), row.route().date());
+        assertEquals(NOW.plusSeconds(1), row.assignedAt());
+        assertTrue(row.route().reference().matches("RT-[0-9]{3,}"));
+        assertEquals(0, new BigDecimal("0.001536").compareTo(jdbc.queryForObject(
+                "SELECT PARCEL_VOLUME_M3 FROM MISSIONS WHERE DELIVERY_ID = ?",
+                BigDecimal.class, delivery.toString())));
+        assertTrue(missions.acknowledge(first, delivery, row.assignedAt()).isPresent());
+        var second = driver();
+        handler.handle(event("DeliveryReassigned", 3, Map.of(
+                "previousDriverId", first, "previousRouteId", route.getValue(),
+                "driverId", second, "routeId", randomUUID())));
+        var replacement = missions.find(second, delivery).orElseThrow();
+        assertEquals(MissionStatus.ASSIGNED, replacement.status());
+        assertNull(replacement.removedAt());
+        assertEquals(2, routes.find(second, replacement.route().reference()).orElseThrow().stops().size());
+        handler.handle(event("DeliveryCancelled", 4, Map.of("reason", "OTHER")));
+        handler.handle(original);
+        var old = missions.find(first, delivery).orElseThrow();
+        assertEquals(MissionStatus.REASSIGNED, old.status());
+        assertEquals(row.assignedAt(), old.acknowledgedAt());
+        assertEquals(NOW.plusSeconds(2), old.removedAt());
+        assertEquals(List.of(), routes.find(first, old.route().reference()).orElseThrow().stops());
+        var removed = missions.find(second, delivery).orElseThrow();
+        assertEquals(List.of(), routes.find(second, removed.route().reference()).orElseThrow().stops());
+        assertEquals(MissionStatus.CANCELLED, removed.status());
+        assertEquals(NOW.plusSeconds(3), removed.removedAt());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM MISSIONS WHERE DELIVERY_ID = ?",
+                Integer.class, delivery.toString()));
+        verifyNoMoreInteractions(publisher);
+    }
+
+    @Test
+    void confirmedMissionBlocksItsSlotUntilCancellation() {
+        var driver = driver();
+        handler.handle(created());
+        var route = ArgumentCaptor.forClass(UUID.class);
+        verify(publisher).propose(eq(delivery), eq(correlation), eq(driver), route.capture(), eq(NOW));
+        handler.handle(event("DeliveryAssigned", 2, Map.of("driverId", driver, "routeId", route.getValue())));
+        assertTrue(missions.acknowledge(driver, delivery, NOW.plusSeconds(1)).isPresent());
+        assertEquals(MissionStatus.ACKNOWLEDGED, missions.find(driver, delivery).orElseThrow().status());
+
+        var other = randomUUID();
+        handler.handle(new DeliveryEnvelope(randomUUID(), "DeliveryCreated", 1,
+                new DeliveryEnvelope.Aggregate("Delivery", other, 1), NOW, randomUUID(), created().payload()));
+        verifyNoMoreInteractions(publisher);
+
+        handler.handle(event("DeliveryCancelled", 3, Map.of("reason", "OTHER")));
+        var next = randomUUID();
+        handler.handle(new DeliveryEnvelope(randomUUID(), "DeliveryCreated", 1,
+                new DeliveryEnvelope.Aggregate("Delivery", next, 1), NOW, randomUUID(), created().payload()));
+        verify(publisher).propose(eq(next), any(), eq(driver), eq(route.getValue()), eq(NOW));
+        var cancelled = missions.find(driver, delivery).orElseThrow();
+        assertEquals(MissionStatus.CANCELLED, cancelled.status());
+        assertEquals(NOW.plusSeconds(1), cancelled.acknowledgedAt());
+        assertEquals(NOW.plusSeconds(2), cancelled.removedAt());
+    }
+
+    @Test
+    void routeFollowsItsMissionsAndKeepsRemovedOnesOut() {
+        var driver = driver();
+        var later = randomUUID();
+        assign(later, driver, Duration.ofHours(3));
+        var reference = missions.find(driver, later).orElseThrow().route().reference();
+        var first = routes.find(driver, reference).orElseThrow();
+        assertEquals(MISSION.route().date(), first.date());
+        assertEquals(List.of(later, later), first.stops().stream().map(s -> s.deliveryId()).toList());
+
+        assign(delivery, driver, Duration.ZERO);
+        var both = routes.findCurrent(driver, MISSION.route().date()).orElseThrow();
+        assertEquals(reference, both.reference());
+        assertTrue(both.version() > first.version());
+        assertEquals(List.of(1, 2, 3, 4), both.stops().stream().map(s -> s.rank()).toList());
+        assertEquals(List.of(delivery, delivery, later, later),
+                both.stops().stream().map(s -> s.deliveryId()).toList());
+        assertEquals(List.of(StopType.PICKUP, StopType.DROP_OFF, StopType.PICKUP, StopType.DROP_OFF),
+                both.stops().stream().map(s -> s.type()).toList());
+        // Depot to pickup, then pickup to drop-off and back for the second parcel.
+        assertDistances(both, "0.82", "3.56", "3.56", "3.56");
+
+        handler.handle(event("DeliveryCancelled", 3, Map.of("reason", "OTHER")));
+        var after = routes.find(driver, reference).orElseThrow();
+        assertTrue(after.version() > both.version());
+        assertEquals(List.of(1, 2), after.stops().stream().map(s -> s.rank()).toList());
+        assertEquals(List.of(later, later), after.stops().stream().map(s -> s.deliveryId()).toList());
+        assertDistances(after, "0.82", "3.56");
+        assertEquals(MissionStatus.CANCELLED, missions.find(driver, delivery).orElseThrow().status());
+    }
+
+    @Test
+    void completedStopsKeepTheirPlaceWhenTheRouteChanges() {
+        var driver = driver();
+        assign(delivery, driver, Duration.ZERO);
+        var reference = missions.find(driver, delivery).orElseThrow().route().reference();
+        jdbc.update("UPDATE ROUTE_STOPS SET COMPLETED_AT = ? WHERE ROUTE_REFERENCE = ? AND STOP_RANK = 1",
+                NOW.atOffset(ZoneOffset.UTC), reference);
+        var later = randomUUID();
+        assign(later, driver, Duration.ofHours(3));
+        var stops = routes.find(driver, reference).orElseThrow().stops();
+        assertEquals(List.of(delivery, delivery, later, later),
+                stops.stream().map(s -> s.deliveryId()).toList());
+        assertEquals(NOW, stops.get(0).completedAt());
+        assertNull(stops.get(1).completedAt());
+    }
+
+    private void assign(UUID id, UUID driver, Duration shift) {
+        var body = json.convertValue(created().payload(), Map.class);
+        for (String stop : List.of("pickup", "destination")) {
+            var window = stop.equals("pickup")
+                    ? MISSION.pickup().timeWindow() : MISSION.destination().timeWindow();
+            ((Map<String, Object>) body.get(stop)).put("timeWindow", Map.of(
+                    "startAt", window.startAt().plus(shift), "endAt", window.endAt().plus(shift)));
+        }
+        clearInvocations(publisher);
+        handler.handle(event(id, "DeliveryCreated", 1, body));
+        var route = ArgumentCaptor.forClass(UUID.class);
+        verify(publisher).propose(eq(id), any(), eq(driver), route.capture(), eq(NOW));
+        handler.handle(event(id, "DeliveryAssigned", 2, Map.of("driverId", driver, "routeId", route.getValue())));
+    }
+
+    private static void assertDistances(Route route, String... expected) {
+        assertEquals(List.of(expected), route.stops().stream()
+                .map(s -> s.distanceKm().setScale(2).toPlainString()).toList());
+    }
+
+    @Test
+    void lateCreationCannotResurrectACancellation() {
+        driver();
+        handler.handle(event("DeliveryCancelled", 2, Map.of("reason", "OTHER")));
+        handler.handle(created());
+        verifyNoInteractions(publisher);
+        assertEquals("CANCELLED", state());
+    }
+
+    @Test
+    void noCandidateLeavesTheJobPending() {
+        handler.handle(created());
+        assertEquals("PENDING", state());
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void anotherDeliveryCannotReuseAReservedSlot() {
+        driver();
+        handler.handle(created());
+        var other = randomUUID();
+        handler.handle(new DeliveryEnvelope(randomUUID(), "DeliveryCreated", 1,
+                new DeliveryEnvelope.Aggregate("Delivery", other, 1), NOW, randomUUID(), created().payload()));
+        verify(publisher, times(1)).propose(any(), any(), any(), any(), any());
+        assertEquals("PENDING", jdbc.queryForObject(
+                "SELECT STATE FROM ASSIGNMENT_REQUESTS WHERE DELIVERY_ID = ?", String.class, other.toString()));
+    }
+
+    private String state() {
+        return jdbc.queryForObject("SELECT STATE FROM ASSIGNMENT_REQUESTS WHERE DELIVERY_ID = ?",
+                String.class, delivery.toString());
+    }
+}
