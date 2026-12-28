@@ -1,6 +1,15 @@
 import 'delivery_draft.dart';
 
-enum DeliveryStatus { requested, cancelled }
+enum DeliveryStatus {
+  requested('Pending'),
+  scheduled('Scheduled'),
+  cancelled('Cancelled');
+
+  const DeliveryStatus(this.label);
+  final String label;
+
+  bool get isActive => this == requested || this == scheduled;
+}
 
 enum CancellationReason {
   noLongerNeeded('NO_LONGER_NEEDED'),
@@ -97,7 +106,7 @@ class Delivery {
   final DateTime? updatedAt;
 
   bool get canCancel =>
-      status == DeliveryStatus.requested && (version ?? 0) > 0;
+      status.isActive && (version ?? 0) > 0;
 
   Delivery.fromJson(Json json)
     : id = requireId(json['id'] as String),

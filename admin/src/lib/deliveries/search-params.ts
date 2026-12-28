@@ -28,6 +28,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // A record, so that TypeScript requires every status.
 const STATUSES: Record<DeliveryStatus, true> = {
     REQUESTED: true,
+    SCHEDULED: true,
     CANCELLED: true,
 };
 

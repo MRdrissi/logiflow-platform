@@ -48,6 +48,23 @@ Future<void> _toggle(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Shows assignment and reassignment in the timeline', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      events: [
+        for (final type in ['DeliveryReassigned', 'DeliveryAssigned'])
+          DeliveryEvent.fromJson({'type': type, 'status': 'SCHEDULED'}),
+        _history.last,
+      ],
+    );
+    await _toggle(tester);
+    expect(find.text('Scheduled'), findsOneWidget);
+    expect(find.text('Reassigned'), findsOneWidget);
+    expect(find.text('Cancelled'), findsNothing);
+  });
+
   testWidgets('Starts collapsed and toggles without another read', (
     tester,
   ) async {

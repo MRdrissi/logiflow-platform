@@ -338,7 +338,7 @@ class _OrderSummary extends StatelessWidget {
                       vertical: 4,
                     ),
                     child: Text(
-                      'Pending',
+                      delivery.status.label,
                       style: TextStyle(color: colors.onPrimaryContainer),
                     ),
                   ),
