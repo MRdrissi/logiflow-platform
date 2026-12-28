@@ -10,7 +10,7 @@ import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
 import com.logiflow.driver.domain.repository.DepotStore;
 import com.logiflow.driver.domain.repository.DriverStore;
-import com.logiflow.driver.domain.service.DriverEvents;
+import com.logiflow.driver.infrastructure.messaging.DriverEventPublisher;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,7 +61,7 @@ class ShiftConcurrencyIT {
 
     // These tests commit: no message may stay in the queue.
     @MockitoBean
-    private DriverEvents events;
+    private DriverEventPublisher events;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final UUID id = UUID.randomUUID();

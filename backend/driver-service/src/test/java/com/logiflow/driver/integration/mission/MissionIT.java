@@ -37,33 +37,6 @@ class MissionIT {
 
     private static final LocalDate ROUTE_DATE = MISSION.route().date();
 
-    // Assignment belongs to US-03-04, so the test writes the rows itself.
-    private static final String INSERT = """
-            INSERT INTO MISSIONS (
-                MISSION_ID, DRIVER_ID, DELIVERY_ID, DELIVERY_REFERENCE, STATUS,
-                ROUTE_REFERENCE, ROUTE_DATE,
-                PICKUP_STREET, PICKUP_CITY, PICKUP_POSTAL_CODE, PICKUP_COUNTRY_CODE,
-                PICKUP_LATITUDE, PICKUP_LONGITUDE, PICKUP_START_AT, PICKUP_END_AT,
-                DESTINATION_STREET, DESTINATION_CITY, DESTINATION_COUNTRY_CODE,
-                DESTINATION_LATITUDE, DESTINATION_LONGITUDE,
-                DESTINATION_START_AT, DESTINATION_END_AT,
-                PARCEL_CATEGORY, PARCEL_WEIGHT_KG, PARCEL_FRAGILE,
-                ASSIGNED_AT, REMOVED_AT
-            )
-            VALUES (
-                ?, ?, ?, ?, ?,
-                'RT-038', DATE '2027-01-11',
-                'Avenue Mohammed V', 'Rabat', '10000', 'MA',
-                34.016, -6.835, ?, TIMESTAMP '2027-01-11 10:15:00 +00:00',
-                'Avenue Hassan II', 'Salé', 'MA',
-                34.038, -6.807,
-                TIMESTAMP '2027-01-11 10:45:00 +00:00',
-                TIMESTAMP '2027-01-11 11:15:00 +00:00',
-                'DOCUMENTS', 0.5, 0,
-                ?, ?
-            )
-            """;
-
     @Autowired
     private MissionStore missions;
 
@@ -89,7 +62,7 @@ class MissionIT {
     void shouldRestoreTheMission() {
 
         UUID delivery = UUID.randomUUID();
-        insert(youssef, delivery, MISSION.reference(), MissionStatus.SCHEDULED,
+        insert(youssef, delivery, MISSION.reference(), MissionStatus.ASSIGNED,
                 MISSION.pickup().timeWindow().startAt(), MISSION.assignedAt());
 
         Mission expected = new Mission(delivery, MISSION.reference(), MISSION.status(),
@@ -103,7 +76,7 @@ class MissionIT {
     @Test
     void shouldHideTheMissionsOfAnotherDriver() {
 
-        UUID delivery = scheduled(youssef, "A", 9);
+        UUID delivery = assigned(youssef, "A", 9);
 
         assertTrue(missions.find(sara, delivery).isEmpty());
         assertTrue(missions.findCurrent(sara, ROUTE_DATE).isEmpty());
@@ -112,9 +85,9 @@ class MissionIT {
     @Test
     void shouldOrderByPickupThenReference() {
 
-        scheduled(youssef, "C", 9);
-        scheduled(youssef, "B", 9);
-        scheduled(youssef, "A", 8);
+        assigned(youssef, "C", 9);
+        assigned(youssef, "B", 9);
+        assigned(youssef, "A", 8);
 
         assertEquals(List.of("A", "B", "C"), references(ROUTE_DATE));
     }
@@ -124,10 +97,10 @@ class MissionIT {
 
         UUID delivery = UUID.randomUUID();
         insert(youssef, delivery, "REMOVED", MissionStatus.CANCELLED, pickupAt(9), NOW);
-        scheduled(youssef, "SCHEDULED", 10);
+        assigned(youssef, "CURRENT", 10);
 
-        assertEquals(List.of("REMOVED", "SCHEDULED"), references(ROUTE_DATE));
-        assertEquals(List.of("SCHEDULED"), references(ROUTE_DATE.plusDays(1)));
+        assertEquals(List.of("REMOVED", "CURRENT"), references(ROUTE_DATE));
+        assertEquals(List.of("CURRENT"), references(ROUTE_DATE.plusDays(1)));
 
         Mission removed = missions.find(youssef, delivery).orElseThrow();
         assertEquals(MissionStatus.CANCELLED, removed.status());
@@ -139,27 +112,27 @@ class MissionIT {
 
         UUID delivery = UUID.randomUUID();
         insert(youssef, delivery, "A", MissionStatus.REASSIGNED, pickupAt(9), NOW);
-        insert(youssef, delivery, "A", MissionStatus.SCHEDULED, pickupAt(9),
+        insert(youssef, delivery, "A", MissionStatus.ASSIGNED, pickupAt(9),
                 NOW.plusSeconds(60));
 
         assertEquals(List.of("A"), references(ROUTE_DATE));
-        assertEquals(MissionStatus.SCHEDULED,
+        assertEquals(MissionStatus.ASSIGNED,
                 missions.find(youssef, delivery).orElseThrow().status());
     }
 
     @Test
     void shouldRefuseTwoCurrentMissionsForOneDelivery() {
 
-        UUID delivery = scheduled(youssef, "A", 9);
+        UUID delivery = assigned(youssef, "A", 9);
 
         assertThrows(DataIntegrityViolationException.class, () -> insert(
-                sara, delivery, "A", MissionStatus.SCHEDULED, pickupAt(9), NOW));
+                sara, delivery, "A", MissionStatus.ACKNOWLEDGED, pickupAt(9), NOW));
     }
 
-    private UUID scheduled(UUID driver, String reference, int hour) {
+    private UUID assigned(UUID driver, String reference, int hour) {
 
         UUID delivery = UUID.randomUUID();
-        insert(driver, delivery, reference, MissionStatus.SCHEDULED, pickupAt(hour), NOW);
+        insert(driver, delivery, reference, MissionStatus.ASSIGNED, pickupAt(hour), NOW);
 
         return delivery;
     }
@@ -168,13 +141,8 @@ class MissionIT {
             UUID driver, UUID delivery, String reference, MissionStatus status,
             Instant pickupStart, Instant assignedAt
     ) {
-        jdbcTemplate.update(INSERT,
-                UUID.randomUUID().toString(), driver.toString(), delivery.toString(),
-                reference, status.name(),
-                pickupStart.atOffset(ZoneOffset.UTC),
-                assignedAt.atOffset(ZoneOffset.UTC),
-                status == MissionStatus.SCHEDULED
-                        ? null : assignedAt.plusSeconds(30).atOffset(ZoneOffset.UTC));
+        MissionRows.insert(jdbcTemplate, driver, delivery, reference, status,
+                pickupStart, assignedAt);
     }
 
     private static Instant pickupAt(int hour) {

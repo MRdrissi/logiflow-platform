@@ -17,6 +17,7 @@ import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.service.DriverAccounts;
+import com.logiflow.driver.support.DriverEventsQueue;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,15 +30,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionOperations;
 
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
-import java.sql.CallableStatement;
-import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.sql.Types;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -51,16 +46,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-// Reads the queue as LOGIFLOW_DELIVERY: the Driver Service cannot read its own queue.
 // Keycloak is replaced: no account and no email are created.
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = "eureka.client.enabled=false"
 )
 class DriverPublicationIT {
-
-    private static final int NO_MESSAGE = 25228;
-    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Autowired
     private CreateDriverHandler create;
@@ -97,26 +88,19 @@ class DriverPublicationIT {
 
     private final String unique = UUID.randomUUID().toString().substring(0, 18);
 
-    private Connection delivery;
-
-    private record QueuedMessage(byte[] queueMessageId, JsonNode content) {
-    }
+    private DriverEventsQueue queue;
 
     @BeforeEach
     void connect() throws SQLException {
         when(accounts.ensureAccount(any())).thenReturn(UUID.randomUUID().toString());
-        delivery = DriverManager.getConnection(jdbcUrl, "LOGIFLOW_DELIVERY", deliveryPassword);
-        delivery.setAutoCommit(false);
+        queue = new DriverEventsQueue(jdbcUrl, deliveryPassword);
     }
 
     // Only the messages of this test are removed: the plate identifies them.
     @AfterEach
     void cleanup() throws SQLException {
-        try (Connection connection = delivery) {
-            for (QueuedMessage message : browse()) {
-                remove(message.queueMessageId());
-            }
-            connection.commit();
+        try (DriverEventsQueue opened = queue) {
+            opened.remove(this::isOurs);
         } finally {
             jdbcTemplate.update("DELETE FROM DRIVERS WHERE REGISTRATION_NUMBER = ?", plate());
         }
@@ -295,94 +279,13 @@ class DriverPublicationIT {
     }
 
     private List<JsonNode> messages() throws SQLException {
-        return browse().stream()
-                .map(QueuedMessage::content)
+        return queue.messages(this::isOurs).stream()
                 .sorted(Comparator.comparingInt(
                         message -> message.at("/aggregate/version").asInt()))
                 .toList();
     }
 
-    private List<QueuedMessage> browse() throws SQLException {
-
-        List<QueuedMessage> messages = new ArrayList<>();
-        boolean first = true;
-
-        try (CallableStatement statement = delivery.prepareCall("""
-                DECLARE
-                    options DBMS_AQ.DEQUEUE_OPTIONS_T;
-                    properties DBMS_AQ.MESSAGE_PROPERTIES_T;
-                    queue_message_id RAW(16);
-                    content JSON;
-                    text CLOB;
-                BEGIN
-                    options.consumer_name := 'DELIVERY_SERVICE';
-                    options.dequeue_mode := DBMS_AQ.BROWSE;
-                    options.wait := DBMS_AQ.NO_WAIT;
-                    options.navigation := CASE ? WHEN 1 THEN DBMS_AQ.FIRST_MESSAGE
-                                                 ELSE DBMS_AQ.NEXT_MESSAGE END;
-                    DBMS_AQ.DEQUEUE(
-                        queue_name => 'LOGIFLOW_MESSAGING.DRIVER_EVENTS_Q',
-                        dequeue_options => options,
-                        message_properties => properties,
-                        payload => content,
-                        msgid => queue_message_id
-                    );
-                    SELECT JSON_SERIALIZE(content RETURNING CLOB) INTO text FROM dual;
-                    ? := queue_message_id;
-                    ? := text;
-                END;
-                """)) {
-
-            statement.registerOutParameter(2, Types.VARBINARY);
-            statement.registerOutParameter(3, Types.CLOB);
-
-            while (true) {
-                statement.setInt(1, first ? 1 : 0);
-                statement.execute();
-                first = false;
-
-                QueuedMessage message = new QueuedMessage(
-                        statement.getBytes(2), JSON.readTree(statement.getString(3)));
-
-                if (plate().equals(message.content()
-                        .at("/payload/vehicle/registrationNumber").asString(""))) {
-                    messages.add(message);
-                }
-            }
-        } catch (SQLException exception) {
-            if (exception.getErrorCode() != NO_MESSAGE) {
-                throw exception;
-            }
-            return messages;
-        } finally {
-            delivery.rollback();
-        }
-    }
-
-    private void remove(byte[] queueMessageId) throws SQLException {
-
-        try (CallableStatement statement = delivery.prepareCall("""
-                DECLARE
-                    options DBMS_AQ.DEQUEUE_OPTIONS_T;
-                    properties DBMS_AQ.MESSAGE_PROPERTIES_T;
-                    queue_message_id RAW(16);
-                    content JSON;
-                BEGIN
-                    options.consumer_name := 'DELIVERY_SERVICE';
-                    options.wait := DBMS_AQ.NO_WAIT;
-                    options.msgid := ?;
-                    DBMS_AQ.DEQUEUE(
-                        queue_name => 'LOGIFLOW_MESSAGING.DRIVER_EVENTS_Q',
-                        dequeue_options => options,
-                        message_properties => properties,
-                        payload => content,
-                        msgid => queue_message_id
-                    );
-                END;
-                """)) {
-
-            statement.setBytes(1, queueMessageId);
-            statement.execute();
-        }
+    private boolean isOurs(JsonNode message) {
+        return plate().equals(message.at("/payload/vehicle/registrationNumber").asString(""));
     }
 }

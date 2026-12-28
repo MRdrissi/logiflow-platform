@@ -1,11 +1,13 @@
 package com.logiflow.driver.controller.mission;
 
+import com.logiflow.driver.application.command.mission.AcknowledgeMissionHandler;
 import com.logiflow.driver.application.query.MissionQueries;
 import com.logiflow.driver.domain.model.mission.Mission;
 
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -18,9 +20,13 @@ import java.util.UUID;
 public class MissionController {
 
     private final MissionQueries missions;
+    private final AcknowledgeMissionHandler acknowledge;
 
-    public MissionController(MissionQueries missions) {
+    public MissionController(
+            MissionQueries missions, AcknowledgeMissionHandler acknowledge
+    ) {
         this.missions = missions;
+        this.acknowledge = acknowledge;
     }
 
     @GetMapping
@@ -33,5 +39,12 @@ public class MissionController {
             @PathVariable UUID deliveryId, JwtAuthenticationToken authentication
     ) {
         return missions.detail(authentication.getToken().getSubject(), deliveryId);
+    }
+
+    @PostMapping("/{deliveryId}/acknowledge")
+    public Mission acknowledge(
+            @PathVariable UUID deliveryId, JwtAuthenticationToken authentication
+    ) {
+        return acknowledge.handle(authentication.getToken().getSubject(), deliveryId);
     }
 }

@@ -6,13 +6,17 @@ import com.logiflow.driver.domain.repository.mission.MissionStore;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,11 +41,27 @@ public class JdbcMissionStore implements MissionStore {
             """;
 
     private static final String SELECT_CURRENT = SELECT_LATEST + """
-              AND (STATUS = 'SCHEDULED' OR ROUTE_DATE >= ?)
+              AND (REMOVED_AT IS NULL OR ROUTE_DATE >= ?)
             ORDER BY PICKUP_START_AT, DELIVERY_REFERENCE
             """;
 
     private static final String SELECT_ONE = SELECT_LATEST + "  AND DELIVERY_ID = ?";
+
+    private static final String LOCK_ASSIGNED = """
+            SELECT MISSION_ID
+            FROM MISSIONS
+            WHERE DRIVER_ID = ?
+              AND DELIVERY_ID = ?
+              AND STATUS = 'ASSIGNED'
+            FOR UPDATE
+            """;
+
+    private static final String ACKNOWLEDGE = """
+            UPDATE MISSIONS
+            SET STATUS = 'ACKNOWLEDGED',
+                ACKNOWLEDGED_AT = ?
+            WHERE MISSION_ID = ?
+            """;
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -61,6 +81,22 @@ public class JdbcMissionStore implements MissionStore {
         return jdbcTemplate.query(SELECT_ONE,
                 (resultSet, rowNumber) -> mapMission(resultSet),
                 driverId.toString(), deliveryId.toString()).stream().findFirst();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<UUID> acknowledge(UUID driverId, UUID deliveryId, Instant acknowledgedAt) {
+
+        Optional<String> missionId = jdbcTemplate.queryForList(LOCK_ASSIGNED, String.class,
+                driverId.toString(), deliveryId.toString()).stream().findFirst();
+
+        missionId.ifPresent(id -> jdbcTemplate.update(ACKNOWLEDGE, statement -> {
+            statement.setObject(1, acknowledgedAt.atOffset(ZoneOffset.UTC),
+                    Types.TIMESTAMP_WITH_TIMEZONE);
+            statement.setString(2, id);
+        }));
+
+        return missionId.map(UUID::fromString);
     }
 
     private static Mission mapMission(ResultSet resultSet) throws SQLException {

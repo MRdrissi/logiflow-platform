@@ -55,7 +55,7 @@ public final class DriverFixtures {
     public static final Mission MISSION = new Mission(
             UUID.fromString("a18a512b-7f91-44ac-8f07-c5e29e2db311"),
             "LF-20270110-0042",
-            MissionStatus.SCHEDULED,
+            MissionStatus.ASSIGNED,
             new Mission.Route("RT-038", LocalDate.of(2027, 1, 11)),
             new Mission.Stop(
                     new Mission.Address("Avenue Mohammed V", "Rabat", "10000", "MA",
@@ -76,7 +76,7 @@ public final class DriverFixtures {
             {
               "deliveryId": "a18a512b-7f91-44ac-8f07-c5e29e2db311",
               "reference": "LF-20270110-0042",
-              "status": "SCHEDULED",
+              "status": "ASSIGNED",
               "route": {
                 "reference": "RT-038",
                 "date": "2027-01-11"
@@ -119,6 +119,14 @@ public final class DriverFixtures {
               "removedAt": null
             }
             """;
+
+    public static Mission mission(
+            MissionStatus status, Instant acknowledgedAt, Instant removedAt
+    ) {
+        return new Mission(MISSION.deliveryId(), MISSION.reference(), status,
+                MISSION.route(), MISSION.pickup(), MISSION.destination(), MISSION.parcel(),
+                MISSION.assignedAt(), acknowledgedAt, removedAt);
+    }
 
     public static UpdateDriver update(Driver.Identity identity) {
         return new UpdateDriver(DRIVER_ID, 1, identity, "RABAT", VEHICLE);

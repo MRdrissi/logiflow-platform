@@ -14,12 +14,16 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-// Published format of the driver events (messaging contract v1, section 4).
+// Published format of the driver and mission events (messaging contract v1, section 4).
 @Component
 class DriverMessageSerializer {
 
     private static final int SCHEMA_VERSION = 1;
     private static final String AGGREGATE_TYPE = "Driver";
+    private static final String MISSION_TYPE = "Mission";
+
+    // Version 1 is the assignment.
+    private static final int ACKNOWLEDGED_VERSION = 2;
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
@@ -37,7 +41,26 @@ class DriverMessageSerializer {
         ));
     }
 
-    // Every event carries the complete state, so the latest version is always enough.
+    String serializeAcknowledgement(
+            UUID messageId, UUID missionId, UUID deliveryId, UUID driverId, Instant acknowledgedAt
+    ) {
+        return jsonMapper.writeValueAsString(new MessageEnvelope(
+                messageId,
+                "DeliveryAcknowledged",
+                SCHEMA_VERSION,
+                new MessageEnvelope.Aggregate(MISSION_TYPE, missionId, ACKNOWLEDGED_VERSION),
+                acknowledgedAt,
+                messageId,
+                new AcknowledgementPayload(deliveryId, driverId, acknowledgedAt)
+        ));
+    }
+
+    private record AcknowledgementPayload(
+            UUID deliveryId, UUID driverId, Instant acknowledgedAt
+    ) {
+    }
+
+    // Every driver event carries the complete state, so the latest version is always enough.
     // The email, the account and its status are never published.
     private record Payload(
             String firstName,
