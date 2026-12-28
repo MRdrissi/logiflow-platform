@@ -8,9 +8,12 @@ import com.logiflow.driver.domain.model.Vehicle;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
 import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
+import com.logiflow.driver.domain.model.mission.Mission;
+import com.logiflow.driver.domain.model.mission.MissionStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 // Data of the contract examples.
@@ -46,6 +49,74 @@ public final class DriverFixtures {
                 "model": "Kangoo",
                 "registrationNumber": "41235-A-1"
               }
+            }
+            """;
+
+    public static final Mission MISSION = new Mission(
+            UUID.fromString("a18a512b-7f91-44ac-8f07-c5e29e2db311"),
+            "LF-20270110-0042",
+            MissionStatus.SCHEDULED,
+            new Mission.Route("RT-038", LocalDate.of(2027, 1, 11)),
+            new Mission.Stop(
+                    new Mission.Address("Avenue Mohammed V", "Rabat", "10000", "MA",
+                            new BigDecimal("34.016"), new BigDecimal("-6.835")),
+                    new Mission.TimeWindow(
+                            Instant.parse("2027-01-11T09:45:00Z"),
+                            Instant.parse("2027-01-11T10:15:00Z"))),
+            new Mission.Stop(
+                    new Mission.Address("Avenue Hassan II", "Salé", null, "MA",
+                            new BigDecimal("34.038"), new BigDecimal("-6.807")),
+                    new Mission.TimeWindow(
+                            Instant.parse("2027-01-11T10:45:00Z"),
+                            Instant.parse("2027-01-11T11:15:00Z"))),
+            new Mission.Parcel("DOCUMENTS", new BigDecimal("0.5"), false),
+            Instant.parse("2027-01-10T12:01:00Z"), null, null);
+
+    public static final String MISSION_BODY = """
+            {
+              "deliveryId": "a18a512b-7f91-44ac-8f07-c5e29e2db311",
+              "reference": "LF-20270110-0042",
+              "status": "SCHEDULED",
+              "route": {
+                "reference": "RT-038",
+                "date": "2027-01-11"
+              },
+              "pickup": {
+                "address": {
+                  "street": "Avenue Mohammed V",
+                  "city": "Rabat",
+                  "postalCode": "10000",
+                  "countryCode": "MA",
+                  "latitude": 34.016,
+                  "longitude": -6.835
+                },
+                "timeWindow": {
+                  "startAt": "2027-01-11T09:45:00Z",
+                  "endAt": "2027-01-11T10:15:00Z"
+                }
+              },
+              "destination": {
+                "address": {
+                  "street": "Avenue Hassan II",
+                  "city": "Salé",
+                  "postalCode": null,
+                  "countryCode": "MA",
+                  "latitude": 34.038,
+                  "longitude": -6.807
+                },
+                "timeWindow": {
+                  "startAt": "2027-01-11T10:45:00Z",
+                  "endAt": "2027-01-11T11:15:00Z"
+                }
+              },
+              "parcel": {
+                "category": "DOCUMENTS",
+                "weightKg": 0.5,
+                "fragile": false
+              },
+              "assignedAt": "2027-01-10T12:01:00Z",
+              "acknowledgedAt": null,
+              "removedAt": null
             }
             """;
 

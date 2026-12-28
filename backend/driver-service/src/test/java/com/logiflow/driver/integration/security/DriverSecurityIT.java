@@ -121,11 +121,12 @@ class DriverSecurityIT {
 
     // The mocked database is empty: this error proves that the driver
     // passes the security rules.
-    @Test
-    void shouldLetDriverReachOwnProfilePath() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/drivers/me", "/api/drivers/me/missions"})
+    void shouldLetDriverReachOwnData(String endpoint) throws Exception {
 
         HttpResponse<String> response = request(
-                "/api/drivers/me",
+                endpoint,
                 ISSUER.sign(withRoles(List.of("DRIVER")).build())
         );
 
@@ -170,7 +171,9 @@ class DriverSecurityIT {
             "/api/drivers/me, ADMIN",
             "/api/drivers/me, CLIENT",
             "/api/drivers/me/shift/start, ADMIN",
-            "/api/drivers/me/shift/end, CLIENT"
+            "/api/drivers/me/shift/end, CLIENT",
+            "/api/drivers/me/missions, ADMIN",
+            "/api/drivers/me/missions, CLIENT"
     })
     void shouldRejectIncorrectRole(String endpoint, String role)
             throws Exception {
