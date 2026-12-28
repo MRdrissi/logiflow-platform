@@ -102,7 +102,6 @@ A real quote through the Gateway can be checked with the [delivery test script](
 
 ## 8. Limitations
 
-- `POST /api/deliveries` is not exposed yet, so the creation is tested without HTTP.
 - CLI-02 must provide a map to select both points.
 - A feasible trip does not mean that a courier is available.
 - Changing a tariff or a limit requires a new version of the service.
