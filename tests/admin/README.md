@@ -59,3 +59,38 @@ ALL TESTS PASSED: 25/25
   and side panel animation.
 - Token renewal is covered by `admin/tests/session-store.test.mjs`.
 - The single retry after a `401` from the Gateway has no test.
+
+# Admin Driver Management Test
+
+Integration test of US-03-07 with the real services: Next.js, Keycloak,
+API Gateway, Driver Service, Oracle and Mailpit. It signs in like the
+test above, and sends the forms to the Server Actions of Next.js.
+
+It needs the test users `client1`, `driver1` and `admin1`, and port 6063.
+From the repository root:
+
+```powershell
+docker compose up -d --build --wait admin
+python -B .\tests\admin\test_admin_drivers.py
+```
+
+Each run adds one driver, with its Keycloak account, which the API does
+not delete.
+
+| Area | Check |
+|---|---|
+| Access | Signed out, `client1` and `driver1` are refused, also for a direct creation |
+| Creation | Invalid form, driver invited, email and license plate already used |
+| Consultation | Search on four fields, filters, details, unknown driver |
+| Update | Filled form without a password, changes saved, old version refused |
+| Invitation | Sent again and received by Mailpit |
+| BFF | No token or Gateway address in the pages |
+
+### Expected result
+
+```text
+ALL TESTS PASSED: 17/17
+```
+
+Browser interactions are not covered: `Save changes` disabled without a
+change, `Reload`, `Cancel`, notifications and panel animation.

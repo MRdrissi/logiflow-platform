@@ -73,8 +73,9 @@ Main files in `admin/src/`:
 | File | Role |
 |---|---|
 | `app/dashboard/deliveries/page.tsx` | Page, loading and error states |
-| `components/deliveries/` | Table, filters and side panel |
+| `components/deliveries/` | Table, filters and details |
 | `components/search/` | Search field, filter window and pagination, shared with the drivers |
+| `components/ui/side-panel.tsx` | Side panel, shared with the drivers |
 | `lib/api/delivery-queries.ts` | Server functions listed above |
 | `lib/api/deliveries.ts` | Types, request paths and response validation |
 | `lib/deliveries/search-params.ts` | Conversion between the URL and the API filters |
