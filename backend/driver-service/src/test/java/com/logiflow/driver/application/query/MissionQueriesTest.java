@@ -34,11 +34,12 @@ class MissionQueriesTest {
     void usesTheMoroccanDay() {
         when(drivers.findByAccount("account-1"))
                 .thenReturn(Optional.of(driver(AccountStatus.ACTIVE)));
-        when(missions.findCurrent(DRIVER_ID, LocalDate.of(2027, 1, 11)))
+        when(missions.findCurrent(DRIVER_ID, LocalDate.of(2025, 7, 11)))
                 .thenReturn(List.of(MISSION));
 
-        // 23:30 UTC is already the next day in Morocco.
-        assertEquals(List.of(MISSION), at("2027-01-10T23:30:00Z").list("account-1"));
+        // 23:30 UTC was already the next day in Morocco. A past date is used on purpose:
+        // the future offset depends on the time zone data of each Java version.
+        assertEquals(List.of(MISSION), at("2025-07-10T23:30:00Z").list("account-1"));
     }
 
     @Test
