@@ -5,11 +5,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementSetter;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -18,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {"spring.flyway.enabled=false", "eureka.client.enabled=false",
@@ -42,6 +45,35 @@ class DeliveryCqrsTest extends DeliveryCqrsContract {
         write(BASE, client, key, body).andExpect(status().isCreated());
     }
 
+    @Test
+    void migrationRestoresLegacyTimelineAndRejectsIncompleteAssignments() throws Exception {
+        var source = new DriverManagerDataSource(
+                "jdbc:h2:mem:upgrade" + UUID.randomUUID() + ";MODE=Oracle", "sa", "");
+        try (var connection = source.getConnection()) {
+            var legacy = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            Fixture.migrate(legacy, 6, 6);
+            String insert = """
+                    INSERT INTO DELIVERY_READ_MODEL
+                    (DELIVERY_ID, CLIENT_ID, PUBLIC_REFERENCE, PICKUP_JSON, DESTINATION_JSON, PARCEL_JSON,
+                     PICKUP_ADDRESS, DESTINATION_ADDRESS, PRICE_MAD, STATUS, AGGREGATE_VERSION,
+                     CREATED_AT, UPDATED_AT, CANCEL_REASON)
+                    VALUES (?, 'client', ?, '{}', '{}', '{}', 'A', 'B', 35, ?, ?,
+                        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?)
+                    """;
+            legacy.update(insert, "a", "LF-A", "REQUESTED", 1, null);
+            legacy.update(insert, "b", "LF-B", "CANCELLED", 2, "CHANGE_OF_PLANS");
+            Fixture.migrate(legacy, 7, 8);
+            assertEquals(List.of("DeliveryCreated", "DeliveryCreated", "DeliveryCancelled"),
+                    legacy.queryForList("""
+                            SELECT EVENT_TYPE FROM DELIVERY_TIMELINE ORDER BY DELIVERY_ID, AGGREGATE_VERSION
+                            """, String.class));
+            assertThrows(DataIntegrityViolationException.class, () -> legacy.update("""
+                            UPDATE DELIVERY_READ_MODEL SET STATUS='SCHEDULED', AGGREGATE_VERSION=2
+                            WHERE DELIVERY_ID='a'
+                            """));
+        }
+    }
+
     // H2 exercises the HTTP, transaction, projection and query paths in regular builds.
     // Native Oracle JSON, deferred FK, loading via Flyway and locking are covered by the IT.
     @TestConfiguration
@@ -51,14 +83,20 @@ class DeliveryCqrsTest extends DeliveryCqrsContract {
             var source = new DriverManagerDataSource(
                     "jdbc:h2:mem:cqrs;MODE=Oracle;DB_CLOSE_DELAY=-1", "sa", "");
             var jdbc = new JdbcTemplate(source);
+            migrate(jdbc, 2, 8);
+            return source;
+        }
+
+        static void migrate(JdbcTemplate jdbc, int first, int last) throws IOException {
             var files = new PathMatchingResourcePatternResolver();
-            for (int version = 2; version <= 6; version++) {
+            for (int version = first; version <= last; version++) {
                 var resource = files.getResources("classpath*:db/migration/V" + version + "__*.sql")[0];
                 String ddl = resource.getContentAsString(StandardCharsets.UTF_8)
                         .replaceAll("(?m)^--.*$", "")
                         .replace("PAYLOAD JSON", "PAYLOAD CLOB")
                         .replaceAll("(?s),\\s*CONSTRAINT FK_COMMAND_RESULT_EVENT.*?DEFERRED", "")
                         .replaceAll("VARCHAR2\\((\\d+) CHAR\\)", "VARCHAR($1)")
+                        .replace("DEFAULT SYSTIMESTAMP", "DEFAULT CURRENT_TIMESTAMP")
                         .replace("NOCYCLE", "NO CYCLE");
                 for (String statement : ddl.split(";")) {
                     if (!statement.isBlank()) {
@@ -66,7 +104,6 @@ class DeliveryCqrsTest extends DeliveryCqrsContract {
                     }
                 }
             }
-            return source;
         }
 
         @Bean

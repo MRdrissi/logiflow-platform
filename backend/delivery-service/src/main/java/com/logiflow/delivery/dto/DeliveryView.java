@@ -1,8 +1,10 @@
 package com.logiflow.delivery.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
@@ -15,12 +17,13 @@ public record DeliveryView(
         UUID id, String reference, String clientId,
         DeliveryPoint pickup, DeliveryPoint destination, Parcel parcel,
         Money price, DeliveryStatus status, CancellationDetails cancellation,
-        int version, Instant createdAt, Instant updatedAt
+        int version, Instant createdAt, Instant updatedAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL) DeliveryAssignment assignment
 ) {
     public static DeliveryView from(Delivery delivery) {
         return new DeliveryView(delivery.id(), delivery.reference(), delivery.clientId(),
                 delivery.pickup(), delivery.destination(), delivery.parcel(),
                 delivery.price(), delivery.status(), delivery.cancellation(),
-                delivery.version(), delivery.createdAt(), delivery.updatedAt());
+                delivery.version(), delivery.createdAt(), delivery.updatedAt(), delivery.assignment());
     }
 }

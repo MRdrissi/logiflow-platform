@@ -1,8 +1,12 @@
 package com.logiflow.delivery.infrastructure.messaging.publisher;
 
+import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
+import com.logiflow.delivery.infrastructure.messaging.MessageEnvelope;
 
 import org.junit.jupiter.api.Test;
 
@@ -105,5 +109,36 @@ class DeliveryMessageSerializerTest {
                   "payload": {"reason": "OTHER"}
                 }
                 """, serializer.serialize(event));
+    }
+
+    @Test
+    void assignmentPublishesOnlyTheCurrentDriverAndRoute() {
+        var pair = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+        var event = new DeliveryAssigned(metadata(2), pair);
+        var envelope = MessageEnvelope.parse(serializer.serialize(event));
+        assertEquals("DeliveryAssigned", envelope.type());
+        assertEquals(1, envelope.schemaVersion());
+        assertEquals(2, envelope.aggregate().version());
+        assertEquals(event.metadata().eventId(), envelope.messageId());
+        assertEquals(event.metadata().commandId(), envelope.correlationId());
+        assertEquals(JSON.readTree("""
+                {"driverId":"%s","routeId":"%s"}""".formatted(pair.driverId(), pair.routeId())),
+                envelope.payload());
+    }
+
+    @Test
+    void reassignmentPublishesOnlyOldAndNewIdentifiers() {
+        var previous = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+        var current = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+        var event = new DeliveryReassigned(metadata(3), previous, current);
+        var envelope = MessageEnvelope.parse(serializer.serialize(event));
+        assertEquals("DeliveryReassigned", envelope.type());
+        assertEquals(1, envelope.schemaVersion());
+        assertEquals(3, envelope.aggregate().version());
+        assertEquals(event.metadata().deliveryId(), envelope.aggregate().id());
+        assertEquals(JSON.readTree("""
+                {"previousDriverId":"%s","previousRouteId":"%s","driverId":"%s","routeId":"%s"}
+                """.formatted(previous.driverId(), previous.routeId(), current.driverId(), current.routeId())),
+                envelope.payload());
     }
 }

@@ -1,9 +1,14 @@
 package com.logiflow.delivery.application.query;
 
+import com.logiflow.delivery.domain.event.DeliveryAssigned;
+import com.logiflow.delivery.domain.event.DeliveryCancelled;
+import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
@@ -58,15 +63,33 @@ public class DeliveryQueries {
     }
 
     public History history(Reader reader, UUID id) {
-        // EPIC-02 has only two completed steps. No event envelopes leave the store.
-        DeliveryView view = detail(reader, id);
-        Step created = new Step("DeliveryCreated", DeliveryStatus.REQUESTED, 1, view.createdAt());
-        if (view.status() == DeliveryStatus.REQUESTED) {
-            return new History(id, List.of(created));
+        // One read-model query enforces ownership and reads a consistent, newest-first timeline.
+        String sql = """
+                SELECT t.EVENT_TYPE, t.AGGREGATE_VERSION, t.OCCURRED_AT
+                FROM DELIVERY_TIMELINE t
+                JOIN DELIVERY_READ_MODEL d ON d.DELIVERY_ID = t.DELIVERY_ID
+                WHERE d.DELIVERY_ID = ?
+                """;
+        Object[] args = {id.toString()};
+        if (!reader.admin()) {
+            sql += " AND d.CLIENT_ID = ?";
+            args = new Object[]{id.toString(), reader.subject()};
         }
-        Step cancelled = new Step("DeliveryCancelled", DeliveryStatus.CANCELLED,
-                view.version(), view.updatedAt());
-        return new History(id, List.of(cancelled, created));
+        List<Step> steps = jdbc.query(sql + " ORDER BY t.AGGREGATE_VERSION DESC", (row, index) -> {
+            String type = row.getString("EVENT_TYPE");
+            DeliveryStatus status = switch (type) {
+                case DeliveryCreated.TYPE -> DeliveryStatus.REQUESTED;
+                case DeliveryAssigned.TYPE, DeliveryReassigned.TYPE -> DeliveryStatus.SCHEDULED;
+                case DeliveryCancelled.TYPE -> DeliveryStatus.CANCELLED;
+                default -> throw new IllegalStateException("Unknown timeline event");
+            };
+            return new Step(type, status, row.getInt("AGGREGATE_VERSION"),
+                    row.getObject("OCCURRED_AT", OffsetDateTime.class).toInstant());
+        }, args);
+        if (steps.isEmpty()) {
+            throw new DeliveryNotFoundException(id);
+        }
+        return new History(id, List.copyOf(steps));
     }
 
     // Both SQL statements see the same Oracle snapshot even during concurrent cancellations.
@@ -83,7 +106,7 @@ public class DeliveryQueries {
             params.add(client);
         }
         switch (filter.tab()) {
-            case ACTIVE -> sql.append(" AND STATUS = 'REQUESTED'");
+            case ACTIVE -> sql.append(" AND STATUS IN ('REQUESTED', 'SCHEDULED')");
             case HISTORY -> sql.append(" AND STATUS = 'CANCELLED'");
             case ALL -> { }
         }
@@ -126,6 +149,9 @@ public class DeliveryQueries {
 
     private static DeliveryView map(ResultSet row, int index) throws SQLException {
         String reason = row.getString("CANCEL_REASON");
+        String driver = row.getString("DRIVER_ID");
+        DeliveryAssignment assignment = driver == null ? null : new DeliveryAssignment(
+                UUID.fromString(driver), UUID.fromString(row.getString("ROUTE_ID")));
         return new DeliveryView(UUID.fromString(row.getString("DELIVERY_ID")),
                 row.getString("PUBLIC_REFERENCE"), row.getString("CLIENT_ID"),
                 JSON.readValue(row.getString("PICKUP_JSON"), DeliveryPoint.class),
@@ -137,6 +163,6 @@ public class DeliveryQueries {
                         row.getString("CANCEL_COMMENT")),
                 row.getInt("AGGREGATE_VERSION"),
                 row.getObject("CREATED_AT", OffsetDateTime.class).toInstant(),
-                row.getObject("UPDATED_AT", OffsetDateTime.class).toInstant());
+                row.getObject("UPDATED_AT", OffsetDateTime.class).toInstant(), assignment);
     }
 }
