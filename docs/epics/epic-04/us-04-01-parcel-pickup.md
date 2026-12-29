@@ -129,3 +129,18 @@ Flutter and the administration now accept `IN_TRANSIT` and `DeliveryCollected`. 
 - The estimated arrivals are not recalculated when a stop is completed, only when the stops of the route change.
 - Leave for the drop-off: SDA-190.
 - Close the drop-off and end the route after the last stop: until then the driver stays `BUSY`.
+
+## ST-04-01-06 — Tests and API documentation (SDA-189)
+
+The order of the requests is in the [delivery contract](../../contracts/delivery-service/v2.md#67-pickup-by-the-driver--drv-04). The new [pickup journey](../../../tests/e2e/README.md#pickup-journey) runs in the CI with the real services.
+
+| Subject | Evidence |
+| --- | --- |
+| Rank | `RouteTest`, `StartPickupHandlerTest`, pickup journey |
+| Departure and cancellation at the same time | `DeliveryWriteConsistencyIT`, `StartPickupIT`, pickup journey |
+| Two arrivals or two confirmations at the same time | `PickupHandlerIT` |
+| Codes: wrong, expired, blocked, replaced, already used | `OneTimeCodeTest`, `OneTimeCodesTest`, `DeliveryCqrsContract`, pickup journey |
+| Roles, and delivery of another driver | `GatewayAuthorizationIT`, `DriverSecurityIT`, `DeliveryCqrsContract`, pickup journey |
+| Load and next stop after the collection | `AssignmentIT`, pickup journey |
+
+The driver screens are not covered: they come with SDA-209.

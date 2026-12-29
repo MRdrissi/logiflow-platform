@@ -50,6 +50,9 @@ HEALTH_TIMEOUT_SECONDS = 300
 MESSAGE_TIMEOUT_SECONDS = 150
 BURST = 3
 
+# Statuses of a delivery with a driver.
+ACTIVE = "'SCHEDULED', 'PICKING_UP', 'IN_TRANSIT'"
+
 EXPECTED_CHECKS = 26
 
 
@@ -240,7 +243,7 @@ def recorded(delivery):
 
 def inconsistencies():
     """Compares the event store, the projection and the driver service."""
-    return rows("""
+    return rows(f"""
         SELECT JSON_OBJECT(
             'delivery' VALUE d.DELIVERY_ID, 'status' VALUE d.STATUS
         ) AS line
@@ -256,11 +259,11 @@ def inconsistencies():
                WHERE m.DELIVERY_ID = d.DELIVERY_ID
                  AND m.REMOVED_AT IS NULL
                  AND m.DRIVER_ID = d.DRIVER_ID)
-              <> CASE d.STATUS WHEN 'SCHEDULED' THEN 1 ELSE 0 END
+              <> CASE WHEN d.STATUS IN ({ACTIVE}) THEN 1 ELSE 0 END
            OR (SELECT COUNT(*) FROM LOGIFLOW_DRIVER.MISSIONS m
                WHERE m.DELIVERY_ID = d.DELIVERY_ID
                  AND m.REMOVED_AT IS NULL)
-              <> CASE d.STATUS WHEN 'SCHEDULED' THEN 1 ELSE 0 END
+              <> CASE WHEN d.STATUS IN ({ACTIVE}) THEN 1 ELSE 0 END
     """)
 
 

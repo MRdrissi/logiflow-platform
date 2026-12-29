@@ -1,9 +1,10 @@
-# End-to-End Tests of the Assignment
+# End-to-End Tests
 
 | Script | Purpose | Platform |
 |---|---|---|
 | `test_assignment_journey.py` | Complete scenario of EPIC-03 | CI, isolated or local |
 | `test_messaging_resilience.py` | Restarts, copies of messages, rebuild | CI or isolated only |
+| `test_pickup_journey.py` | Departure, code and collection of US-04-01 | CI or isolated only |
 
 ## Assignment journey
 
@@ -40,13 +41,35 @@ ALL TESTS PASSED: 25/25
 ALL TESTS PASSED: 26/26
 ```
 
-The script only stops containers of the project `logiflow-e2e`. It never changes the
+This script only stops containers of the project `logiflow-e2e`. It never changes the
 local platform.
+
+## Pickup journey
+
+One driver, two deliveries on the same day. The code is read in Mailpit, as the sender would.
+
+| Step | Checks |
+|---|---|
+| Rank | No departure before the acknowledgement or for a later stop |
+| Departure | `Picking up`, cancellation refused |
+| Security | A client cannot leave, a client and an administrator cannot use the pickup |
+| Arrival | Declared parcel, one SMS for two arrivals, code never returned |
+| Code | Wrong code counted, resend too soon, repeated confirmation without effect |
+| Collection | `In transit`, parcel on board, next pickup open, history |
+| Departure and cancellation at the same time | Only the first one saved is kept, by both services |
+
+```text
+ALL TESTS PASSED: 28/28
+```
+
+- Run it last: it leaves a delivery in transit and a driver on the route.
+- Both pickups must be on the current day in Morocco. After 23:48 UTC the script stops
+  with a warning, without testing the pickup.
 
 ## In the CI
 
 The `End-to-end (assignment)` job starts a new platform on each push to `main`
-and `epic/**`, then runs both scripts. `compose.e2e.yaml` gives it its own project, network and volumes, and
+and `epic/**`, then runs the three scripts. `compose.e2e.yaml` gives it its own project, network and volumes, and
 replaces openrouteservice with `routing_provider.py`. No repository secret is needed.
 
 ## On an isolated platform
@@ -60,6 +83,7 @@ docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml up 
 docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml up -d --no-build --wait api-gateway delivery-service driver-service
 python -B .\tests\e2e\test_assignment_journey.py
 python -B .\tests\e2e\test_messaging_resilience.py
+python -B .\tests\e2e\test_pickup_journey.py
 ```
 
 Then delete it. Keep `-p logiflow-e2e`: without it, `--volumes` deletes your own data.
@@ -89,4 +113,5 @@ If a password was changed in Keycloak, set `KEYCLOAK_TEST_ADMIN_PASSWORD` or
 
 ## Not covered
 
-The Flutter and Next.js screens have their own tests. The departure for the pickup belongs to EPIC-04.
+The Flutter and Next.js screens have their own tests. The drop-off
+and the incidents come with the next EPIC-04 tickets.

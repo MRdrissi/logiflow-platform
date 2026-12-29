@@ -5,6 +5,7 @@ import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.DeliveryCollected;
 import com.logiflow.delivery.domain.exception.code.CodeRefusedException;
+import com.logiflow.delivery.domain.exception.event.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
@@ -28,6 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -121,6 +123,24 @@ class PickupHandlerIT {
         assertEquals(DeliveryStatus.IN_TRANSIT, collected.status());
         assertEquals(collected, pickup.confirm(account, id, value));
         verify(publisher).publish(any(DeliveryCollected.class));
+    }
+
+    @Test
+    void shouldSendOneCodeForTwoSimultaneousArrivals() throws Exception {
+
+        Future<PickupView> second = new TransactionTemplate(transactionManager).execute(status -> {
+            pickup.arrive(account, id);
+            Future<PickupView> submitted = executor.submit(() -> pickup.arrive(account, id));
+            assertThrows(TimeoutException.class, () -> submitted.get(1, TimeUnit.SECONDS));
+            return submitted;
+        });
+
+        // The driver sends the command again and reads the first arrival.
+        assertInstanceOf(DeliveryVersionConflictException.class, assertThrows(
+                ExecutionException.class, () -> second.get(30, TimeUnit.SECONDS)).getCause());
+        assertNotNull(pickup.arrive(account, id).arrivedAt());
+        assertEquals(4, store.loadEvents(id).size());
+        verify(sms).send(any(), any());
     }
 
     @Test

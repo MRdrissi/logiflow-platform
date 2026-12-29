@@ -180,6 +180,8 @@ class DriverSecurityIT {
             "/api/drivers/me/shift/end, CLIENT",
             "/api/drivers/me/missions, ADMIN",
             "/api/drivers/me/missions, CLIENT",
+            "/api/drivers/me/missions/a18a512b-7f91-44ac-8f07-c5e29e2db311/start-pickup, ADMIN",
+            "/api/drivers/me/missions/a18a512b-7f91-44ac-8f07-c5e29e2db311/start-pickup, CLIENT",
             "/api/drivers/me/route, ADMIN",
             "/api/drivers/me/routes/RT-038, CLIENT"
     })
