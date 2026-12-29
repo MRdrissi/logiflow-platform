@@ -168,9 +168,9 @@ All validation evidence is available in the [screenshots directory](../../screen
 
 ## 12. Limitations
 
-- Driver events wait in `DRIVER_EVENTS_Q`: `delivery-service` has no handler for them yet.
-- No driver is `BUSY` until routes exist. The transitions are described in [US-03-03](us-03-03-driver-availability.md).
-- Activity and load stay empty until US-03-04.
+- `delivery-service` consumes the driver events only when `LOGIFLOW_ASSIGNMENT_ENABLED=true`. It keeps the contact and the vehicle model.
+- No driver is `BUSY` until EPIC-04 starts the routes. The transitions are described in [US-03-03](us-03-03-driver-availability.md).
+- Activity and load stay empty: see the [open point of the EPIC](README.md#answers-to-the-open-questions).
 - The invitation uses the default English text of Keycloak.
 - Mailpit is for local development only. A real mail server is required before deployment.
 - If Oracle fails just after Keycloak accepted an update, the name or email differs between both. Saving the driver again corrects it.

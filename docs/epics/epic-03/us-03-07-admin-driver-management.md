@@ -125,8 +125,8 @@ also serves drivers, in read-only mode.
 ## 7. Limitations
 
 - The current route, its progress and the next stop are missing from the
-  table and the details: they depend on US-03-04.
-- The load stays at zero until US-03-04 assigns deliveries.
+  table and the details, and the load stays at zero: see the
+  [open point of the EPIC](README.md#answers-to-the-open-questions).
 - Performance, incidents and suspension belong to EPIC-08, and
   `Live Operations` to EPIC-05.
 - Components have no automated test: their browser interactions were

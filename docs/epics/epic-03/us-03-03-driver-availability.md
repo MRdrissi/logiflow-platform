@@ -117,7 +117,7 @@ The script [test_driver_profile.py](../../../tests/driver/README.md) starts and 
 | End of shift refused during a route | PASS, automated tests only |
 | Only one of two simultaneous changes accepted | PASS |
 | One message per change, none after a rollback | PASS |
-| No new assignment for an `OFFLINE` driver | NOT VERIFIED, belongs to US-03-04 |
+| No new assignment for an `OFFLINE` driver | PASS, `InsertionDriverSelectionTest` of [US-03-04](us-03-04-automatic-assignment.md) |
 
 ## 11. Screenshots
 
@@ -126,12 +126,12 @@ The script [test_driver_profile.py](../../../tests/driver/README.md) starts and 
 
 ## 12. Limitations
 
-- No driver becomes `BUSY` in practice until routes exist.
+- No driver becomes `BUSY` in practice until EPIC-04 starts the routes.
 - Parcels on board are not tracked yet. `BUSY` is the only control at the end of a shift: a direct check must be added with parcel collection in EPIC-04.
 - The history of shifts is not kept.
-- Driver events wait in `DRIVER_EVENTS_Q`: `delivery-service` has no handler for them yet.
+- `delivery-service` consumes the driver events only when `LOGIFLOW_ASSIGNMENT_ENABLED=true`.
 - The account status is not published, so a consumer cannot know that a driver is suspended.
-- A driver who never acknowledges an assignment is a case for US-03-04.
+- A driver who never acknowledges an assignment keeps it. Reminders belong to EPIC-06.
 
 ## 13. Conclusion
 

@@ -15,6 +15,19 @@ Both scripts are in [tests/e2e/](../../../tests/e2e/README.md) and run in the CI
 | Assignment journey | SDA-172 | 25 | PASS |
 | Messaging resilience | SDA-173 | 26 | PASS |
 
+### Acceptance criteria
+
+| Criterion | Evidence | Result |
+|---|---|---|
+| Driver creation, shift, assignment, acknowledgement and cancellation with the real services | `test_assignment_journey.py` | PASS |
+| Messages survive a restart, without a second effect | `test_messaging_resilience.py` | PASS |
+| A driver only reads their own missions | `MissionIT`, `RouteIT`, `DriverSecurityIT` | PASS |
+| Capacity, time windows and depot respected | `RoutePlannerTest`, `ReferenceScenarioTest`, `AssignmentIT` | PASS |
+| The CI passes | [Run of 29 December 2026](https://github.com/MRdrissi/logiflow-platform/actions/runs/52596215876) | PASS |
+| Real distances of openrouteservice in a quote and in a route | Local platform, 29 December 2026 | PASS |
+| Demonstration played with the screens | | TO BE REPORTED by the operator |
+| Review by the second contributor | | TO DO |
+
 ## 3. Behavior After an Incident
 
 | Incident | What the users see | What happens |

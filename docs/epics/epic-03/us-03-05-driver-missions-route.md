@@ -89,7 +89,7 @@ All routes require the `DRIVER` role. The token alone identifies the driver. The
 
 | Symptom | Cause and action |
 |---|---|
-| The mission list is empty and the route gives `ROUTE_NOT_FOUND` | Normal until US-03-04 creates assignments |
+| The mission list is empty and the route gives `ROUTE_NOT_FOUND` | No assignment yet, or `LOGIFLOW_ASSIGNMENT_ENABLED` is not `true` |
 | `DRIVER_NOT_FOUND` | The account has no driver profile. This is normal for `driver1`, which exists in Keycloak only. |
 | `CK_MISSIONS_STATUS` violated | The status does not match `ACKNOWLEDGED_AT` or `REMOVED_AT` |
 | `UQ_MISSIONS_CURRENT` violated | The delivery already has a current mission: remove it first |
@@ -142,9 +142,9 @@ Remove-Item Env:ORACLE_DELIVERY_PASSWORD, Env:ORACLE_DRIVER_PASSWORD
 
 - Missions and routes require the automatic assignment of US-03-04 to be enabled.
 - The remaining distance does not follow the vehicle: there is no live position before EPIC-05.
-- No service uses `DeliveryAcknowledged` yet.
+- `delivery-service` checks and consumes `DeliveryAcknowledged`, without any effect on the delivery.
 - Nothing warns the administrator when a mission is not acknowledged.
-- The Driver body still returns an empty activity and load. They will use the route once US-03-04 is delivered.
+- The Driver body still returns an empty activity and load: see the [open point of the EPIC](README.md#answers-to-the-open-questions).
 
 ## 14. Conclusion
 

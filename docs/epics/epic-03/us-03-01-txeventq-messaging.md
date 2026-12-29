@@ -248,7 +248,7 @@ Remove-Item Env:ORACLE_DELIVERY_PASSWORD, Env:ORACLE_DRIVER_PASSWORD
 | Validation | Result |
 |---|---|
 | Provisioning replayed on an existing database | PASS |
-| Provisioning on a blank database | NOT VERIFIED |
+| Provisioning on a blank database | PASS, at each run of the [end-to-end tests](../../../tests/e2e/README.md) |
 | Each service limited to its queues | PASS |
 | One message per commit, none after a rollback | PASS |
 | Duplicate message applied once | PASS |
@@ -271,7 +271,7 @@ All validation evidence is available in the [screenshots directory](../../screen
 - Putting a message from the exception queue back into its queue is manual. No tool is provided.
 - Messages published before ST-03-01-04 do not name an exception queue.
 - Oracle grants `DEQUEUE` on a whole queue, not per subscriber.
-- The abrupt termination of a consumer during processing is not tested.
+- The [resilience test](../../../tests/e2e/README.md#messaging-resilience) kills a consumer during a burst of messages, but does not choose the exact moment.
 
 ## 13. Conclusion
 
