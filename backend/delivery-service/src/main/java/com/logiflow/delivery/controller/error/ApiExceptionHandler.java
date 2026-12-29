@@ -1,6 +1,7 @@
 package com.logiflow.delivery.controller.error;
 
 import com.logiflow.delivery.application.idempotency.IdempotencyConflictException;
+import com.logiflow.delivery.domain.exception.code.CodeRefusedException;
 import com.logiflow.delivery.domain.exception.code.CodeResendRefusedException;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryOwnershipException;
@@ -80,6 +81,22 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiError> invalidState(HttpServletRequest request) {
         return error(HttpStatus.CONFLICT, "INVALID_DELIVERY_STATE",
                 "The current state of the delivery does not allow this action.", request);
+    }
+
+    @ExceptionHandler(CodeRefusedException.class)
+    public ResponseEntity<ApiError> codeRefused(
+            CodeRefusedException exception, HttpServletRequest request
+    ) {
+        return switch (exception.reason()) {
+            case WRONG -> error(HttpStatus.CONFLICT, "CODE_INVALID",
+                    "This code is not correct.", request);
+            case EXPIRED -> error(HttpStatus.CONFLICT, "CODE_EXPIRED",
+                    "This code has expired. Ask for another one.", request);
+            case BLOCKED -> error(HttpStatus.CONFLICT, "CODE_BLOCKED",
+                    "Too many errors. Ask for another code.", request);
+            case ALREADY_USED -> error(HttpStatus.CONFLICT, "CODE_ALREADY_USED",
+                    "The code was already used.", request);
+        };
     }
 
     @ExceptionHandler(CodeResendRefusedException.class)

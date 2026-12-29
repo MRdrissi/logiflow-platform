@@ -146,17 +146,28 @@ function history({ id, status, version, createdAt, updatedAt }) {
         occurredAt: createdAt,
     }];
 
-    if (status === "SCHEDULED" || status === "PICKING_UP") {
-        const types = ["DeliveryAssigned", status === "PICKING_UP"
-            ? "DeliveryPickupStarted"
-            : "DeliveryReassigned"];
+    const steps = {
+        SCHEDULED: [
+            ["DeliveryAssigned", "SCHEDULED"],
+            ["DeliveryReassigned", "SCHEDULED"],
+        ],
+        PICKING_UP: [
+            ["DeliveryAssigned", "SCHEDULED"],
+            ["DeliveryPickupStarted", "PICKING_UP"],
+        ],
+        IN_TRANSIT: [
+            ["DeliveryAssigned", "SCHEDULED"],
+            ["DeliveryPickupStarted", "PICKING_UP"],
+            ["DeliveryPickupReached", "PICKING_UP"],
+            ["DeliveryCollected", "IN_TRANSIT"],
+        ],
+    }[status];
 
-        types.slice(0, version - 1).forEach((type, index) => {
+    if (steps) {
+        steps.slice(0, version - 1).forEach(([type, stepStatus], index) => {
             events.unshift({
                 type,
-                status: type === "DeliveryPickupStarted"
-                    ? status
-                    : "SCHEDULED",
+                status: stepStatus,
                 version: index + 2,
                 occurredAt: updatedAt,
             });

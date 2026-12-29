@@ -210,6 +210,7 @@ test("parses a scheduled delivery and its assignment history", () => {
         scheduled,
         withoutContact,
         { ...scheduled, status: "PICKING_UP", version: 3 },
+        { ...scheduled, status: "IN_TRANSIT", version: 5 },
     ]) {
         assert.deepEqual(parseDelivery(delivery), delivery);
     }
@@ -223,12 +224,13 @@ test("parses a scheduled delivery and its assignment history", () => {
     const steps = {
         deliveryId: requested.id,
         events: [
+            ["DeliveryCollected", "IN_TRANSIT"],
             ["DeliveryPickupReached", "PICKING_UP"],
             ["DeliveryPickupStarted", "PICKING_UP"],
             ["DeliveryReassigned", "SCHEDULED"],
             ["DeliveryAssigned", "SCHEDULED"],
         ].map(([type, status], index) => ({
-            type, status, version: 5 - index,
+            type, status, version: 6 - index,
             occurredAt: requested.updatedAt,
         })),
     };

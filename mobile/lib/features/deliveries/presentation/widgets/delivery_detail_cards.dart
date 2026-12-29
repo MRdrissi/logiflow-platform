@@ -254,6 +254,8 @@ class _Progress extends StatelessWidget {
                         'A driver has been assigned to your delivery.',
                       DeliveryStatus.pickingUp =>
                         'The driver is on the way to the pickup.',
+                      DeliveryStatus.inTransit =>
+                        'The parcel is on its way to the recipient.',
                       DeliveryStatus.cancelled =>
                         'This delivery has been cancelled.',
                     },

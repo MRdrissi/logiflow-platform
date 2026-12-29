@@ -129,6 +129,7 @@ class _DeliveryTimelineState extends State<DeliveryTimeline> {
               event.type == 'DeliveryReassigned' ||
               event.type == 'DeliveryPickupStarted' ||
               event.type == 'DeliveryPickupReached' ||
+              event.type == 'DeliveryCollected' ||
               event.type == 'DeliveryCancelled',
         )
         .toList(growable: false);
@@ -181,6 +182,7 @@ class _EventRow extends StatelessWidget {
       'DeliveryReassigned' => ('Reassigned', 'Delivery assignment updated.'),
       'DeliveryPickupStarted' => ('Picking up', 'Driver on the way to pickup.'),
       'DeliveryPickupReached' => ('At pickup', 'Driver arrived at pickup.'),
+      'DeliveryCollected' => ('In transit', 'Parcel collected.'),
       'DeliveryCancelled' => ('Cancelled', 'Delivery request cancelled.'),
       _ => ('Confirmed', 'Delivery request created.'),
     };

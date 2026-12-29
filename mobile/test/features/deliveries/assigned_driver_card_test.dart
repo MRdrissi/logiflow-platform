@@ -62,11 +62,15 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgets('Picking up keeps the contact action', (tester) async {
-    await _show(tester, v2.pickingUp);
-    expect(find.text('Youssef A.'), findsOneWidget);
-    expect(contact, findsOneWidget);
-  });
+  for (final delivery in [v2.pickingUp, v2.inTransit]) {
+    testWidgets('${delivery['status']} keeps the contact action', (
+      tester,
+    ) async {
+      await _show(tester, delivery);
+      expect(find.text('Youssef A.'), findsOneWidget);
+      expect(contact, findsOneWidget);
+    });
+  }
 
   testWidgets('A missing contact offers no action', (tester) async {
     await _show(tester, {...v2.scheduled, 'driver': null});

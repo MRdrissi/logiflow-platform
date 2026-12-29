@@ -333,6 +333,34 @@ class AssignmentIT {
     }
 
     @Test
+    void aCollectionLoadsTheParcelAndOpensTheNextStop() {
+        var driver = driver();
+        assign(delivery, driver, Duration.ZERO);
+        var reference = missions.find(driver, delivery).orElseThrow().route().reference();
+        var routeId = jdbc.queryForObject("SELECT ROUTE_ID FROM ROUTES WHERE ROUTE_REFERENCE = ?",
+                String.class, reference);
+        missions.acknowledge(driver, delivery, NOW);
+        leave(driver, delivery);
+        var assignment = Map.of("driverId", driver, "routeId", routeId);
+        handler.handle(event("DeliveryPickupStarted", 3, assignment));
+        handler.handle(event("DeliveryPickupReached", 4, assignment));
+        var before = routes.find(driver, reference).orElseThrow();
+        assertEquals(List.of(), before.parcelsOnBoard());
+
+        var collected = event("DeliveryCollected", 5, assignment);
+        handler.handle(collected);
+        handler.handle(collected);
+
+        var after = routes.find(driver, reference).orElseThrow();
+        assertEquals(before.version() + 1, after.version());
+        assertEquals(1, after.completedStops());
+        assertEquals(NOW.plusSeconds(4), after.stops().get(0).completedAt());
+        assertEquals(List.of(delivery), after.parcelsOnBoard().stream().map(s -> s.deliveryId()).toList());
+        assertEquals(StopType.DROP_OFF, after.nextStop().orElseThrow().type());
+        assertEquals(Availability.BUSY, availability(driver));
+    }
+
+    @Test
     void aCancellationSavedFirstReleasesTheDriver() {
         var driver = driver();
         assign(delivery, driver, Duration.ZERO);

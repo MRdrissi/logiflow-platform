@@ -101,6 +101,13 @@ final pickingUp = <String, dynamic>{
   "updatedAt": "2027-01-11T09:20:00Z",
 };
 
+final inTransit = <String, dynamic>{
+  ...pickingUp,
+  "status": "IN_TRANSIT",
+  "version": 5,
+  "updatedAt": "2027-01-11T10:08:00Z",
+};
+
 const emptyPage = <String, dynamic>{
   "content": [],
   "page": 0,

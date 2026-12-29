@@ -13,6 +13,7 @@ const STATUS_LABELS: Record<DeliveryStatus, string> = {
     REQUESTED: "Pending",
     SCHEDULED: "Scheduled",
     PICKING_UP: "Picking up",
+    IN_TRANSIT: "In transit",
     CANCELLED: "Cancelled",
 };
 
@@ -22,6 +23,7 @@ const EVENT_LABELS: Record<DeliveryEventType, string> = {
     DeliveryReassigned: "Assignment updated",
     DeliveryPickupStarted: "Pickup started",
     DeliveryPickupReached: "Arrived at pickup",
+    DeliveryCollected: "Parcel collected",
     DeliveryCancelled: "Delivery cancelled",
 };
 

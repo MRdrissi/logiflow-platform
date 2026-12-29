@@ -82,6 +82,20 @@ class RouteStopWriter {
         }
     }
 
+    void completePickup(String reference, UUID mission, Instant at) {
+        lock(reference);
+        int completed = jdbc.update("""
+                UPDATE ROUTE_STOPS SET COMPLETED_AT = ?
+                WHERE ROUTE_REFERENCE = ? AND MISSION_ID = ? AND STOP_TYPE = 'PICKUP' AND COMPLETED_AT IS NULL
+                """, at.atOffset(ZoneOffset.UTC), reference, mission.toString());
+        if (completed != 1) throw new IllegalStateException("The pickup is not waiting in the route");
+        increaseVersion(reference);
+    }
+
+    private void increaseVersion(String reference) {
+        jdbc.update("UPDATE ROUTES SET ROUTE_VERSION = ROUTE_VERSION + 1 WHERE ROUTE_REFERENCE = ?", reference);
+    }
+
     private void lock(String reference) {
         jdbc.queryForObject("SELECT ROUTE_VERSION FROM ROUTES WHERE ROUTE_REFERENCE = ? FOR UPDATE",
                 Integer.class, reference);
@@ -130,6 +144,6 @@ class RouteStopWriter {
                     BigDecimal.valueOf(visit.kilometers()).setScale(2, RoundingMode.HALF_UP),
                     visit.arrivalAt().atOffset(ZoneOffset.UTC));
         }
-        jdbc.update("UPDATE ROUTES SET ROUTE_VERSION = ROUTE_VERSION + 1 WHERE ROUTE_REFERENCE = ?", reference);
+        increaseVersion(reference);
     }
 }

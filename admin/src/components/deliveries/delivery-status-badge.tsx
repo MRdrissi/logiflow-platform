@@ -10,6 +10,7 @@ const statusStyles: Record<DeliveryStatus, string> = {
     REQUESTED: "border-primary bg-primary-container text-primary",
     SCHEDULED: "border-primary bg-background text-primary",
     PICKING_UP: "border-primary bg-primary text-white",
+    IN_TRANSIT: "border-primary bg-primary text-white",
     CANCELLED: "border-border bg-background text-muted",
 };
 

@@ -4,6 +4,7 @@ enum DeliveryStatus {
   requested('REQUESTED', 'Pending'),
   scheduled('SCHEDULED', 'Scheduled'),
   pickingUp('PICKING_UP', 'Picking up'),
+  inTransit('IN_TRANSIT', 'In transit'),
   cancelled('CANCELLED', 'Cancelled');
 
   const DeliveryStatus(this.code, this.label);
@@ -13,7 +14,8 @@ enum DeliveryStatus {
   bool get isActive => this != cancelled;
 
   /// CLI-05. A driver can be contacted from the assignment.
-  bool get hasDriver => this == scheduled || this == pickingUp;
+  bool get hasDriver =>
+      this == scheduled || this == pickingUp || this == inTransit;
 
   /// CLI-07. The departure to the pickup ends the right to cancel.
   bool get isCancellable => this == requested || this == scheduled;

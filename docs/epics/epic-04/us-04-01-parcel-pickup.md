@@ -103,3 +103,29 @@ Flutter and the administration already show the arrival in the history of a deli
 - Report a parcel that does not match: SDA-194 creates the incidents. Until then, the driver simply does not collect it.
 - Check the code and collect the parcel: SDA-188.
 - The driver screens: SDA-209.
+
+## ST-04-01-05 — Collection (SDA-188)
+
+```text
+Driver → POST /api/deliveries/{id}/pickup/confirmation → delivery-service consumes the code
+       → DeliveryCollected, status IN_TRANSIT
+       → driver-service completes the pickup stop: load, next stop and route version
+```
+
+| Choice | Reason |
+| --- | --- |
+| A refused code commits its transaction | Otherwise the error would not be counted. |
+| The same confirmation can be sent again | A driver whose phone lost the response must not be blocked. Another code after the collection is refused. |
+| The code is locked before the delivery is read | Two simultaneous confirmations record one collection. |
+| The load is not stored | It is calculated from the completed stops, as in the route planning. |
+| The mission has no collection time | The completed stop of the route already has it. |
+
+No migration.
+
+Flutter and the administration now accept `IN_TRANSIT` and `DeliveryCollected`. Deploy them before the first collection, because an older version refuses the whole list when it meets an unknown status.
+
+### Left for the next tickets
+
+- The estimated arrivals are not recalculated when a stop is completed, only when the stops of the route change.
+- Leave for the drop-off: SDA-190.
+- Close the drop-off and end the route after the last stop: until then the driver stays `BUSY`.

@@ -117,6 +117,14 @@ public class OneTimeCodes {
         };
     }
 
+    // To recognize a repeated confirmation, after the code is consumed.
+    public boolean wasUsedWith(UUID deliveryId, CodePurpose purpose, String value) {
+        return value != null && find(store.lock(deliveryId), purpose)
+                .filter(code -> code.consumedAt() != null)
+                .filter(code -> encoder.matches(value, code.hash()))
+                .isPresent();
+    }
+
     private static Optional<OneTimeCode> find(List<OneTimeCode> codes, CodePurpose purpose) {
         return codes.stream().filter(code -> code.purpose() == purpose).findFirst();
     }

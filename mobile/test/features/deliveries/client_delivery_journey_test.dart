@@ -32,6 +32,12 @@ const _pickupStarted = {
   'version': 3,
   'occurredAt': '2027-01-11T09:30:00Z',
 };
+const _collected = {
+  'type': 'DeliveryCollected',
+  'status': 'IN_TRANSIT',
+  'version': 5,
+  'occurredAt': '2027-01-11T10:08:00Z',
+};
 const _cancelled = {
   'type': 'DeliveryCancelled',
   'status': 'CANCELLED',
@@ -124,6 +130,13 @@ void main() {
       v2.pickingUp,
       [_pickupStarted, _assigned, _created],
       'Picking up',
+      true,
+      false,
+    ),
+    (
+      v2.inTransit,
+      [_collected, _pickupStarted, _assigned, _created],
+      'In transit',
       true,
       false,
     ),

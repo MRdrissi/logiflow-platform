@@ -2,6 +2,7 @@ package com.logiflow.delivery.domain.model.entities;
 
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.CancelDelivery;
+import com.logiflow.delivery.domain.command.CollectParcel;
 import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
@@ -219,10 +220,20 @@ public final class Delivery {
         requireTarget(command.deliveryId());
         requireVersion(command.expectedVersion());
         requireStep(ExecutionStep.PICKUP_STARTED);
-        if (!assignment.driverId().equals(command.driverId())) {
-            throw new InvalidDeliveryStateException("Only the assigned driver can arrive at the pickup");
-        }
+        requireDriver(command.driverId());
         return new DeliveryPickupReached(
+                nextMetadata(eventId, occurredAt, assignment.driverId().toString(), command.commandId()),
+                assignment
+        );
+    }
+
+    public DeliveryCollected collect(CollectParcel command, UUID eventId, Instant occurredAt) {
+        Objects.requireNonNull(command, "command");
+        requireTarget(command.deliveryId());
+        requireVersion(command.expectedVersion());
+        requireStep(ExecutionStep.PICKUP_REACHED);
+        requireDriver(command.driverId());
+        return new DeliveryCollected(
                 nextMetadata(eventId, occurredAt, assignment.driverId().toString(), command.commandId()),
                 assignment
         );
@@ -274,6 +285,12 @@ public final class Delivery {
     private void requireScheduled() {
         if (status != DeliveryStatus.SCHEDULED || assignment == null) {
             throw new InvalidDeliveryStateException("Only scheduled deliveries can be reassigned");
+        }
+    }
+
+    private void requireDriver(UUID driverId) {
+        if (!assignment.driverId().equals(driverId)) {
+            throw new InvalidDeliveryStateException("Only the assigned driver can execute this step");
         }
     }
 

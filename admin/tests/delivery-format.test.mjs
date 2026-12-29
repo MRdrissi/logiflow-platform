@@ -30,6 +30,8 @@ test("labels statuses as in the contract", () => {
         deliveryEventLabel("DeliveryPickupReached"),
         "Arrived at pickup"
     );
+    assert.equal(deliveryStatusLabel("IN_TRANSIT"), "In transit");
+    assert.equal(deliveryEventLabel("DeliveryCollected"), "Parcel collected");
     assert.equal(deliveryStatusLabel("CANCELLED"), "Cancelled");
 });
 

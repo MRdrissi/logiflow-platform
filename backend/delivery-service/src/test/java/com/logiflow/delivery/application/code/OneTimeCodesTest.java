@@ -185,6 +185,17 @@ class OneTimeCodesTest {
     }
 
     @Test
+    void onlyTheConsumedValueIsRecognized() {
+        codes.send(delivery, CodePurpose.PICKUP);
+        assertFalse(codes.wasUsedWith(delivery.id(), CodePurpose.PICKUP, "001234"));
+        verify(CodePurpose.PICKUP, "001234");
+        assertTrue(codes.wasUsedWith(delivery.id(), CodePurpose.PICKUP, "001234"));
+        assertFalse(codes.wasUsedWith(delivery.id(), CodePurpose.PICKUP, "000000"));
+        assertFalse(codes.wasUsedWith(delivery.id(), CodePurpose.PICKUP, null));
+        assertFalse(codes.wasUsedWith(delivery.id(), CodePurpose.DROP_OFF, "001234"));
+    }
+
+    @Test
     void theStatusIsReadWithoutSendingAnything() {
         assertTrue(codes.status(delivery.id(), CodePurpose.PICKUP).isEmpty());
         CodeStatus sent = codes.send(delivery, CodePurpose.PICKUP);

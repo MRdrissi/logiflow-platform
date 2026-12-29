@@ -91,7 +91,8 @@ class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
   /// can prove it: the conflict itself has other causes, such as an assignment.
   void _explainRefusal(DeliveryDetailController model) {
     if (model.detailError != null ||
-        model.delivery?.status != DeliveryStatus.pickingUp) {
+        (model.delivery?.status != DeliveryStatus.pickingUp &&
+            model.delivery?.status != DeliveryStatus.inTransit)) {
       return;
     }
     ScaffoldMessenger.of(context)

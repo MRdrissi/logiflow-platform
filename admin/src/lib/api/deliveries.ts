@@ -21,6 +21,7 @@ const DELIVERY_STATUSES = [
     "REQUESTED",
     "SCHEDULED",
     "PICKING_UP",
+    "IN_TRANSIT",
     "CANCELLED",
 ] as const;
 
@@ -38,6 +39,7 @@ const DELIVERY_EVENT_TYPES = [
     "DeliveryReassigned",
     "DeliveryPickupStarted",
     "DeliveryPickupReached",
+    "DeliveryCollected",
     "DeliveryCancelled",
 ] as const;
 

@@ -1,6 +1,7 @@
 package com.logiflow.delivery.domain.model.entities;
 
 import com.logiflow.delivery.domain.command.CancelDelivery;
+import com.logiflow.delivery.domain.command.CollectParcel;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
 import com.logiflow.delivery.domain.event.*;
@@ -126,6 +127,24 @@ class DeliveryExecutionTest {
         for (Delivery other : List.of(after(), reached, after("start", "interrupt"))) {
             assertThrows(InvalidDeliveryStateException.class, () -> other.reachPickup(
                     new ReachPickup(randomUUID(), id, other.version(), assignment.driverId()),
+                    randomUUID(), NOW));
+        }
+    }
+
+    @Test
+    void onlyTheAssignedDriverCollectsAfterTheArrival() {
+        Delivery reached = after("start", "reach");
+        DeliveryCollected event = reached.collect(
+                new CollectParcel(randomUUID(), id, 4, assignment.driverId()), randomUUID(), NOW);
+        Delivery collected = reached.apply(event);
+        assertEquals(IN_TRANSIT, collected.status());
+        assertEquals(assignment, collected.assignment());
+
+        assertThrows(InvalidDeliveryStateException.class, () -> reached.collect(
+                new CollectParcel(randomUUID(), id, 4, randomUUID()), randomUUID(), NOW));
+        for (Delivery other : List.of(after("start"), collected, after("start", "reach", "interrupt"))) {
+            assertThrows(InvalidDeliveryStateException.class, () -> other.collect(
+                    new CollectParcel(randomUUID(), id, other.version(), assignment.driverId()),
                     randomUUID(), NOW));
         }
     }

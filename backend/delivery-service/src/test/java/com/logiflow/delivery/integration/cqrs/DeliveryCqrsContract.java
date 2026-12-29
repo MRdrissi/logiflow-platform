@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -579,5 +580,89 @@ abstract class DeliveryCqrsContract {
                 "+212600000004", "Renault", "Kangoo", null));
         mvc.perform(post(BASE + "/" + id + "/pickup/arrival").with(driver)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVALID_DELIVERY_STATE"));
+    }
+
+    // The value exists only in the SMS, so the tests replace the stored hash.
+    private void setCode(UUID id, String value) {
+        jdbc.update("UPDATE ONE_TIME_CODES SET CODE_HASH = ? WHERE DELIVERY_ID = ?",
+                new BCryptPasswordEncoder().encode(value), id.toString());
+    }
+
+    private ResultActions confirm(UUID id, RequestPostProcessor actor, String body) throws Exception {
+        return mvc.perform(post(BASE + "/" + id + "/pickup/confirmation").with(actor)
+                .contentType("application/json").content(body));
+    }
+
+    private ResultActions confirm(UUID id, String code) throws Exception {
+        return confirm(id, driver, "{\"code\":\"" + code + "\"}");
+    }
+
+    @Test
+    @Transactional
+    void theRightCodeCollectsTheParcelOnce() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id;
+        startPickup(id);
+        confirm(id, "123456").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_DELIVERY_STATE"));
+        mvc.perform(post(path + "/pickup/arrival").with(driver)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.collectedAt").isEmpty());
+        setCode(id, "123456");
+        for (var forbidden : new RequestPostProcessor[]{client, admin}) {
+            confirm(id, forbidden, "{\"code\":\"123456\"}").andExpect(status().isForbidden());
+        }
+
+        var collected = body(confirm(id, "123456").andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_TRANSIT"))
+                .andExpect(jsonPath("$.collectedAt").isNotEmpty())
+                .andExpect(jsonPath("$.code").isEmpty()));
+
+        // A lost response: the same confirmation gives the same result.
+        assertEquals(collected, body(confirm(id, "123456").andExpect(status().isOk())));
+        assertEquals(collected, body(mvc.perform(get(path + "/pickup").with(driver)).andExpect(status().isOk())));
+        confirm(id, "654321").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CODE_ALREADY_USED"));
+        mvc.perform(post(path + "/pickup/code").with(driver)).andExpect(status().isConflict());
+        assertEquals(5, store.loadEvents(id).size());
+
+        mvc.perform(get(path).with(client)).andExpect(jsonPath("$.status").value("IN_TRANSIT"));
+        mvc.perform(get(path + "/history").with(client))
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryCollected"));
+        write(path + "/cancel", client, UUID.randomUUID(), CANCEL.replace(":1", ":5"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVALID_DELIVERY_STATE"));
+    }
+
+    @Test
+    @Transactional
+    void aRefusedCodeCollectsNothing() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id + "/pickup";
+        startPickup(id);
+        mvc.perform(post(path + "/arrival").with(driver)).andExpect(status().isOk());
+        setCode(id, "123456");
+
+        for (String malformed : new String[]{"{}", "{\"code\":\"12345\"}", "{\"code\":\"12a456\"}", "[]"}) {
+            confirm(id, driver, malformed).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        }
+        confirm(id, "000000").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CODE_INVALID"));
+        mvc.perform(get(path).with(driver)).andExpect(jsonPath("$.code.attemptsLeft").value(2));
+
+        jdbc.update("UPDATE ONE_TIME_CODES SET SENT_AT = ? WHERE DELIVERY_ID = ?",
+                Instant.now().minusSeconds(601).atOffset(ZoneOffset.UTC), id.toString());
+        confirm(id, "123456").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CODE_EXPIRED"));
+        makeResendable(id);
+
+        confirm(id, "000000").andExpect(jsonPath("$.code").value("CODE_INVALID"));
+        confirm(id, "000000").andExpect(jsonPath("$.code").value("CODE_BLOCKED"));
+        confirm(id, "123456").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CODE_BLOCKED"));
+        assertEquals(4, store.loadEvents(id).size());
+
+        // Another code gives three new attempts.
+        mvc.perform(post(path + "/code").with(driver)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.code.attemptsLeft").value(3));
+        confirm(id, "123456").andExpect(jsonPath("$.code").value("CODE_INVALID"));
+        setCode(id, "222333");
+        confirm(id, "222333").andExpect(status().isOk());
     }
 }

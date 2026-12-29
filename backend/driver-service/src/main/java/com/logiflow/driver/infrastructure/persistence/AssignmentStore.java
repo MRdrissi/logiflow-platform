@@ -253,6 +253,14 @@ public class AssignmentStore {
                 utc(at), currentMission(delivery, driver, route).id().toString());
     }
 
+    // The parcel is on board and the next stop of the route can be executed.
+    public void collect(UUID delivery, UUID driver, UUID route, Instant at) {
+        var mission = currentMission(delivery, driver, route);
+        // Same lock as an assignment or a departure, which read the completed stops.
+        drivers.lock(driver).orElseThrow();
+        stops.completePickup(mission.reference(), mission.id(), at);
+    }
+
     public Optional<UUID> cancel(UUID delivery, Instant at) {
         var released = currentMission(delivery).flatMap(current -> withdraw(current, "CANCELLED", at));
         jdbc.update("""

@@ -32,6 +32,7 @@ const STATUSES: Record<DeliveryStatus, true> = {
     REQUESTED: true,
     SCHEDULED: true,
     PICKING_UP: true,
+    IN_TRANSIT: true,
     CANCELLED: true,
 };
 
