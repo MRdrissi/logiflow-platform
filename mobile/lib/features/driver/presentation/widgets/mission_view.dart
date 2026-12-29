@@ -1,0 +1,340 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../../../core/theme/app_theme.dart';
+import '../../data/driver_repository.dart';
+import '../../domain/mission.dart';
+import '../driver_labels.dart';
+import '../mission_controller.dart';
+import 'failure_card.dart';
+import 'status_chip.dart';
+
+/// DRV-02, views A (new assignment) and B (acknowledged).
+/// A removed mission never offers an action.
+class MissionView extends StatefulWidget {
+  const MissionView({
+    super.key,
+    required this.repository,
+    required this.mission,
+    required this.depotName,
+    required this.onViewRoute,
+    required this.onChanged,
+  });
+
+  final DriverRepository repository;
+  final Mission mission;
+  final String? depotName;
+  final VoidCallback onViewRoute;
+
+  /// Receives the latest mission, to reopen this view without older data.
+  final ValueChanged<Mission> onChanged;
+
+  @override
+  State<MissionView> createState() => _MissionViewState();
+}
+
+class _MissionViewState extends State<MissionView> {
+  late final MissionController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = MissionController(widget.repository, widget.mission);
+    _controller.addListener(() {
+      final mission = _controller.mission;
+      if (mission != null) widget.onChanged(mission);
+    });
+    unawaited(_controller.refresh());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        final mission = _controller.mission;
+        final failure = _controller.failure;
+        final title = switch (mission?.status) {
+          MissionStatus.assigned => 'New assignment',
+          MissionStatus.acknowledged => 'Assignment details',
+          MissionStatus.cancelled ||
+          MissionStatus.reassigned => 'Assignment removed',
+          null => 'Assignment',
+        };
+        return RefreshIndicator(
+          onRefresh: _controller.refresh,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Text(
+                  [dayLabel(DateTime.now()), ?widget.depotName].join(' · '),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (failure != null) ...[
+                  FailureCard(
+                    message: driverFailureMessage(failure),
+                    onRetry: _controller.loading || _controller.acknowledging
+                        ? null
+                        : _controller.refresh,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (mission != null) ..._content(mission),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  List<Widget> _content(Mission mission) {
+    final acknowledging = _controller.acknowledging;
+    return [
+      _Notice(mission),
+      const SizedBox(height: 12),
+      _MissionCard(mission),
+      if (!mission.isRemoved) ...[
+        const SizedBox(height: 20),
+        if (mission.canAcknowledge)
+          FilledButton(
+            onPressed: acknowledging ? null : _controller.acknowledge,
+            child: Text(acknowledging ? 'Acknowledging...' : 'Acknowledge'),
+          )
+        else
+          FilledButton(
+            onPressed: widget.onViewRoute,
+            child: const Text('View route'),
+          ),
+        const SizedBox(height: 8),
+        // DRV-06 belongs to EPIC-04, which will activate this link.
+        TextButton.icon(
+          onPressed: null,
+          icon: const Icon(LucideIcons.triangleAlert, size: 20),
+          label: const Text('Report an incident (coming soon)'),
+        ),
+      ],
+    ];
+  }
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice(this.mission);
+
+  final Mission mission;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final (icon, title, detail, color, background) = switch (mission.status) {
+      MissionStatus.assigned => (
+        LucideIcons.bell,
+        'Assigned ${momentLabel(mission.assignedAt)}',
+        'Your route includes this delivery.',
+        colors.onPrimaryContainer,
+        colors.primaryContainer,
+      ),
+      MissionStatus.acknowledged => (
+        LucideIcons.check,
+        'Acknowledged ${momentLabel(mission.acknowledgedAt!)}',
+        'Pickup has not started.',
+        AppTheme.success,
+        AppTheme.successContainer,
+      ),
+      MissionStatus.cancelled || MissionStatus.reassigned => (
+        LucideIcons.triangleAlert,
+        'Removed ${momentLabel(mission.removedAt!)}',
+        'This delivery is no longer assigned to you.',
+        AppTheme.warning,
+        AppTheme.warningContainer,
+      ),
+    };
+    return Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(icon, color: color),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: color,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(detail, style: theme.textTheme.bodyMedium),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MissionCard extends StatelessWidget {
+  const _MissionCard(this.mission);
+
+  final Mission mission;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final parcel = mission.parcel;
+    return Card.outlined(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Text(
+                  '#${mission.reference}',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                // Status of the delivery: an acknowledgement keeps it Scheduled.
+                switch (mission.status) {
+                  MissionStatus.assigned ||
+                  MissionStatus.acknowledged => StatusChip(
+                    'Scheduled',
+                    color: colors.onPrimaryContainer,
+                    background: colors.primaryContainer,
+                  ),
+                  MissionStatus.cancelled => StatusChip(
+                    'Cancelled',
+                    color: colors.onErrorContainer,
+                    background: colors.errorContainer,
+                  ),
+                  MissionStatus.reassigned => StatusChip(
+                    'Reassigned',
+                    color: colors.onErrorContainer,
+                    background: colors.errorContainer,
+                  ),
+                },
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${dayLabel(mission.routeDate)} · ${mission.routeReference}',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            _Point('Pickup', LucideIcons.locateFixed, mission.pickup),
+            const SizedBox(height: 16),
+            _Point('Drop-off', LucideIcons.mapPin, mission.destination),
+            const Divider(height: 32),
+            Text(
+              [
+                categoryLabel(parcel.category),
+                '${numberLabel(parcel.weightKg)} kg',
+                if (parcel.fragile) 'Fragile',
+              ].join(' · '),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Point extends StatelessWidget {
+  const _Point(this.label, this.icon, this.point);
+
+  final String label;
+  final IconData icon;
+  final MissionPoint point;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 20, color: theme.colorScheme.primary),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                children: [
+                  Text(
+                    label,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    windowLabel(point.timeWindow),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                addressLabel(point.address),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

@@ -33,7 +33,7 @@ class SimulatedDriverGateway {
 
   Future<http.Response> respond(http.Request request) async {
     requests.add(request);
-    return await intercept?.call(request) ?? _answer(request);
+    return await intercept?.call(request) ?? answer(request);
   }
 
   /// A repository with a valid session, for the widget tests.
@@ -68,7 +68,7 @@ class SimulatedDriverGateway {
     routeVersion++;
   }
 
-  http.Response _answer(http.Request request) {
+  http.Response answer(http.Request request) {
     final path = request.url.path;
     if (!(request.headers['Authorization'] ?? '').startsWith('Bearer ')) {
       return http.Response('', 401);

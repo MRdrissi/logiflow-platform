@@ -6,14 +6,21 @@ import '../../domain/driver.dart';
 import '../../domain/mission.dart';
 import '../driver_home_controller.dart';
 import '../driver_labels.dart';
+import 'failure_card.dart';
+import 'status_chip.dart';
 
 /// DRV-01, views A (offline) and B (available). View C belongs to EPIC-04:
 /// until then, a busy driver only sees the status, without any action.
 /// This widget owns its scroll view, so it needs a bounded height.
 class DriverDashboard extends StatelessWidget {
-  const DriverDashboard({super.key, required this.controller});
+  const DriverDashboard({
+    super.key,
+    required this.controller,
+    required this.onOpenMission,
+  });
 
   final DriverHomeController controller;
+  final ValueChanged<Mission> onOpenMission;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +40,7 @@ class DriverDashboard extends StatelessWidget {
                 _Header(controller: controller),
                 const SizedBox(height: 12),
                 if (failure != null) ...[
-                  _Failure(
+                  FailureCard(
                     message: driver == null
                         ? driverFailureMessage(failure)
                         : 'Could not refresh your profile. '
@@ -47,7 +54,11 @@ class DriverDashboard extends StatelessWidget {
                   const _SectionTitle('Your vehicle'),
                   _VehicleCard(vehicle: driver.vehicle),
                   const _SectionTitle('Assignments'),
-                  _Assignments(controller: controller, driver: driver),
+                  _Assignments(
+                    controller: controller,
+                    driver: driver,
+                    onOpenMission: onOpenMission,
+                  ),
                 ] else if (failure == null)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 10),
@@ -118,15 +129,12 @@ class _ShiftCard extends StatelessWidget {
     if (driver.availability == DriverAvailability.busy) {
       return 'You are on a route. You can end your shift once it is completed.';
     }
-    final startedAt = driver.shiftStartedAt?.toLocal();
+    final startedAt = driver.shiftStartedAt;
     if (startedAt == null) {
       return 'Start your shift to receive new assignments.';
     }
     // Closing the application never ends a shift: it can be from another day.
-    final day = DateUtils.isSameDay(startedAt, DateTime.now())
-        ? ''
-        : 'on ${dayLabel(startedAt)} ';
-    return 'Your shift started ${day}at ${clockLabel(startedAt)}.\n'
+    return 'Your shift started ${momentLabel(startedAt)}.\n'
         'You can receive new assignments.';
   }
 
@@ -228,57 +236,22 @@ class _AvailabilityChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return switch (availability) {
-      DriverAvailability.offline => _Chip(
+      DriverAvailability.offline => StatusChip(
         'Offline',
         color: colors.onSurfaceVariant,
         background: colors.surface,
       ),
-      DriverAvailability.available => const _Chip(
+      DriverAvailability.available => const StatusChip(
         'Available',
         color: AppTheme.success,
         background: AppTheme.successContainer,
       ),
-      DriverAvailability.busy => const _Chip(
+      DriverAvailability.busy => const StatusChip(
         'Busy',
         color: AppTheme.warning,
         background: AppTheme.warningContainer,
       ),
     };
-  }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip(this.label, {required this.color, required this.background});
-
-  final String label;
-  final Color color;
-  final Color background;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: background,
-        shape: const StadiumBorder(),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.circle, size: 8, color: color),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium
-                    ?.copyWith(color: color, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 
@@ -373,10 +346,15 @@ class _VehicleCard extends StatelessWidget {
 
 /// A driver who is offline still sees the missions already received.
 class _Assignments extends StatelessWidget {
-  const _Assignments({required this.controller, required this.driver});
+  const _Assignments({
+    required this.controller,
+    required this.driver,
+    required this.onOpenMission,
+  });
 
   final DriverHomeController controller;
   final Driver driver;
+  final ValueChanged<Mission> onOpenMission;
 
   @override
   Widget build(BuildContext context) {
@@ -386,7 +364,7 @@ class _Assignments extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (failure != null) ...[
-          _Failure(
+          FailureCard(
             message: missions == null
                 ? 'Could not load your assignments.'
                 : 'Could not refresh your assignments. Showing saved results.',
@@ -413,7 +391,7 @@ class _Assignments extends StatelessWidget {
           Padding(
             key: ValueKey(mission.deliveryId),
             padding: const EdgeInsets.only(bottom: 8),
-            child: _MissionCard(mission),
+            child: _MissionCard(mission, onTap: () => onOpenMission(mission)),
           ),
       ],
     );
@@ -421,33 +399,34 @@ class _Assignments extends StatelessWidget {
 }
 
 class _MissionCard extends StatelessWidget {
-  const _MissionCard(this.mission);
+  const _MissionCard(this.mission, {required this.onTap});
 
   final Mission mission;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return _AssignmentCard(
+      onTap: onTap,
       title: '#${mission.reference}',
       detail:
           '${mission.pickup.address.city} → '
           '${mission.destination.address.city}\n'
           '${dayLabel(mission.routeDate)} · '
-          '${clockLabel(mission.pickup.timeWindow.startAt)} – '
-          '${clockLabel(mission.pickup.timeWindow.endAt)}',
+          '${windowLabel(mission.pickup.timeWindow)}',
       chip: switch (mission.status) {
-        MissionStatus.assigned => const _Chip(
+        MissionStatus.assigned => const StatusChip(
           'New',
           color: AppTheme.warning,
           background: AppTheme.warningContainer,
         ),
-        MissionStatus.acknowledged => const _Chip(
+        MissionStatus.acknowledged => const StatusChip(
           'Acknowledged',
           color: AppTheme.success,
           background: AppTheme.successContainer,
         ),
-        MissionStatus.cancelled || MissionStatus.reassigned => _Chip(
+        MissionStatus.cancelled || MissionStatus.reassigned => StatusChip(
           mission.status == MissionStatus.cancelled
               ? 'Cancelled'
               : 'Reassigned',
@@ -460,35 +439,46 @@ class _MissionCard extends StatelessWidget {
 }
 
 class _AssignmentCard extends StatelessWidget {
-  const _AssignmentCard({required this.title, required this.detail, this.chip});
+  const _AssignmentCard({
+    required this.title,
+    required this.detail,
+    this.chip,
+    this.onTap,
+  });
 
   final String title;
   final String detail;
   final Widget? chip;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Card.outlined(
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Icon(
-              LucideIcons.package,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _TwoLines(title, detail),
-                  if (chip != null) ...[const SizedBox(height: 8), chip!],
-                ],
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(
+                LucideIcons.package,
+                color: Theme.of(context).colorScheme.primary,
               ),
-            ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _TwoLines(title, detail),
+                    if (chip != null) ...[const SizedBox(height: 8), chip!],
+                  ],
+                ),
+              ),
+              if (onTap != null) const Icon(LucideIcons.chevronRight, size: 20),
+            ],
+          ),
         ),
       ),
     );
@@ -521,39 +511,6 @@ class _TwoLines extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _Failure extends StatelessWidget {
-  const _Failure({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      liveRegion: true,
-      child: Card.outlined(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              Text(
-                message,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-              OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

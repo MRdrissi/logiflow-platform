@@ -1,3 +1,6 @@
+import 'package:flutter/material.dart';
+
+import '../../deliveries/domain/delivery_draft.dart';
 import '../data/driver_repository.dart';
 
 const _months = [
@@ -14,6 +17,26 @@ String clockLabel(DateTime instant) {
   String two(int value) => value.toString().padLeft(2, '0');
   return '${two(local.hour)}:${two(local.minute)}';
 }
+
+/// `at 16:30`, with the date when the instant is not from today.
+String momentLabel(DateTime instant) {
+  final local = instant.toLocal();
+  final day = DateUtils.isSameDay(local, DateTime.now())
+      ? ''
+      : 'on ${dayLabel(local)} ';
+  return '${day}at ${clockLabel(local)}';
+}
+
+String windowLabel(TimeWindow window) =>
+    '${clockLabel(window.startAt)} – ${clockLabel(window.endAt)}';
+
+String addressLabel(DeliveryAddress address) => [
+  address.street,
+  address.city,
+].map((part) => part.trim()).where((part) => part.isNotEmpty).join(', ');
+
+String categoryLabel(ParcelCategory category) =>
+    '${category.name[0].toUpperCase()}${category.name.substring(1)}';
 
 String numberLabel(double value) =>
     value.toString().replaceFirst(RegExp(r'\.0$'), '');

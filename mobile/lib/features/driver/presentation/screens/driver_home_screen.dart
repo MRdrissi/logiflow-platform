@@ -5,8 +5,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/widgets/account_panel.dart';
 import '../../data/driver_repository.dart';
+import '../../domain/mission.dart';
 import '../driver_home_controller.dart';
 import '../widgets/driver_dashboard.dart';
+import '../widgets/mission_view.dart';
 
 /// Driver space: Home, Route and History. The avatar opens the account.
 class DriverHomeScreen extends StatefulWidget {
@@ -34,8 +36,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   late DriverHomeController _home;
   int _selectedIndex = 0;
 
-  /// Kept inside this screen, so that signing out also closes it.
+  /// The account and the opened mission stay inside this screen: the bar
+  /// remains visible, and signing out also closes them.
   bool _showAccount = false;
+  Mission? _mission;
 
   @override
   void initState() {
@@ -66,13 +70,20 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     super.dispose();
   }
 
-  void _show(int index, {bool account = false}) {
-    if (_selectedIndex == index && _showAccount == account) return;
+  void _selectTab(int index) {
+    if (_selectedIndex == index && !_showAccount && _mission == null) return;
     setState(() {
       _selectedIndex = index;
-      _showAccount = account;
+      _showAccount = false;
+      _mission = null;
     });
-    if (index == 0 && !account) unawaited(_home.refresh());
+    if (index == 0) unawaited(_home.refresh());
+  }
+
+  /// Closes the account first, then the mission.
+  void _back() {
+    if (!_showAccount || _mission == null) return _selectTab(_selectedIndex);
+    setState(() => _showAccount = false);
   }
 
   Widget _buildBody() {
@@ -85,8 +96,22 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         onSignOut: widget.onSignOut,
       );
     }
+    final mission = _mission;
+    if (mission != null) {
+      return MissionView(
+        key: ValueKey(mission.deliveryId),
+        repository: widget.repository,
+        mission: mission,
+        depotName: _home.driver?.depot.name,
+        onViewRoute: () => _selectTab(1),
+        onChanged: (latest) => _mission = latest,
+      );
+    }
     return switch (_selectedIndex) {
-      0 => DriverDashboard(controller: _home),
+      0 => DriverDashboard(
+        controller: _home,
+        onOpenMission: (mission) => setState(() => _mission = mission),
+      ),
       // DRV-03 and DRV-08 belong to EPIC-04.
       1 => const _ComingSoon(
         title: 'My route',
@@ -104,12 +129,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !_showAccount,
+      canPop: !_showAccount && _mission == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _show(_selectedIndex);
+        if (!didPop) _back();
       },
       child: Scaffold(
         appBar: AppBar(
+          leading: _showAccount || _mission != null
+              ? BackButton(onPressed: _back)
+              : null,
           title: const Text('LogiFlow'),
           actions: [
             Padding(
@@ -117,7 +145,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               child: IconButton(
                 tooltip: 'Account',
                 isSelected: _showAccount,
-                onPressed: () => _show(_selectedIndex, account: !_showAccount),
+                onPressed: _showAccount
+                    ? _back
+                    : () => setState(() => _showAccount = true),
                 icon: ListenableBuilder(
                   listenable: _home,
                   builder: (context, _) => _Avatar(initials: _initials),
@@ -137,7 +167,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _selectedIndex,
-          onDestinationSelected: _show,
+          onDestinationSelected: _selectTab,
           destinations: const [
             NavigationDestination(icon: Icon(LucideIcons.house), label: 'Home'),
             NavigationDestination(
