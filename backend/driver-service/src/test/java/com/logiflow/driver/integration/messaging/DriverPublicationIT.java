@@ -125,6 +125,9 @@ class DriverPublicationIT {
         assertEquals("SALE", last.at("/payload/depot/code").asString());
         assertEquals(500, last.at("/payload/vehicle/maxWeightKg").asInt());
         assertEquals("OFFLINE", last.at("/payload/availability").asString());
+        String accountId = drivers.findAccountId(created.id()).orElseThrow();
+        assertTrue(messages.stream().allMatch(message ->
+                accountId.equals(message.at("/payload/accountId").asString())));
         assertFalse(last.toString().contains(email()), "The email must not be published");
     }
 

@@ -51,6 +51,9 @@ public class SecurityConfig {
                                 "/actuator/health/readiness"
                         ).permitAll()
 
+                        // Before the client rules, which also match these paths.
+                        .requestMatchers("/api/deliveries/*/pickup/**")
+                        .hasRole("DRIVER")
                         .requestMatchers(HttpMethod.POST, "/api/deliveries", "/api/deliveries/**")
                         .hasRole("CLIENT")
                         .requestMatchers("/api/deliveries/**")

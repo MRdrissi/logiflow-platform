@@ -41,6 +41,9 @@ public class DriverEventPublisher implements DriverEvents, MissionEvents {
             END;
             """;
 
+    private static final String SELECT_ACCOUNT =
+            "SELECT ACCOUNT_ID FROM DRIVERS WHERE DRIVER_ID = ?";
+
     private final JdbcTemplate jdbcTemplate;
     private final DriverMessageSerializer serializer;
 
@@ -87,8 +90,11 @@ public class DriverEventPublisher implements DriverEvents, MissionEvents {
     private void publish(String type, Driver driver, Instant occurredAt) {
 
         UUID messageId = UUID.randomUUID();
+        String accountId = jdbcTemplate.queryForObject(
+                SELECT_ACCOUNT, String.class, driver.id().toString());
 
-        enqueue(messageId, serializer.serialize(messageId, type, driver, occurredAt));
+        enqueue(messageId, serializer.serialize(
+                messageId, type, driver, accountId, occurredAt));
     }
 
     private void enqueue(UUID messageId, String message) {

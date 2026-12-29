@@ -164,6 +164,9 @@ class GatewayAuthorizationIT {
             "/api/admin/test, ADMIN",
             "/api/drivers/me, DRIVER",
             "/api/drivers/me/shift/start, DRIVER",
+            "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/pickup, DRIVER",
+            "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/pickup/arrival, DRIVER",
+            "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311, CLIENT",
             "/api/drivers, ADMIN",
             "/api/drivers/discovery/test, ADMIN"
     })
@@ -207,6 +210,9 @@ class GatewayAuthorizationIT {
             "/api/drivers/me, CLIENT",
             "/api/drivers/me, ADMIN",
             "/api/drivers/me/shift/start, ADMIN",
+            "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/pickup, CLIENT",
+            "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/pickup/arrival, ADMIN",
+            "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311, DRIVER",
             "/api/drivers, CLIENT",
             "/api/drivers, DRIVER",
             "/api/drivers/discovery/test, DRIVER"

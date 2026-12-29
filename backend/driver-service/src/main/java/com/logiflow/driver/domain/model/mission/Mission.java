@@ -24,6 +24,8 @@ public record Mission(
         Instant pickupRequestedAt,
         // The delivery service accepted the departure.
         Instant pickupStartedAt,
+        // The driver arrived at the pickup. The parcel is not collected yet.
+        Instant pickupReachedAt,
         Instant removedAt
 ) {
 

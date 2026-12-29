@@ -48,14 +48,14 @@ Migration V10 of `driver-service` adds `MISSIONS.PICKUP_REQUESTED_AT`.
 
 ## ST-04-01-03 — One-time codes and SMS (SDA-186)
 
-`OneTimeCodes` in `delivery-service` is the shared component of the pickup and the drop-off. It has no route yet: SDA-187 sends the pickup code on arrival, SDA-188 checks it, and SDA-190 and SDA-191 do the same for the recipient.
+`OneTimeCodes` in `delivery-service` is the shared component of the pickup and the drop-off. SDA-187 sends the pickup code on arrival, SDA-188 checks it, and SDA-190 and SDA-191 do the same for the recipient.
 
 | Rule | Value | Source |
 | --- | --- | --- |
 | Format | Six digits, from a secure generator | SFD |
 | Validity | 10 minutes | SFD |
 | Errors before the code is blocked | 3 | SFD |
-| Resends of a code, for one delivery and one purpose | 3, at least 1 minute apart | Decided in SDA-186, constants of `OneTimeCode` |
+| Resends of a code, for one delivery and one purpose | 3, at least 1 minute apart | Confirmed by MARWANE on 2026-12-29, constants of `OneTimeCode` |
 | Two codes of the same delivery | Always different | SFD |
 
 | Choice | Reason |
@@ -73,3 +73,33 @@ Migration V12 of `delivery-service` creates `ONE_TIME_CODES`.
 The simulated SMS go to the local mailbox, Mailpit: open `http://localhost:8025`. They are never written to the logs. `SMS_SIMULATOR_URL` changes the address of the mailbox. EPIC-06 replaces the simulator with a real provider behind `SmsSender`.
 
 After the last resend is used or blocked, the driver must report an incident (US-04-03).
+
+## ST-04-01-04 — Arrival and parcel check (SDA-187)
+
+```text
+Driver → POST /api/deliveries/{id}/pickup/arrival → delivery-service saves the arrival and the code
+       → SMS to the sender
+       → DeliveryPickupReached → driver-service saves the arrival in the mission
+```
+
+The routes and the refusals are in the [delivery contract](../../contracts/delivery-service/v2.md#67-pickup-by-the-driver--drv-04).
+
+| Choice | Reason |
+| --- | --- |
+| The driver calls `delivery-service` directly | The codes are there. A message would answer late, and the entered code of SDA-188 would travel through a queue. |
+| `accountId` is added to the driver events | `delivery-service` must recognize the driver from the token. The field is optional, so the schema version does not change. |
+| A repeated arrival sends nothing | A second tap must not replace the code the sender has just received. |
+| The response contains the declared parcel | The driver compares the content, the dimensions, the weight and the fragility. |
+| The result of the check is not saved | The status does not change, and a parcel that does not match becomes an incident. |
+
+Migrations: V13 of `delivery-service` adds `DRIVER_CONTACTS.ACCOUNT_ID`, V11 of `driver-service` adds `MISSIONS.PICKUP_REACHED_AT`.
+
+`delivery-service` learns the account of a driver with the next event of that driver. A shift start or the first departure of a route is enough.
+
+Flutter and the administration already show the arrival in the history of a delivery.
+
+### Left for the next tickets
+
+- Report a parcel that does not match: SDA-194 creates the incidents. Until then, the driver simply does not collect it.
+- Check the code and collect the parcel: SDA-188.
+- The driver screens: SDA-209.

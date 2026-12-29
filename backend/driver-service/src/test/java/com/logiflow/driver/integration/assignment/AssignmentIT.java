@@ -53,7 +53,7 @@ import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-// Oracle through V10. No live dequeue/commit and no routing provider, one isolated depot, rolled back after every test.
+// Oracle through V11. No live dequeue/commit and no routing provider, one isolated depot, rolled back after every test.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "eureka.client.enabled=false", "logiflow.assignment.enabled=false",
         "routing.openrouteservice.api-key="
@@ -324,6 +324,12 @@ class AssignmentIT {
         handler.handle(event("DeliveryPickupStarted", 3, Map.of("driverId", driver, "routeId", routeId)));
         assertEquals(NOW.plusSeconds(2), missions.find(driver, delivery).orElseThrow().pickupStartedAt());
         assertNull(missions.find(driver, earlier).orElseThrow().pickupRequestedAt());
+        assertNull(missions.find(driver, delivery).orElseThrow().pickupReachedAt());
+
+        assertThrows(IllegalStateException.class, () -> handler.handle(event("DeliveryPickupReached", 4,
+                Map.of("driverId", randomUUID(), "routeId", routeId))));
+        handler.handle(event("DeliveryPickupReached", 4, Map.of("driverId", driver, "routeId", routeId)));
+        assertEquals(NOW.plusSeconds(3), missions.find(driver, delivery).orElseThrow().pickupReachedAt());
     }
 
     @Test

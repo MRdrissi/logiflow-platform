@@ -69,13 +69,14 @@ public class AssignmentProposalHandler implements MessageHandler {
             return;
         }
         if (PROFILES.contains(event.type()) && "Driver".equals(aggregate.type())) {
-            // Only the contact shown to the client is kept, never the rest of the profile.
+            // Only the contact and the account are kept, never the rest of the profile.
             var body = event.payload();
             var vehicle = body.path("vehicle");
             if (!body.path("depot").isObject()) throw invalid();
             contacts.save(new DriverContact(aggregate.id(), aggregate.version(),
                     text(body, "firstName"), text(body, "lastName"), text(body, "phoneNumber"),
-                    text(vehicle, "brand"), text(vehicle, "model")));
+                    text(vehicle, "brand"), text(vehicle, "model"),
+                    body.hasNonNull("accountId") ? text(body, "accountId") : null));
             return;
         }
         if (!"DeliveryAssignmentProposed".equals(event.type())

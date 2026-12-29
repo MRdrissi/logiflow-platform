@@ -1,6 +1,7 @@
 package com.logiflow.delivery.domain.model.entities;
 
 import com.logiflow.delivery.domain.command.CancelDelivery;
+import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
 import com.logiflow.delivery.domain.event.*;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
@@ -108,6 +109,25 @@ class DeliveryExecutionTest {
                 }
             }
         });
+    }
+
+    @Test
+    void onlyTheAssignedDriverArrivesOnceAtTheStartedPickup() {
+        Delivery started = after("start");
+        DeliveryPickupReached event = started.reachPickup(
+                new ReachPickup(randomUUID(), id, 3, assignment.driverId()), randomUUID(), NOW);
+        assertEquals(assignment, event.assignment());
+        assertEquals(assignment.driverId().toString(), event.metadata().actorId());
+
+        Delivery reached = started.apply(event);
+        assertEquals(PICKING_UP, reached.status());
+        assertThrows(InvalidDeliveryStateException.class, () -> started.reachPickup(
+                new ReachPickup(randomUUID(), id, 3, randomUUID()), randomUUID(), NOW));
+        for (Delivery other : List.of(after(), reached, after("start", "interrupt"))) {
+            assertThrows(InvalidDeliveryStateException.class, () -> other.reachPickup(
+                    new ReachPickup(randomUUID(), id, other.version(), assignment.driverId()),
+                    randomUUID(), NOW));
+        }
     }
 
     @Test

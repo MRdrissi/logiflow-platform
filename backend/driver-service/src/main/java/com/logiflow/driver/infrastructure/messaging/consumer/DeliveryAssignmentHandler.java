@@ -68,6 +68,8 @@ public class DeliveryAssignmentHandler implements MessageHandler {
                     .ifPresent(activity::routeEnded);
             case "DeliveryPickupStarted" -> store.startPickup(delivery,
                     id(event, "driverId"), id(event, "routeId"), event.occurredAt());
+            case "DeliveryPickupReached" -> store.reachPickup(delivery,
+                    id(event, "driverId"), id(event, "routeId"), event.occurredAt());
             case "DeliveryAssigned", "DeliveryReassigned" -> {
                 if ("DeliveryReassigned".equals(event.type())) {
                     store.reassign(delivery, id(event, "previousDriverId"),

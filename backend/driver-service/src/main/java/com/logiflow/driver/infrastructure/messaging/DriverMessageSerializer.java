@@ -29,7 +29,9 @@ class DriverMessageSerializer {
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     // The API has no command ID: the message starts its own correlation.
-    String serialize(UUID messageId, String type, Driver driver, Instant occurredAt) {
+    String serialize(
+            UUID messageId, String type, Driver driver, String accountId, Instant occurredAt
+    ) {
 
         return jsonMapper.writeValueAsString(new MessageEnvelope(
                 messageId,
@@ -38,7 +40,7 @@ class DriverMessageSerializer {
                 new MessageEnvelope.Aggregate(AGGREGATE_TYPE, driver.id(), driver.version()),
                 occurredAt,
                 messageId,
-                Payload.of(driver)
+                Payload.of(driver, accountId)
         ));
     }
 
@@ -81,8 +83,10 @@ class DriverMessageSerializer {
     }
 
     // Every driver event carries the complete state, so the latest version is always enough.
-    // The email, the account and its status are never published.
+    // The account ID is the subject of the driver's token. The email and the account status
+    // are never published.
     private record Payload(
+            String accountId,
             String firstName,
             String lastName,
             String phoneNumber,
@@ -92,11 +96,12 @@ class DriverMessageSerializer {
             Instant shiftStartedAt
     ) {
 
-        static Payload of(Driver driver) {
+        static Payload of(Driver driver, String accountId) {
 
             Vehicle vehicle = driver.vehicle();
 
             return new Payload(
+                    accountId,
                     driver.identity().firstName(),
                     driver.identity().lastName(),
                     driver.identity().phoneNumber(),

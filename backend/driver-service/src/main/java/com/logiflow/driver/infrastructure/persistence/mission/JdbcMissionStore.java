@@ -143,6 +143,7 @@ public class JdbcMissionStore implements MissionStore {
                 instant(resultSet, "ACKNOWLEDGED_AT"),
                 instant(resultSet, "PICKUP_REQUESTED_AT"),
                 instant(resultSet, "PICKUP_STARTED_AT"),
+                instant(resultSet, "PICKUP_REACHED_AT"),
                 instant(resultSet, "REMOVED_AT"));
     }
 

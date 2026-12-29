@@ -185,6 +185,15 @@ class OneTimeCodesTest {
     }
 
     @Test
+    void theStatusIsReadWithoutSendingAnything() {
+        assertTrue(codes.status(delivery.id(), CodePurpose.PICKUP).isEmpty());
+        CodeStatus sent = codes.send(delivery, CodePurpose.PICKUP);
+        commit();
+        assertEquals(sent, codes.status(delivery.id(), CodePurpose.PICKUP).orElseThrow());
+        assertEquals(1, messages.size());
+    }
+
+    @Test
     void aFailedMessageNeverRevealsTheCode(CapturedOutput output) {
         sms = (phone, text) -> {
             throw new IllegalStateException(phone + " " + text);

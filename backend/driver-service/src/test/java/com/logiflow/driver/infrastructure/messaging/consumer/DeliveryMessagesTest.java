@@ -63,8 +63,24 @@ class DeliveryMessagesTest {
                 DeliveryMessages.validate(pickupStart(3, json.createObjectNode())));
     }
 
+    @Test
+    void anArrivalFollowsAPickupStart() {
+        var payload = json.createObjectNode().put("driverId", randomUUID().toString())
+                .put("routeId", randomUUID().toString());
+        assertDoesNotThrow(() -> DeliveryMessages.validate(pickup("DeliveryPickupReached", 4, payload)));
+        assertThrows(IllegalArgumentException.class, () ->
+                DeliveryMessages.validate(pickup("DeliveryPickupReached", 3, payload)));
+        assertThrows(IllegalArgumentException.class, () -> DeliveryMessages.validate(
+                pickup("DeliveryPickupReached", 4, json.createObjectNode())));
+    }
+
     private static DeliveryEnvelope pickupStart(int version, tools.jackson.databind.JsonNode payload) {
-        return new DeliveryEnvelope(randomUUID(), "DeliveryPickupStarted", 1,
+        return pickup("DeliveryPickupStarted", version, payload);
+    }
+
+    private static DeliveryEnvelope pickup(
+            String type, int version, tools.jackson.databind.JsonNode payload) {
+        return new DeliveryEnvelope(randomUUID(), type, 1,
                 new DeliveryEnvelope.Aggregate("Delivery", randomUUID(), version), NOW, randomUUID(), payload);
     }
 }

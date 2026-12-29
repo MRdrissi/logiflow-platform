@@ -31,6 +31,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static com.logiflow.delivery.DeliveryFixtures.*;
@@ -455,8 +456,8 @@ abstract class DeliveryCqrsContract {
         mvc.perform(get(path).with(client)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.driver").doesNotExist());
 
-        contacts.save(new DriverContact(driverId, 3, "Youssef", "Alami", "+212600000004", "Renault", "Kangoo"));
-        contacts.save(new DriverContact(driverId, 2, "Old", "Name", "+212600000009", "Dacia", "Dokker"));
+        contacts.save(new DriverContact(driverId, 3, "Youssef", "Alami", "+212600000004", "Renault", "Kangoo", null));
+        contacts.save(new DriverContact(driverId, 2, "Old", "Name", "+212600000009", "Dacia", "Dokker", null));
         mvc.perform(get(path).with(client)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.driver.length()").value(3))
                 .andExpect(jsonPath("$.driver.name").value("Youssef A."))
@@ -469,12 +470,114 @@ abstract class DeliveryCqrsContract {
         mvc.perform(get(BASE).with(admin).param("clientId", owner)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].driver.name").value("Youssef Alami"));
 
-        contacts.save(new DriverContact(driverId, 4, "Youssef", "Alami", "+212600000005", "Renault", "Kangoo"));
+        contacts.save(new DriverContact(driverId, 4, "Youssef", "Alami", "+212600000005", "Renault", "Kangoo", null));
         mvc.perform(get(path).with(client)).andExpect(jsonPath("$.driver.phoneNumber").value("+212600000005"));
 
         write(path + "/cancel", client, UUID.randomUUID(), CANCEL.replace(":1", ":2"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.driver").doesNotExist());
         mvc.perform(get(path).with(client)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.driver").doesNotExist());
+    }
+
+    private DeliveryAssignment startPickup(UUID id) {
+        var assignment = assign(id);
+        contacts.save(new DriverContact(assignment.driverId(), 1, "Youssef", "Alami",
+                "+212600000004", "Renault", "Kangoo", "driver"));
+        store.append(store.load(id).orElseThrow().startPickup(
+                new StartPickup(UUID.randomUUID(), id, 2, assignment), UUID.randomUUID(), Instant.now()));
+        return assignment;
+    }
+
+    @Test
+    @Transactional
+    void theDriverArrivesOnceAndChecksTheParcel() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id + "/pickup";
+        startPickup(id);
+
+        mvc.perform(get(path).with(driver)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.arrivedAt").isEmpty()).andExpect(jsonPath("$.code").isEmpty());
+        mvc.perform(post(path + "/code").with(driver)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_DELIVERY_STATE"));
+
+        var arrived = body(mvc.perform(post(path + "/arrival").with(driver)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PICKING_UP"))
+                .andExpect(jsonPath("$.arrivedAt").isNotEmpty())
+                .andExpect(jsonPath("$.parcel.category").value(PARCEL.category()))
+                .andExpect(jsonPath("$.parcel.description").value(PARCEL.description()))
+                .andExpect(jsonPath("$.parcel.fragile").value(PARCEL.fragile()))
+                .andExpect(jsonPath("$.parcel.weightKg").exists())
+                .andExpect(jsonPath("$.parcel.lengthCm").exists())
+                .andExpect(jsonPath("$.parcel.widthCm").exists())
+                .andExpect(jsonPath("$.parcel.heightCm").exists())
+                .andExpect(jsonPath("$.code.length()").value(4))
+                .andExpect(jsonPath("$.code.attemptsLeft").value(3))
+                .andExpect(jsonPath("$.code.resendsLeft").value(3)));
+
+        assertEquals(arrived, body(mvc.perform(post(path + "/arrival").with(driver)).andExpect(status().isOk())));
+        assertEquals(arrived, body(mvc.perform(get(path).with(driver)).andExpect(status().isOk())));
+        assertEquals(4, store.loadEvents(id).size());
+
+        mvc.perform(post(path + "/code").with(driver)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CODE_RESEND_TOO_SOON"));
+        makeResendable(id);
+        mvc.perform(post(path + "/code").with(driver)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.arrivedAt").value(arrived.get("arrivedAt").asString()))
+                .andExpect(jsonPath("$.code.resendsLeft").value(2));
+        jdbc.update("UPDATE ONE_TIME_CODES SET RESEND_COUNT = 3 WHERE DELIVERY_ID = ?", id.toString());
+        makeResendable(id);
+        mvc.perform(post(path + "/code").with(driver)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CODE_RESEND_LIMIT_REACHED"));
+
+        mvc.perform(get(BASE + "/" + id + "/history").with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryPickupReached"))
+                .andExpect(jsonPath("$.events[0].status").value("PICKING_UP"));
+    }
+
+    private void makeResendable(UUID id) {
+        jdbc.update("UPDATE ONE_TIME_CODES SET SENT_AT = ? WHERE DELIVERY_ID = ?",
+                Instant.now().minusSeconds(61).atOffset(ZoneOffset.UTC), id.toString());
+    }
+
+    @Test
+    @Transactional
+    void onlyTheAssignedDriverReachesThePickup() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id + "/pickup";
+
+        for (var forbidden : new RequestPostProcessor[]{client, admin}) {
+            mvc.perform(get(path).with(forbidden)).andExpect(status().isForbidden());
+            mvc.perform(post(path + "/arrival").with(forbidden)).andExpect(status().isForbidden());
+            mvc.perform(post(path + "/code").with(forbidden)).andExpect(status().isForbidden());
+        }
+        // An unknown driver, then a delivery of another driver.
+        mvc.perform(post(path + "/arrival").with(driver)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("DELIVERY_NOT_FOUND"));
+        var assignment = startPickup(id);
+        contacts.save(new DriverContact(UUID.randomUUID(), 1, "Sara", "Amrani",
+                "+212600000005", "Dacia", "Dokker", "another-driver"));
+        mvc.perform(post(path + "/arrival").with(user("another-driver", "DRIVER")))
+                .andExpect(status().isNotFound());
+        mvc.perform(post(BASE + "/" + UUID.randomUUID() + "/pickup/arrival").with(driver))
+                .andExpect(status().isNotFound());
+        assertEquals(3, store.loadEvents(id).size());
+
+        execute(id, assignment, "DeliveryPickupReached", "DeliveryCollected");
+        mvc.perform(post(path + "/arrival").with(driver)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_DELIVERY_STATE"));
+    }
+
+    @Test
+    @Transactional
+    void aScheduledPickupCannotBeReached() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        var assignment = assign(id);
+        contacts.save(new DriverContact(assignment.driverId(), 1, "Youssef", "Alami",
+                "+212600000004", "Renault", "Kangoo", "driver"));
+        // An event published by an older driver service keeps the known account.
+        contacts.save(new DriverContact(assignment.driverId(), 2, "Youssef", "Alami",
+                "+212600000004", "Renault", "Kangoo", null));
+        mvc.perform(post(BASE + "/" + id + "/pickup/arrival").with(driver)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_DELIVERY_STATE"));
     }
 }

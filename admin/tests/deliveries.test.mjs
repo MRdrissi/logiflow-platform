@@ -223,11 +223,12 @@ test("parses a scheduled delivery and its assignment history", () => {
     const steps = {
         deliveryId: requested.id,
         events: [
+            ["DeliveryPickupReached", "PICKING_UP"],
             ["DeliveryPickupStarted", "PICKING_UP"],
             ["DeliveryReassigned", "SCHEDULED"],
             ["DeliveryAssigned", "SCHEDULED"],
         ].map(([type, status], index) => ({
-            type, status, version: 4 - index,
+            type, status, version: 5 - index,
             occurredAt: requested.updatedAt,
         })),
     };

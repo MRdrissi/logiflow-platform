@@ -21,6 +21,7 @@ const EVENT_LABELS: Record<DeliveryEventType, string> = {
     DeliveryAssigned: "Driver assigned",
     DeliveryReassigned: "Assignment updated",
     DeliveryPickupStarted: "Pickup started",
+    DeliveryPickupReached: "Arrived at pickup",
     DeliveryCancelled: "Delivery cancelled",
 };
 

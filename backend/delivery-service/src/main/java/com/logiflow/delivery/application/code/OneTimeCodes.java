@@ -81,6 +81,11 @@ public class OneTimeCodes {
         return CodeStatus.of(code);
     }
 
+    // Empty before the first code.
+    public Optional<CodeStatus> status(UUID deliveryId, CodePurpose purpose) {
+        return find(store.lock(deliveryId), purpose).map(CodeStatus::of);
+    }
+
     // A refusal is returned, not thrown: a rollback would forget the error.
     public CodeCheck verify(UUID deliveryId, CodePurpose purpose, String value) {
 

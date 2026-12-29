@@ -3,6 +3,7 @@ package com.logiflow.delivery.domain.model.entities;
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
+import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
@@ -207,6 +208,21 @@ public final class Delivery {
         requireVersion(command.expectedVersion());
         requireAssignedTo(command.assignment());
         return new DeliveryPickupStarted(
+                nextMetadata(eventId, occurredAt, assignment.driverId().toString(), command.commandId()),
+                assignment
+        );
+    }
+
+    // The parcel is not collected yet: the status stays PICKING_UP.
+    public DeliveryPickupReached reachPickup(ReachPickup command, UUID eventId, Instant occurredAt) {
+        Objects.requireNonNull(command, "command");
+        requireTarget(command.deliveryId());
+        requireVersion(command.expectedVersion());
+        requireStep(ExecutionStep.PICKUP_STARTED);
+        if (!assignment.driverId().equals(command.driverId())) {
+            throw new InvalidDeliveryStateException("Only the assigned driver can arrive at the pickup");
+        }
+        return new DeliveryPickupReached(
                 nextMetadata(eventId, occurredAt, assignment.driverId().toString(), command.commandId()),
                 assignment
         );

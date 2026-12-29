@@ -248,6 +248,11 @@ public class AssignmentStore {
                 utc(at), currentMission(delivery, driver, route).id().toString());
     }
 
+    public void reachPickup(UUID delivery, UUID driver, UUID route, Instant at) {
+        jdbc.update("UPDATE MISSIONS SET PICKUP_REACHED_AT = ? WHERE MISSION_ID = ?",
+                utc(at), currentMission(delivery, driver, route).id().toString());
+    }
+
     public Optional<UUID> cancel(UUID delivery, Instant at) {
         var released = currentMission(delivery).flatMap(current -> withdraw(current, "CANCELLED", at));
         jdbc.update("""

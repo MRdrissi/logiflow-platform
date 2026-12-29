@@ -19,6 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -138,11 +139,17 @@ class AssignmentProposalHandlerTest {
     }
 
     private MessageEnvelope profile(Map<String, Object> vehicle) {
+        return profile(vehicle, Map.of());
+    }
+
+    private MessageEnvelope profile(Map<String, Object> vehicle, Map<String, Object> account) {
+        var payload = new HashMap<String, Object>(Map.of("firstName", "Youssef",
+                "lastName", "Alami", "phoneNumber", "+212600000004",
+                "depot", Map.of("code", "SALE"), "vehicle", vehicle));
+        payload.putAll(account);
         return new MessageEnvelope(randomUUID(), "DriverUpdated", 1,
                 new MessageEnvelope.Aggregate("Driver", driver, 3), now, correlation,
-                JsonMapper.builder().build().valueToTree(Map.of("firstName", "Youssef",
-                        "lastName", "Alami", "phoneNumber", "+212600000004",
-                        "depot", Map.of("code", "SALE"), "vehicle", vehicle)));
+                JsonMapper.builder().build().valueToTree(payload));
     }
 
     @Test
@@ -150,8 +157,18 @@ class AssignmentProposalHandlerTest {
         handler.handle(profile(Map.of("brand", "Renault", "model", "Kangoo",
                 "registrationNumber", "41235-A-1")));
         verify(contacts).save(new DriverContact(driver, 3, "Youssef", "Alami",
-                "+212600000004", "Renault", "Kangoo"));
+                "+212600000004", "Renault", "Kangoo", null));
         verifyNoInteractions(store);
+    }
+
+    @Test
+    void theAccountOfADriverIsKept() {
+        var vehicle = Map.<String, Object>of("brand", "Renault", "model", "Kangoo");
+        handler.handle(profile(vehicle, Map.of("accountId", "account-1")));
+        verify(contacts).save(new DriverContact(driver, 3, "Youssef", "Alami",
+                "+212600000004", "Renault", "Kangoo", "account-1"));
+        assertThrows(IllegalArgumentException.class,
+                () -> handler.handle(profile(vehicle, Map.of("accountId", 7))));
     }
 
     @Test
