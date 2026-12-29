@@ -1,8 +1,10 @@
 package com.logiflow.delivery.infrastructure.messaging.assignment;
 
 import com.logiflow.delivery.domain.command.AssignDelivery;
+import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
+import com.logiflow.delivery.domain.model.enums.ExecutionStep;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.DriverContact;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
@@ -68,6 +70,11 @@ public class AssignmentProposalHandler implements MessageHandler {
             startPickup(event);
             return;
         }
+        if ("DeliveryDropOffRequested".equals(event.type())) {
+            if (!"Mission".equals(aggregate.type()) || aggregate.version() != 4) throw invalid();
+            startDropOff(event);
+            return;
+        }
         if (PROFILES.contains(event.type()) && "Driver".equals(aggregate.type())) {
             // Only the contact and the account are kept, never the rest of the profile.
             var body = event.payload();
@@ -108,6 +115,20 @@ public class AssignmentProposalHandler implements MessageHandler {
                 event.correlationId(), delivery.id(), delivery.version(), assignment);
         // As above, a cancellation saved during this append is seen by the next attempt.
         store.append(delivery.startPickup(command, UUID.randomUUID(), clock.instant()));
+    }
+
+    // The driver service has checked that the drop-off is the next stop.
+    private void startDropOff(MessageEnvelope event) {
+        var assignment = new DeliveryAssignment(id(event, "driverId"), id(event, "routeId"));
+        var delivery = store.load(id(event, "deliveryId")).orElseThrow(AssignmentProposalHandler::invalid);
+        // A repeated request finds the drop-off already started. An interruption or another
+        // driver saved first wins.
+        if (delivery.step() != ExecutionStep.COLLECTED || delivery.interrupted()
+                || !assignment.equals(delivery.assignment())) return;
+
+        var command = new StartDropOff(
+                event.correlationId(), delivery.id(), delivery.version(), assignment);
+        store.append(delivery.startDropOff(command, UUID.randomUUID(), clock.instant()));
     }
 
     private static String text(JsonNode body, String field) {

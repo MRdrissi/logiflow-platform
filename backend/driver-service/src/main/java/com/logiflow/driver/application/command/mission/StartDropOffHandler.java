@@ -1,0 +1,87 @@
+package com.logiflow.driver.application.command.mission;
+
+import com.logiflow.driver.application.command.shift.DriverActivityHandler;
+import com.logiflow.driver.application.query.MissionQueries;
+import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
+import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
+import com.logiflow.driver.domain.exception.route.StopNotNextException;
+import com.logiflow.driver.domain.model.mission.Mission;
+import com.logiflow.driver.domain.repository.DriverStore;
+import com.logiflow.driver.domain.repository.mission.MissionStore;
+import com.logiflow.driver.domain.repository.route.RouteStore;
+import com.logiflow.driver.domain.service.MissionEvents;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionOperations;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+// Asks for the departure to the recipient. As for the pickup, the rank is checked here and
+// the delivery service records the step.
+@Service
+public class StartDropOffHandler {
+
+    private final DriverStore drivers;
+    private final MissionStore missions;
+    private final RouteStore routes;
+    private final DriverActivityHandler activity;
+    private final MissionEvents events;
+    private final TransactionOperations transactions;
+    private final Clock clock;
+
+    public StartDropOffHandler(
+            DriverStore drivers, MissionStore missions, RouteStore routes,
+            DriverActivityHandler activity, MissionEvents events,
+            TransactionOperations transactions, Clock clock
+    ) {
+        this.drivers = drivers;
+        this.missions = missions;
+        this.routes = routes;
+        this.activity = activity;
+        this.events = events;
+        this.transactions = transactions;
+        this.clock = clock;
+    }
+
+    public Mission handle(String accountId, UUID deliveryId) {
+        return transactions.execute(status -> {
+
+            UUID driverId = drivers.findByAccount(accountId)
+                    .orElseThrow(DriverNotFoundException::new).id();
+
+            // Same lock as the assignments and the completed stops: the rank stays true below.
+            drivers.lock(driverId).orElseThrow(DriverNotFoundException::new);
+
+            Mission mission = find(driverId, deliveryId);
+            mission.requireReadyForDeparture();
+
+            // A repeated command publishes nothing.
+            if (mission.dropOffRequestedAt() != null) {
+                return mission;
+            }
+
+            Instant now = clock.instant();
+            routes.findCurrent(driverId, LocalDate.ofInstant(now, MissionQueries.LOCAL_ZONE))
+                    .filter(route -> route.nextIsDropOffOf(deliveryId))
+                    .orElseThrow(StopNotNextException::new);
+
+            // Refused when the driver is not on shift.
+            activity.routeStarted(driverId);
+
+            MissionStore.Departure departure =
+                    missions.requestDropOff(driverId, deliveryId, now);
+            events.dropOffRequested(
+                    departure.missionId(), deliveryId, driverId, departure.routeId(), now);
+
+            return find(driverId, deliveryId);
+        });
+    }
+
+    private Mission find(UUID driverId, UUID deliveryId) {
+        return missions.find(driverId, deliveryId)
+                .orElseThrow(MissionNotFoundException::new);
+    }
+}

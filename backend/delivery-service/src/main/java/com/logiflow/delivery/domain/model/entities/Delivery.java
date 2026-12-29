@@ -4,8 +4,10 @@ import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CollectParcel;
 import com.logiflow.delivery.domain.command.CreateDelivery;
+import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
+import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
@@ -234,6 +236,30 @@ public final class Delivery {
         requireStep(ExecutionStep.PICKUP_REACHED);
         requireDriver(command.driverId());
         return new DeliveryCollected(
+                nextMetadata(eventId, occurredAt, assignment.driverId().toString(), command.commandId()),
+                assignment
+        );
+    }
+
+    public DeliveryDropOffStarted startDropOff(StartDropOff command, UUID eventId, Instant occurredAt) {
+        Objects.requireNonNull(command, "command");
+        requireTarget(command.deliveryId());
+        requireVersion(command.expectedVersion());
+        requireStep(ExecutionStep.COLLECTED);
+        requireDriver(command.assignment().driverId());
+        return new DeliveryDropOffStarted(
+                nextMetadata(eventId, occurredAt, assignment.driverId().toString(), command.commandId()),
+                assignment
+        );
+    }
+
+    public DeliveryDropOffReached reachDropOff(ReachDropOff command, UUID eventId, Instant occurredAt) {
+        Objects.requireNonNull(command, "command");
+        requireTarget(command.deliveryId());
+        requireVersion(command.expectedVersion());
+        requireStep(ExecutionStep.DROP_OFF_STARTED);
+        requireDriver(command.driverId());
+        return new DeliveryDropOffReached(
                 nextMetadata(eventId, occurredAt, assignment.driverId().toString(), command.commandId()),
                 assignment
         );

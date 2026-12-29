@@ -17,7 +17,16 @@ public record Route(String reference, LocalDate date, int version, List<RouteSto
     }
 
     public boolean nextIsPickupOf(UUID deliveryId) {
-        return nextStop().filter(stop -> stop.type() == StopType.PICKUP
+        return nextIs(StopType.PICKUP, deliveryId);
+    }
+
+    // The pickup of a parcel always comes before its drop-off: the parcel is on board.
+    public boolean nextIsDropOffOf(UUID deliveryId) {
+        return nextIs(StopType.DROP_OFF, deliveryId);
+    }
+
+    private boolean nextIs(StopType type, UUID deliveryId) {
+        return nextStop().filter(stop -> stop.type() == type
                 && stop.deliveryId().equals(deliveryId)).isPresent();
     }
 

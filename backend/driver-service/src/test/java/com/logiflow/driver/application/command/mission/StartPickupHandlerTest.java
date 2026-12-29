@@ -84,7 +84,7 @@ class StartPickupHandlerTest {
                 .thenReturn(Optional.of(mission(MissionStatus.ACKNOWLEDGED, NOW, null)))
                 .thenReturn(Optional.of(departing));
         when(missions.requestPickup(DRIVER_ID, DELIVERY_ID, NOW))
-                .thenReturn(new MissionStore.PickupRequest(MISSION_ID, ROUTE_ID));
+                .thenReturn(new MissionStore.Departure(MISSION_ID, ROUTE_ID));
         nextPickup(DELIVERY_ID);
 
         assertEquals(departing, handler.handle("account-1", DELIVERY_ID));
@@ -153,7 +153,7 @@ class StartPickupHandlerTest {
         stored(mission(MissionStatus.ACKNOWLEDGED, NOW, null));
         nextPickup(DELIVERY_ID, TODAY.minusDays(1));
         when(missions.requestPickup(DRIVER_ID, DELIVERY_ID, NOW))
-                .thenReturn(new MissionStore.PickupRequest(MISSION_ID, ROUTE_ID));
+                .thenReturn(new MissionStore.Departure(MISSION_ID, ROUTE_ID));
 
         handler.handle("account-1", DELIVERY_ID);
         verify(events).pickupRequested(MISSION_ID, DELIVERY_ID, DRIVER_ID, ROUTE_ID, NOW);

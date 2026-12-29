@@ -80,10 +80,10 @@ public class StartPickupHandler {
             // Refused when the driver is not on shift.
             activity.routeStarted(driverId);
 
-            MissionStore.PickupRequest request =
+            MissionStore.Departure departure =
                     missions.requestPickup(driverId, deliveryId, now);
             events.pickupRequested(
-                    request.missionId(), deliveryId, driverId, request.routeId(), now);
+                    departure.missionId(), deliveryId, driverId, departure.routeId(), now);
 
             return find(driverId, deliveryId);
         });

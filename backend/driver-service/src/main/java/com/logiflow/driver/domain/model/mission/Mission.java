@@ -26,6 +26,10 @@ public record Mission(
         Instant pickupStartedAt,
         // The driver arrived at the pickup. The parcel is not collected yet.
         Instant pickupReachedAt,
+        // The same three steps for the drop-off, with the parcel on board.
+        Instant dropOffRequestedAt,
+        Instant dropOffStartedAt,
+        Instant dropOffReachedAt,
         Instant removedAt
 ) {
 

@@ -2,8 +2,10 @@ package com.logiflow.delivery.domain.model.entities;
 
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CollectParcel;
+import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
+import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.event.*;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
@@ -145,6 +147,31 @@ class DeliveryExecutionTest {
         for (Delivery other : List.of(after("start"), collected, after("start", "reach", "interrupt"))) {
             assertThrows(InvalidDeliveryStateException.class, () -> other.collect(
                     new CollectParcel(randomUUID(), id, other.version(), assignment.driverId()),
+                    randomUUID(), NOW));
+        }
+    }
+
+    @Test
+    void onlyTheDriverWithTheParcelGoesToTheDropOff() {
+        Delivery collected = after("start", "reach", "collect");
+        Delivery started = collected.apply(collected.startDropOff(
+                new StartDropOff(randomUUID(), id, 5, assignment), randomUUID(), NOW));
+        Delivery reached = started.apply(started.reachDropOff(
+                new ReachDropOff(randomUUID(), id, 6, assignment.driverId()), randomUUID(), NOW));
+        assertEquals(IN_TRANSIT, started.status());
+        assertEquals(IN_TRANSIT, reached.status());
+        assertEquals(assignment, reached.assignment());
+
+        var another = new DeliveryAssignment(randomUUID(), assignment.routeId());
+        assertThrows(InvalidDeliveryStateException.class, () -> collected.startDropOff(
+                new StartDropOff(randomUUID(), id, 5, another), randomUUID(), NOW));
+        assertThrows(InvalidDeliveryStateException.class, () -> started.reachDropOff(
+                new ReachDropOff(randomUUID(), id, 6, another.driverId()), randomUUID(), NOW));
+        for (Delivery other : List.of(after("start", "reach"), reached)) {
+            assertThrows(InvalidDeliveryStateException.class, () -> other.startDropOff(
+                    new StartDropOff(randomUUID(), id, other.version(), assignment), randomUUID(), NOW));
+            assertThrows(InvalidDeliveryStateException.class, () -> other.reachDropOff(
+                    new ReachDropOff(randomUUID(), id, other.version(), assignment.driverId()),
                     randomUUID(), NOW));
         }
     }

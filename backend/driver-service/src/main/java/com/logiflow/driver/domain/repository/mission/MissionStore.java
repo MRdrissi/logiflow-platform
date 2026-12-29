@@ -21,9 +21,11 @@ public interface MissionStore {
     // A simultaneous acknowledgement or removal is awaited: the first change wins.
     Optional<UUID> acknowledge(UUID driverId, UUID deliveryId, Instant acknowledgedAt);
 
-    record PickupRequest(UUID missionId, UUID routeId) {
+    record Departure(UUID missionId, UUID routeId) {
     }
 
     // The caller holds the lock of the driver and has checked the mission.
-    PickupRequest requestPickup(UUID driverId, UUID deliveryId, Instant requestedAt);
+    Departure requestPickup(UUID driverId, UUID deliveryId, Instant requestedAt);
+
+    Departure requestDropOff(UUID driverId, UUID deliveryId, Instant requestedAt);
 }

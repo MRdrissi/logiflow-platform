@@ -11,4 +11,7 @@ public interface MissionEvents {
     // The route identifies the assignment the driver leaves for.
     void pickupRequested(UUID missionId, UUID deliveryId, UUID driverId, UUID routeId,
                          Instant requestedAt);
+
+    void dropOffRequested(UUID missionId, UUID deliveryId, UUID driverId, UUID routeId,
+                          Instant requestedAt);
 }

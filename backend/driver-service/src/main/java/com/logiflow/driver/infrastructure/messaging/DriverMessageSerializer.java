@@ -25,6 +25,7 @@ class DriverMessageSerializer {
     // Version 1 is the assignment.
     private static final int ACKNOWLEDGED_VERSION = 2;
     private static final int PICKUP_REQUESTED_VERSION = 3;
+    private static final int DROP_OFF_REQUESTED_VERSION = 4;
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
@@ -62,19 +63,34 @@ class DriverMessageSerializer {
             UUID messageId, UUID missionId, UUID deliveryId, UUID driverId, UUID routeId,
             Instant requestedAt
     ) {
+        return serializeDeparture("DeliveryPickupRequested", PICKUP_REQUESTED_VERSION,
+                messageId, missionId, new DeparturePayload(deliveryId, driverId, routeId), requestedAt);
+    }
+
+    String serializeDropOffRequest(
+            UUID messageId, UUID missionId, UUID deliveryId, UUID driverId, UUID routeId,
+            Instant requestedAt
+    ) {
+        return serializeDeparture("DeliveryDropOffRequested", DROP_OFF_REQUESTED_VERSION,
+                messageId, missionId, new DeparturePayload(deliveryId, driverId, routeId), requestedAt);
+    }
+
+    private String serializeDeparture(
+            String type, int version, UUID messageId, UUID missionId,
+            DeparturePayload payload, Instant requestedAt
+    ) {
         return jsonMapper.writeValueAsString(new MessageEnvelope(
                 messageId,
-                "DeliveryPickupRequested",
+                type,
                 SCHEMA_VERSION,
-                new MessageEnvelope.Aggregate(
-                        MISSION_TYPE, missionId, PICKUP_REQUESTED_VERSION),
+                new MessageEnvelope.Aggregate(MISSION_TYPE, missionId, version),
                 requestedAt,
                 messageId,
-                new PickupRequestPayload(deliveryId, driverId, routeId)
+                payload
         ));
     }
 
-    private record PickupRequestPayload(UUID deliveryId, UUID driverId, UUID routeId) {
+    private record DeparturePayload(UUID deliveryId, UUID driverId, UUID routeId) {
     }
 
     private record AcknowledgementPayload(

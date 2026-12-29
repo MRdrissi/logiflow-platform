@@ -2,7 +2,11 @@ package com.logiflow.delivery.infrastructure.messaging.assignment;
 
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.CancelDelivery;
+import com.logiflow.delivery.domain.command.CollectParcel;
+import com.logiflow.delivery.domain.command.ReachPickup;
+import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
+import com.logiflow.delivery.domain.event.DeliveryDropOffStarted;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
@@ -92,7 +96,11 @@ class AssignmentProposalHandlerTest {
     }
 
     private MessageEnvelope departure(int version) {
-        return new MessageEnvelope(randomUUID(), "DeliveryPickupRequested", 1,
+        return departure("DeliveryPickupRequested", version);
+    }
+
+    private MessageEnvelope departure(String type, int version) {
+        return new MessageEnvelope(randomUUID(), type, 1,
                 new MessageEnvelope.Aggregate("Mission", randomUUID(), version), now, correlation,
                 JsonMapper.builder().build().valueToTree(Map.of(
                         "deliveryId", id, "driverId", driver, "routeId", route)));
@@ -136,6 +144,37 @@ class AssignmentProposalHandlerTest {
         when(store.load(id)).thenReturn(Optional.empty());
         assertThrows(IllegalArgumentException.class, () -> handler.handle(departure(3)));
         verify(store, never()).append(any());
+    }
+
+    @Test
+    void aRequestedDropOffStartsOnceTheParcelIsCollected() {
+        var request = departure("DeliveryDropOffRequested", 4);
+        var assignment = new DeliveryAssignment(driver, route);
+        var scheduled = scheduled(driver);
+        var started = scheduled.apply(scheduled.startPickup(
+                new StartPickup(randomUUID(), id, 2, assignment), randomUUID(), now));
+        var reached = started.apply(started.reachPickup(
+                new ReachPickup(randomUUID(), id, 3, driver), randomUUID(), now));
+        when(store.load(id)).thenReturn(Optional.of(reached));
+        handler.handle(request);
+        verify(store, never()).append(any());
+
+        var collected = reached.apply(reached.collect(
+                new CollectParcel(randomUUID(), id, 4, driver), randomUUID(), now));
+        when(store.load(id)).thenReturn(Optional.of(collected));
+        handler.handle(request);
+        var captured = ArgumentCaptor.forClass(DeliveryDropOffStarted.class);
+        verify(store).append(captured.capture());
+        assertEquals(assignment, captured.getValue().assignment());
+        assertEquals(correlation, captured.getValue().metadata().commandId());
+
+        var left = collected.apply(captured.getValue());
+        assertEquals(DeliveryStatus.IN_TRANSIT, left.status());
+        when(store.load(id)).thenReturn(Optional.of(left));
+        handler.handle(request);
+        verify(store, times(1)).append(any());
+        assertThrows(IllegalArgumentException.class,
+                () -> handler.handle(departure("DeliveryDropOffRequested", 3)));
     }
 
     private MessageEnvelope profile(Map<String, Object> vehicle) {

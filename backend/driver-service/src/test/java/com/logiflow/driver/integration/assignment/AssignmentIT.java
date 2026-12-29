@@ -1,5 +1,6 @@
 package com.logiflow.driver.integration.assignment;
 
+import com.logiflow.driver.application.command.mission.StartDropOffHandler;
 import com.logiflow.driver.application.command.mission.StartPickupHandler;
 import com.logiflow.driver.application.command.shift.DriverActivityHandler;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
@@ -53,7 +54,7 @@ import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-// Oracle through V11. No live dequeue/commit and no routing provider, one isolated depot, rolled back after every test.
+// Oracle through V12. No live dequeue/commit and no routing provider, one isolated depot, rolled back after every test.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "eureka.client.enabled=false", "logiflow.assignment.enabled=false",
         "routing.openrouteservice.api-key="
@@ -358,6 +359,45 @@ class AssignmentIT {
         assertEquals(List.of(delivery), after.parcelsOnBoard().stream().map(s -> s.deliveryId()).toList());
         assertEquals(StopType.DROP_OFF, after.nextStop().orElseThrow().type());
         assertEquals(Availability.BUSY, availability(driver));
+    }
+
+    @Test
+    void theNextDropOffKeepsItsPlaceOnceTheDriverLeaves() {
+        var driver = driver();
+        assign(delivery, driver, Duration.ofHours(3));
+        var reference = missions.find(driver, delivery).orElseThrow().route().reference();
+        var routeId = jdbc.queryForObject("SELECT ROUTE_ID FROM ROUTES WHERE ROUTE_REFERENCE = ?",
+                String.class, reference);
+        var assignment = Map.of("driverId", driver, "routeId", routeId);
+        var startDropOff = new StartDropOffHandler(drivers, missions, routes, activity, events,
+                transactions, Clock.fixed(ROUTE_DAY, ZoneOffset.UTC));
+        missions.acknowledge(driver, delivery, NOW);
+        leave(driver, delivery);
+        handler.handle(event("DeliveryPickupStarted", 3, assignment));
+        handler.handle(event("DeliveryPickupReached", 4, assignment));
+        assertThrows(StopNotNextException.class, () -> startDropOff.handle(driver.toString(), delivery));
+        handler.handle(event("DeliveryCollected", 5, assignment));
+
+        var requested = startDropOff.handle(driver.toString(), delivery);
+        assertEquals(ROUTE_DAY, requested.dropOffRequestedAt());
+        assertNull(requested.dropOffStartedAt());
+        assertEquals(requested, startDropOff.handle(driver.toString(), delivery));
+
+        // A delivery assigned meanwhile comes after the drop-off, whatever its windows.
+        var earlier = confirmEarlier(driver, routeId);
+        var route = routes.find(driver, reference).orElseThrow();
+        assertEquals(List.of(delivery, delivery, earlier, earlier),
+                route.stops().stream().map(s -> s.deliveryId()).toList());
+
+        assertThrows(IllegalStateException.class, () -> handler.handle(event("DeliveryDropOffStarted", 6,
+                Map.of("driverId", randomUUID(), "routeId", routeId))));
+        handler.handle(event("DeliveryDropOffStarted", 6, assignment));
+        handler.handle(event("DeliveryDropOffReached", 7, assignment));
+        var reached = missions.find(driver, delivery).orElseThrow();
+        assertEquals(NOW.plusSeconds(5), reached.dropOffStartedAt());
+        assertEquals(NOW.plusSeconds(6), reached.dropOffReachedAt());
+        // The parcel stays on board until the handover.
+        assertEquals(1, routes.find(driver, reference).orElseThrow().parcelsOnBoard().size());
     }
 
     @Test

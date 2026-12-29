@@ -130,6 +130,8 @@ class _DeliveryTimelineState extends State<DeliveryTimeline> {
               event.type == 'DeliveryPickupStarted' ||
               event.type == 'DeliveryPickupReached' ||
               event.type == 'DeliveryCollected' ||
+              event.type == 'DeliveryDropOffStarted' ||
+              event.type == 'DeliveryDropOffReached' ||
               event.type == 'DeliveryCancelled',
         )
         .toList(growable: false);
@@ -183,6 +185,14 @@ class _EventRow extends StatelessWidget {
       'DeliveryPickupStarted' => ('Picking up', 'Driver on the way to pickup.'),
       'DeliveryPickupReached' => ('At pickup', 'Driver arrived at pickup.'),
       'DeliveryCollected' => ('In transit', 'Parcel collected.'),
+      'DeliveryDropOffStarted' => (
+        'On the way',
+        'Driver on the way to the recipient.',
+      ),
+      'DeliveryDropOffReached' => (
+        'At drop-off',
+        'Driver arrived at drop-off.',
+      ),
       'DeliveryCancelled' => ('Cancelled', 'Delivery request cancelled.'),
       _ => ('Confirmed', 'Delivery request created.'),
     };

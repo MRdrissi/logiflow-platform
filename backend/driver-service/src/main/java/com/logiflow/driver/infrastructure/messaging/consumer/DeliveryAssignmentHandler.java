@@ -72,6 +72,10 @@ public class DeliveryAssignmentHandler implements MessageHandler {
                     id(event, "driverId"), id(event, "routeId"), event.occurredAt());
             case "DeliveryCollected" -> store.collect(delivery,
                     id(event, "driverId"), id(event, "routeId"), event.occurredAt());
+            case "DeliveryDropOffStarted" -> store.startDropOff(delivery,
+                    id(event, "driverId"), id(event, "routeId"), event.occurredAt());
+            case "DeliveryDropOffReached" -> store.reachDropOff(delivery,
+                    id(event, "driverId"), id(event, "routeId"), event.occurredAt());
             case "DeliveryAssigned", "DeliveryReassigned" -> {
                 if ("DeliveryReassigned".equals(event.type())) {
                     store.reassign(delivery, id(event, "previousDriverId"),

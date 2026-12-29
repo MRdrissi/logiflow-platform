@@ -244,12 +244,23 @@ public class AssignmentStore {
     }
 
     public void startPickup(UUID delivery, UUID driver, UUID route, Instant at) {
-        jdbc.update("UPDATE MISSIONS SET PICKUP_STARTED_AT = ? WHERE MISSION_ID = ?",
-                utc(at), currentMission(delivery, driver, route).id().toString());
+        recordStep("PICKUP_STARTED_AT", delivery, driver, route, at);
     }
 
     public void reachPickup(UUID delivery, UUID driver, UUID route, Instant at) {
-        jdbc.update("UPDATE MISSIONS SET PICKUP_REACHED_AT = ? WHERE MISSION_ID = ?",
+        recordStep("PICKUP_REACHED_AT", delivery, driver, route, at);
+    }
+
+    public void startDropOff(UUID delivery, UUID driver, UUID route, Instant at) {
+        recordStep("DROP_OFF_STARTED_AT", delivery, driver, route, at);
+    }
+
+    public void reachDropOff(UUID delivery, UUID driver, UUID route, Instant at) {
+        recordStep("DROP_OFF_REACHED_AT", delivery, driver, route, at);
+    }
+
+    private void recordStep(String column, UUID delivery, UUID driver, UUID route, Instant at) {
+        jdbc.update("UPDATE MISSIONS SET " + column + " = ? WHERE MISSION_ID = ?",
                 utc(at), currentMission(delivery, driver, route).id().toString());
     }
 

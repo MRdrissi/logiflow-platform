@@ -73,6 +73,18 @@ class DeliveryMessagesTest {
     }
 
     @Test
+    void theDropOffFollowsTheCollection() {
+        var payload = json.createObjectNode().put("driverId", randomUUID().toString())
+                .put("routeId", randomUUID().toString());
+        assertDoesNotThrow(() -> DeliveryMessages.validate(pickup("DeliveryDropOffStarted", 6, payload)));
+        assertDoesNotThrow(() -> DeliveryMessages.validate(pickup("DeliveryDropOffReached", 7, payload)));
+        assertThrows(IllegalArgumentException.class, () ->
+                DeliveryMessages.validate(pickup("DeliveryDropOffStarted", 5, payload)));
+        assertThrows(IllegalArgumentException.class, () ->
+                DeliveryMessages.validate(pickup("DeliveryDropOffReached", 6, payload)));
+    }
+
+    @Test
     void anArrivalFollowsAPickupStart() {
         var payload = json.createObjectNode().put("driverId", randomUUID().toString())
                 .put("routeId", randomUUID().toString());

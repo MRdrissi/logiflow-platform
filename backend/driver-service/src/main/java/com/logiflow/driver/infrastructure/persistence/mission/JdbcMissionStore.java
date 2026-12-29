@@ -70,7 +70,7 @@ public class JdbcMissionStore implements MissionStore {
             WHERE m.DRIVER_ID = ?
               AND m.DELIVERY_ID = ?
               AND m.STATUS = 'ACKNOWLEDGED'
-              AND m.PICKUP_REQUESTED_AT IS NULL
+              AND m.%s IS NULL
             """;
 
     private final JdbcTemplate jdbcTemplate;
@@ -111,18 +111,28 @@ public class JdbcMissionStore implements MissionStore {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public PickupRequest requestPickup(UUID driverId, UUID deliveryId, Instant requestedAt) {
+    public Departure requestPickup(UUID driverId, UUID deliveryId, Instant requestedAt) {
+        return request("PICKUP_REQUESTED_AT", driverId, deliveryId, requestedAt);
+    }
 
-        PickupRequest request = jdbcTemplate.queryForObject(SELECT_READY,
-                (resultSet, rowNumber) -> new PickupRequest(
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Departure requestDropOff(UUID driverId, UUID deliveryId, Instant requestedAt) {
+        return request("DROP_OFF_REQUESTED_AT", driverId, deliveryId, requestedAt);
+    }
+
+    private Departure request(String column, UUID driverId, UUID deliveryId, Instant requestedAt) {
+
+        Departure departure = jdbcTemplate.queryForObject(SELECT_READY.formatted(column),
+                (resultSet, rowNumber) -> new Departure(
                         UUID.fromString(resultSet.getString("MISSION_ID")),
                         UUID.fromString(resultSet.getString("ROUTE_ID"))),
                 driverId.toString(), deliveryId.toString());
 
-        jdbcTemplate.update("UPDATE MISSIONS SET PICKUP_REQUESTED_AT = ? WHERE MISSION_ID = ?",
-                requestedAt.atOffset(ZoneOffset.UTC), request.missionId().toString());
+        jdbcTemplate.update("UPDATE MISSIONS SET " + column + " = ? WHERE MISSION_ID = ?",
+                requestedAt.atOffset(ZoneOffset.UTC), departure.missionId().toString());
 
-        return request;
+        return departure;
     }
 
     private static Mission mapMission(ResultSet resultSet) throws SQLException {
@@ -144,6 +154,9 @@ public class JdbcMissionStore implements MissionStore {
                 instant(resultSet, "PICKUP_REQUESTED_AT"),
                 instant(resultSet, "PICKUP_STARTED_AT"),
                 instant(resultSet, "PICKUP_REACHED_AT"),
+                instant(resultSet, "DROP_OFF_REQUESTED_AT"),
+                instant(resultSet, "DROP_OFF_STARTED_AT"),
+                instant(resultSet, "DROP_OFF_REACHED_AT"),
                 instant(resultSet, "REMOVED_AT"));
     }
 

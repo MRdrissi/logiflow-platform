@@ -14,7 +14,7 @@ import java.util.Comparator;
 import java.util.List;
 
 // Tries every place for a pickup and its drop-off. The other stops keep their order
-// and nothing is inserted before a completed stop or a pickup the driver has left for.
+// and nothing is inserted before a completed stop or a stop the driver has left for.
 public final class RoutePlanner {
 
     private static final long SERVICE_SECONDS = 300;

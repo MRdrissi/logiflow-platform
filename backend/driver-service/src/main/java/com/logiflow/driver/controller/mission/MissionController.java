@@ -1,6 +1,7 @@
 package com.logiflow.driver.controller.mission;
 
 import com.logiflow.driver.application.command.mission.AcknowledgeMissionHandler;
+import com.logiflow.driver.application.command.mission.StartDropOffHandler;
 import com.logiflow.driver.application.command.mission.StartPickupHandler;
 import com.logiflow.driver.application.query.MissionQueries;
 import com.logiflow.driver.domain.model.mission.Mission;
@@ -23,14 +24,16 @@ public class MissionController {
     private final MissionQueries missions;
     private final AcknowledgeMissionHandler acknowledge;
     private final StartPickupHandler startPickup;
+    private final StartDropOffHandler startDropOff;
 
     public MissionController(
             MissionQueries missions, AcknowledgeMissionHandler acknowledge,
-            StartPickupHandler startPickup
+            StartPickupHandler startPickup, StartDropOffHandler startDropOff
     ) {
         this.missions = missions;
         this.acknowledge = acknowledge;
         this.startPickup = startPickup;
+        this.startDropOff = startDropOff;
     }
 
     @GetMapping
@@ -57,5 +60,12 @@ public class MissionController {
             @PathVariable UUID deliveryId, JwtAuthenticationToken authentication
     ) {
         return startPickup.handle(authentication.getToken().getSubject(), deliveryId);
+    }
+
+    @PostMapping("/{deliveryId}/start-drop-off")
+    public Mission startDropOff(
+            @PathVariable UUID deliveryId, JwtAuthenticationToken authentication
+    ) {
+        return startDropOff.handle(authentication.getToken().getSubject(), deliveryId);
     }
 }

@@ -87,6 +87,16 @@ public class DriverEventPublisher implements DriverEvents, MissionEvents {
                 messageId, missionId, deliveryId, driverId, routeId, requestedAt));
     }
 
+    @Override
+    public void dropOffRequested(
+            UUID missionId, UUID deliveryId, UUID driverId, UUID routeId, Instant requestedAt
+    ) {
+        UUID messageId = UUID.randomUUID();
+
+        enqueue(messageId, serializer.serializeDropOffRequest(
+                messageId, missionId, deliveryId, driverId, routeId, requestedAt));
+    }
+
     private void publish(String type, Driver driver, Instant occurredAt) {
 
         UUID messageId = UUID.randomUUID();

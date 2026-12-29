@@ -3,21 +3,19 @@ package com.logiflow.delivery.application.command;
 import com.logiflow.delivery.application.code.CodeCheck;
 import com.logiflow.delivery.application.code.CodeStatus;
 import com.logiflow.delivery.application.code.OneTimeCodes;
+import com.logiflow.delivery.application.command.DriverDeliveries.Execution;
 import com.logiflow.delivery.domain.command.CollectParcel;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.event.DeliveryCollected;
-import com.logiflow.delivery.domain.event.DeliveryEvent;
 import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.exception.code.CodeRefusedException;
 import com.logiflow.delivery.domain.exception.code.CodeRefusedException.Reason;
-import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.CodePurpose;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.enums.ExecutionStep;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
-import com.logiflow.delivery.domain.repository.DriverContactStore;
 import com.logiflow.delivery.dto.PickupView;
 
 import org.springframework.stereotype.Service;
@@ -26,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 // Actions of the assigned driver at the pickup. The rank and the shift were checked
@@ -36,15 +33,15 @@ import java.util.UUID;
 public class PickupHandler {
 
     private final DeliveryEventStore store;
-    private final DriverContactStore drivers;
+    private final DriverDeliveries deliveries;
     private final OneTimeCodes codes;
     private final Clock clock;
 
-    public PickupHandler(
-            DeliveryEventStore store, DriverContactStore drivers, OneTimeCodes codes, Clock clock
+    PickupHandler(
+            DeliveryEventStore store, DriverDeliveries deliveries, OneTimeCodes codes, Clock clock
     ) {
         this.store = store;
-        this.drivers = drivers;
+        this.deliveries = deliveries;
         this.codes = codes;
         this.clock = clock;
     }
@@ -135,34 +132,16 @@ public class PickupHandler {
     private record Pickup(Delivery delivery, Instant arrivedAt, Instant collectedAt) {
     }
 
-    // A delivery of another driver stays unknown to the caller.
     private Pickup load(String accountId, UUID deliveryId) {
 
-        UUID driverId = drivers.findDriverId(accountId)
-                .orElseThrow(() -> new DeliveryNotFoundException(deliveryId));
-        List<DeliveryEvent> events = store.loadEvents(deliveryId);
+        Execution execution = deliveries.load(accountId, deliveryId);
 
-        if (events.isEmpty()) {
-            throw new DeliveryNotFoundException(deliveryId);
-        }
-
-        Delivery delivery = Delivery.rehydrate(events);
-
-        if (delivery.assignment() == null || !delivery.assignment().driverId().equals(driverId)) {
-            throw new DeliveryNotFoundException(deliveryId);
-        }
-        if (delivery.status() == DeliveryStatus.SCHEDULED) {
+        if (execution.delivery().status() == DeliveryStatus.SCHEDULED) {
             throw new InvalidDeliveryStateException("The driver has not left for the pickup");
         }
 
-        return new Pickup(delivery, timeOf(events, DeliveryPickupReached.class),
-                timeOf(events, DeliveryCollected.class));
-    }
-
-    private static Instant timeOf(List<DeliveryEvent> events, Class<? extends DeliveryEvent> type) {
-        return events.stream().filter(type::isInstance)
-                .map(event -> event.metadata().occurredAt())
-                .findFirst().orElse(null);
+        return new Pickup(execution.delivery(), execution.timeOf(DeliveryPickupReached.class),
+                execution.timeOf(DeliveryCollected.class));
     }
 
     private PickupView current(Pickup pickup) {

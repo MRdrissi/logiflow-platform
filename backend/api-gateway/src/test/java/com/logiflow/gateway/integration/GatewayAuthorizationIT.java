@@ -166,6 +166,8 @@ class GatewayAuthorizationIT {
             "/api/drivers/me/shift/start, DRIVER",
             "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/pickup, DRIVER",
             "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/pickup/arrival, DRIVER",
+            "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/drop-off, DRIVER",
+            "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/drop-off/arrival, DRIVER",
             "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311, CLIENT",
             "/api/drivers, ADMIN",
             "/api/drivers/discovery/test, ADMIN"
@@ -213,6 +215,8 @@ class GatewayAuthorizationIT {
             "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/pickup, CLIENT",
             "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/pickup/arrival, ADMIN",
             "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/pickup/confirmation, CLIENT",
+            "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/drop-off, CLIENT",
+            "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/drop-off/arrival, ADMIN",
             "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/pickup/confirmation, ADMIN",
             "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311, DRIVER",
             "/api/drivers, CLIENT",

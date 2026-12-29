@@ -1,6 +1,7 @@
 package com.logiflow.driver.controller.mission;
 
 import com.logiflow.driver.application.command.mission.AcknowledgeMissionHandler;
+import com.logiflow.driver.application.command.mission.StartDropOffHandler;
 import com.logiflow.driver.application.command.mission.StartPickupHandler;
 import com.logiflow.driver.application.query.MissionQueries;
 import com.logiflow.driver.controller.error.ApiExceptionHandler;
@@ -39,9 +40,11 @@ class MissionControllerTest {
             mock(AcknowledgeMissionHandler.class);
 
     private final StartPickupHandler startPickup = mock(StartPickupHandler.class);
+    private final StartDropOffHandler startDropOff = mock(StartDropOffHandler.class);
 
     private final MockMvc mvc = MockMvcBuilders
-            .standaloneSetup(new MissionController(missions, acknowledge, startPickup))
+            .standaloneSetup(new MissionController(
+                    missions, acknowledge, startPickup, startDropOff))
             .setControllerAdvice(new ApiExceptionHandler(Clock.fixed(NOW, ZoneOffset.UTC)))
             .build();
 
@@ -112,6 +115,20 @@ class MissionControllerTest {
                 .andExpect(jsonPath("$.status").value("ACKNOWLEDGED"))
                 .andExpect(jsonPath("$.pickupRequestedAt").value("2027-01-10T12:00:00Z"))
                 .andExpect(jsonPath("$.pickupStartedAt").isEmpty());
+    }
+
+    @Test
+    void asksForTheDepartureToTheRecipient() throws Exception {
+        when(startDropOff.handle("account-1", MISSION.deliveryId()))
+                .thenReturn(leavingForTheDropOff(NOW))
+                .thenThrow(new StopNotNextException());
+        String path = "/api/drivers/me/missions/{id}/start-drop-off";
+
+        perform(post(path, MISSION.deliveryId())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.dropOffRequestedAt").value("2027-01-10T12:00:00Z"))
+                .andExpect(jsonPath("$.dropOffStartedAt").isEmpty());
+        perform(post(path, MISSION.deliveryId())).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STOP_NOT_NEXT"));
     }
 
     @Test
