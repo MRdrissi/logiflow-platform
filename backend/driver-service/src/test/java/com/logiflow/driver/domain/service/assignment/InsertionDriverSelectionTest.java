@@ -5,8 +5,9 @@ import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
 import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.service.assignment.DriverSelection.Candidate;
-import com.logiflow.driver.domain.service.assignment.DriverSelection.Position;
-import com.logiflow.driver.domain.service.assignment.DriverSelection.Reservation;
+import com.logiflow.driver.domain.service.assignment.DriverSelection.Slot;
+import com.logiflow.driver.domain.service.planning.PlannedStop;
+import com.logiflow.driver.domain.service.planning.TravelEstimator.Position;
 
 import org.junit.jupiter.api.Test;
 
@@ -21,8 +22,9 @@ import static com.logiflow.driver.domain.model.enums.AccountStatus.*;
 import static com.logiflow.driver.domain.model.enums.Availability.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-class WindowDriverSelectionTest {
-    private final DriverSelection selection = new WindowDriverSelection();
+class InsertionDriverSelectionTest {
+    private final DriverSelection selection = new InsertionDriverSelection(
+            positions -> Position::approximateLegTo);
     private final DeliveryJob job = job("1", "0.03");
     private final Candidate first = candidate(1, ACTIVE, AVAILABLE, RABAT);
     private final Candidate second = candidate(2, ACTIVE, AVAILABLE, RABAT);
@@ -34,7 +36,11 @@ class WindowDriverSelectionTest {
 
     private static Candidate candidate(int number, AccountStatus account, Availability status, Depot depot) {
         return new Candidate(new Driver(new UUID(0, number), IDENTITY, depot, VEHICLE, account, status,
-                status == OFFLINE ? null : NOW, 1, NOW, NOW), List.of());
+                status == OFFLINE ? null : NOW, 1, NOW, NOW), List.of(), List.of(), List.of());
+    }
+
+    private static Candidate with(Candidate c, List<PlannedStop> stops, List<DeliveryJob> reserved, List<Slot> days) {
+        return new Candidate(c.driver(), stops, reserved, days);
     }
 
     @Test
@@ -63,14 +69,43 @@ class WindowDriverSelectionTest {
     }
 
     @Test
-    void serviceAndTransferMustFitBeforeClosing() {
+    void serviceMustFitBeforeClosing() {
         Instant lastMinute = job.pickup().timeWindow().endAt().minusSeconds(60);
         assertTrue(selection.select(job, List.of(first), lastMinute).isEmpty());
-        var p = new Position(RABAT.latitude(), RABAT.longitude());
-        var overlap = new Reservation(job.pickup().timeWindow().startAt(),
-                job.destination().timeWindow().endAt(), p, p);
-        var blocked = new Candidate(first.driver(), List.of(overlap));
-        assertEquals(Optional.of(second.driver().id()), selection.select(job, List.of(blocked, second), NOW));
+    }
+
+    @Test
+    void theDriverAlreadyPassingByIsPreferred() {
+        var passing = with(second, job.stops("other"), List.of(), List.of());
+        assertEquals(Optional.of(second.driver().id()), selection.select(job, List.of(first, passing), NOW));
+    }
+
+    @Test
+    void reservedParcelsUseCapacityLikeConfirmedOnes() {
+        var heavy = job("300", "1");
+        var confirmed = with(first, heavy.stops("other"), List.of(), List.of());
+        var reserved = with(first, List.of(), List.of(heavy), List.of());
+        for (var full : List.of(confirmed, reserved)) {
+            assertEquals(Optional.of(first.driver().id()), selection.select(job("200", "2"), List.of(full), NOW));
+            assertTrue(selection.select(job("200.001", "1"), List.of(full), NOW).isEmpty());
+            assertTrue(selection.select(job("1", "2.000001"), List.of(full), NOW).isEmpty());
+        }
+    }
+
+    @Test
+    void aMissionOfAnotherDayBlocksItsWholeWindow() {
+        var start = job.pickup().timeWindow().startAt();
+        var overnight = with(first, List.of(), List.of(), List.of(new Slot(start.minusSeconds(3600), start.plusSeconds(1))));
+        var finished = with(first, List.of(), List.of(), List.of(new Slot(start.minusSeconds(3600), start)));
+        assertTrue(selection.select(job, List.of(overnight), NOW).isEmpty());
+        assertTrue(selection.select(job, List.of(finished), NOW).isPresent());
+    }
+
+    @Test
+    void anOverdueStopDoesNotExcludeTheDriver() {
+        var overdue = job.stops("other").stream().map(s -> new PlannedStop(s.mission(), s.type(), s.position(),
+                NOW.minusSeconds(7200), NOW.minusSeconds(3600), s.weightKg(), s.volumeM3(), null)).toList();
+        assertTrue(selection.select(job, List.of(with(first, overdue, List.of(), List.of())), NOW).isPresent());
     }
 
     @Test

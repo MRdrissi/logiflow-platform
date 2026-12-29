@@ -1,10 +1,9 @@
 package com.logiflow.driver.infrastructure.persistence;
 
-import com.logiflow.driver.domain.model.mission.Mission.Stop;
+import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.service.assignment.DeliveryJob;
 import com.logiflow.driver.domain.service.assignment.DriverSelection.Candidate;
-import com.logiflow.driver.domain.service.assignment.DriverSelection.Position;
-import com.logiflow.driver.domain.service.assignment.DriverSelection.Reservation;
+import com.logiflow.driver.domain.service.assignment.DriverSelection.Slot;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.infrastructure.messaging.DeliveryEnvelope;
 
@@ -127,43 +126,34 @@ public class AssignmentStore {
         for (UUID id : ids) {
             if (drivers.lock(id).isEmpty()) continue;
             var current = drivers.find(id).orElseThrow();
-            choices.add(new Candidate(current, reservations(id, job)));
+            choices.add(candidate(current, job));
         }
         return choices;
     }
 
-    private List<Reservation> reservations(UUID driver, DeliveryJob job) {
-        Instant dayStart = job.routeDate().atStartOfDay(DeliveryJob.ROUTE_ZONE).toInstant();
-        Instant dayEnd = job.destination().timeWindow().endAt().atZone(DeliveryJob.ROUTE_ZONE)
-                .toLocalDate().plusDays(1).atStartOfDay(DeliveryJob.ROUTE_ZONE).toInstant();
-        var list = new ArrayList<>(jdbc.query("""
-                SELECT PICKUP_START_AT, DESTINATION_END_AT, PICKUP_LATITUDE, PICKUP_LONGITUDE,
-                    DESTINATION_LATITUDE, DESTINATION_LONGITUDE FROM MISSIONS
-                WHERE DRIVER_ID = ? AND REMOVED_AT IS NULL
+    private Candidate candidate(Driver driver, DeliveryJob job) {
+        List<DeliveryJob> reserved = new ArrayList<>();
+        List<Slot> otherDays = new ArrayList<>(jdbc.query("""
+                SELECT PICKUP_START_AT, DESTINATION_END_AT FROM MISSIONS
+                WHERE DRIVER_ID = ? AND REMOVED_AT IS NULL AND ROUTE_DATE <> ?
                   AND PICKUP_START_AT < ? AND DESTINATION_END_AT > ?
-                ORDER BY PICKUP_START_AT, MISSION_ID
-                """, (rs, n) -> new Reservation(rs.getObject(1, OffsetDateTime.class).toInstant(),
-                        rs.getObject(2, OffsetDateTime.class).toInstant(),
-                        new Position(rs.getBigDecimal(3), rs.getBigDecimal(4)),
-                        new Position(rs.getBigDecimal(5), rs.getBigDecimal(6))),
-                driver.toString(), utc(dayEnd), utc(dayStart)));
+                """, (rs, n) -> new Slot(rs.getObject(1, OffsetDateTime.class).toInstant(),
+                        rs.getObject(2, OffsetDateTime.class).toInstant()),
+                driver.id().toString(), Date.valueOf(job.routeDate()),
+                utc(job.destination().timeWindow().endAt()), utc(job.pickup().timeWindow().startAt())));
         var pending = jdbc.query("""
                 SELECT JSON_SERIALIZE(a.JOB RETURNING CLOB)
                 FROM ASSIGNMENT_REQUESTS a JOIN ROUTES r ON r.ROUTE_ID = a.PROPOSED_ROUTE_ID
                 WHERE r.DRIVER_ID = ? AND a.STATE = 'PROPOSED' ORDER BY a.DELIVERY_ID
-                """, (rs, n) -> JSON.readValue(rs.getString(1), DeliveryJob.class), driver.toString());
+                """, (rs, n) -> JSON.readValue(rs.getString(1), DeliveryJob.class), driver.id().toString());
         for (var p : pending) {
-            if (p.pickup().timeWindow().startAt().isBefore(dayEnd)
-                    && p.destination().timeWindow().endAt().isAfter(dayStart)) {
-                list.add(new Reservation(p.pickup().timeWindow().startAt(), p.destination().timeWindow().endAt(),
-                        position(p.pickup()), position(p.destination())));
+            if (p.routeDate().equals(job.routeDate())) {
+                reserved.add(p);
+            } else {
+                otherDays.add(new Slot(p.pickup().timeWindow().startAt(), p.destination().timeWindow().endAt()));
             }
         }
-        return list;
-    }
-
-    private static Position position(Stop stop) {
-        return new Position(stop.address().latitude(), stop.address().longitude());
+        return new Candidate(driver, stops.of(driver.id(), job.routeDate()), reserved, otherDays);
     }
 
     public Route route(UUID driver, LocalDate day, UUID expected) {
@@ -219,7 +209,7 @@ public class AssignmentStore {
                 utc(d.timeWindow().startAt()), utc(d.timeWindow().endAt()),
                 job.parcel().category(), job.parcel().weightKg(), job.parcel().fragile() ? 1 : 0,
                 job.parcel().volumeM3(), utc(assignedAt));
-        stops.add(route.reference(), mission);
+        stops.add(route.reference(), job.stops(mission.toString()));
         jdbc.update("""
                 UPDATE ASSIGNMENT_REQUESTS SET STATE = 'ASSIGNED', PROPOSED_ROUTE_ID = NULL
                 WHERE DELIVERY_ID = ?
