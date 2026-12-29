@@ -4,8 +4,10 @@ import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
+import com.logiflow.delivery.domain.model.valueobjects.DriverContact;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
+import com.logiflow.delivery.domain.repository.DriverContactStore;
 import com.logiflow.delivery.infrastructure.messaging.publisher.DeliveryEventPublisher;
 import com.logiflow.delivery.infrastructure.persistence.projection.DeliveryProjectionRebuild;
 
@@ -52,6 +54,7 @@ abstract class DeliveryCqrsContract {
     @Autowired WebApplicationContext context;
     @Autowired DeliveryQuoteStore quotes;
     @Autowired DeliveryEventStore store;
+    @Autowired DriverContactStore contacts;
     @Autowired DeliveryProjectionRebuild replay;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean JwtDecoder decoder;
@@ -366,5 +369,35 @@ abstract class DeliveryCqrsContract {
         mvc.perform(get(path + "/history").with(client)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.events[0].type").value("DeliveryPickupStarted"))
                 .andExpect(jsonPath("$.events[0].status").value("PICKING_UP"));
+    }
+
+    @Test
+    @Transactional
+    void theAssignedDriverIsShownInTheDetailUntilTheCancellation() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id;
+        UUID driverId = assign(id).driverId();
+        mvc.perform(get(path).with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.driver").doesNotExist());
+
+        contacts.save(new DriverContact(driverId, 3, "Youssef", "Alami", "+212600000004", "Renault", "Kangoo"));
+        contacts.save(new DriverContact(driverId, 2, "Old", "Name", "+212600000009", "Dacia", "Dokker"));
+        mvc.perform(get(path).with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.driver.length()").value(3))
+                .andExpect(jsonPath("$.driver.name").value("Youssef A."))
+                .andExpect(jsonPath("$.driver.phoneNumber").value("+212600000004"))
+                .andExpect(jsonPath("$.driver.vehicle").value("Renault Kangoo"));
+        mvc.perform(get(path).with(admin)).andExpect(jsonPath("$.driver.name").value("Youssef Alami"));
+        mvc.perform(get(path).with(stranger)).andExpect(status().isNotFound());
+        mvc.perform(get(BASE).with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].driver").doesNotExist());
+
+        contacts.save(new DriverContact(driverId, 4, "Youssef", "Alami", "+212600000005", "Renault", "Kangoo"));
+        mvc.perform(get(path).with(client)).andExpect(jsonPath("$.driver.phoneNumber").value("+212600000005"));
+
+        write(path + "/cancel", client, UUID.randomUUID(), CANCEL.replace(":1", ":2"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.driver").doesNotExist());
+        mvc.perform(get(path).with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.driver").doesNotExist());
     }
 }

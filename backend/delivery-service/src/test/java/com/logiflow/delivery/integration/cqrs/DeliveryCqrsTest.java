@@ -83,7 +83,7 @@ class DeliveryCqrsTest extends DeliveryCqrsContract {
             var source = new DriverManagerDataSource(
                     "jdbc:h2:mem:cqrs;MODE=Oracle;DB_CLOSE_DELAY=-1", "sa", "");
             var jdbc = new JdbcTemplate(source);
-            migrate(jdbc, 2, 9);
+            migrate(jdbc, 2, 10);
             return source;
         }
 

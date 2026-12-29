@@ -91,6 +91,18 @@ class CancellationDetails {
       comment = json['comment'] as String?;
 }
 
+/// Contact of the driver in charge. The server decides when it is visible.
+class AssignedDriver {
+  final String name;
+  final String phoneNumber;
+  final String vehicle;
+
+  AssignedDriver.fromJson(Json json)
+    : name = json['name'] as String,
+      phoneNumber = json['phoneNumber'] as String,
+      vehicle = json['vehicle'] as String;
+}
+
 class Delivery {
   final String id;
   final String reference;
@@ -102,6 +114,7 @@ class Delivery {
   final Parcel? parcel;
   final MadPrice? price;
   final CancellationDetails? cancellation;
+  final AssignedDriver? driver;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -138,6 +151,11 @@ class Delivery {
         json['cancellation'],
         CancellationDetails.fromJson,
         requiredFields: const ['reason'],
+      ),
+      driver = _optional(
+        json['driver'],
+        AssignedDriver.fromJson,
+        requiredFields: const ['name', 'phoneNumber', 'vehicle'],
       ),
       createdAt = _instant(json['createdAt'] as String?),
       updatedAt = _instant(json['updatedAt'] as String?);

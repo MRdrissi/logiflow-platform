@@ -18,12 +18,19 @@ public record DeliveryView(
         DeliveryPoint pickup, DeliveryPoint destination, Parcel parcel,
         Money price, DeliveryStatus status, CancellationDetails cancellation,
         int version, Instant createdAt, Instant updatedAt,
-        @JsonInclude(JsonInclude.Include.NON_NULL) DeliveryAssignment assignment
+        @JsonInclude(JsonInclude.Include.NON_NULL) DeliveryAssignment assignment,
+        // Detail only, and absent until the first event of the driver is received.
+        @JsonInclude(JsonInclude.Include.NON_NULL) AssignedDriver driver
 ) {
     public static DeliveryView from(Delivery delivery) {
         return new DeliveryView(delivery.id(), delivery.reference(), delivery.clientId(),
                 delivery.pickup(), delivery.destination(), delivery.parcel(),
                 delivery.price(), delivery.status(), delivery.cancellation(),
-                delivery.version(), delivery.createdAt(), delivery.updatedAt(), delivery.assignment());
+                delivery.version(), delivery.createdAt(), delivery.updatedAt(), delivery.assignment(), null);
+    }
+
+    public DeliveryView withDriver(AssignedDriver contact) {
+        return new DeliveryView(id, reference, clientId, pickup, destination, parcel, price, status,
+                cancellation, version, createdAt, updatedAt, assignment, contact);
     }
 }

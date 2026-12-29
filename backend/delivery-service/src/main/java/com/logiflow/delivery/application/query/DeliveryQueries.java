@@ -13,6 +13,7 @@ import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
+import com.logiflow.delivery.dto.AssignedDriver;
 import com.logiflow.delivery.dto.DeliveryView;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -53,13 +54,25 @@ public class DeliveryQueries {
     public record History(UUID deliveryId, List<Step> events) {}
 
     public DeliveryView detail(Reader reader, UUID id) {
-        String sql = "SELECT * FROM DELIVERY_READ_MODEL WHERE DELIVERY_ID = ?";
+        // DRIVER_ID is null in every state where the client may not contact the driver.
+        String sql = """
+                SELECT d.*, c.FIRST_NAME, c.LAST_NAME, c.PHONE_NUMBER, c.VEHICLE_BRAND, c.VEHICLE_MODEL
+                FROM DELIVERY_READ_MODEL d
+                LEFT JOIN DRIVER_CONTACTS c ON c.DRIVER_ID = d.DRIVER_ID
+                WHERE d.DELIVERY_ID = ?
+                """;
         Object[] args = {id.toString()};
         if (!reader.admin()) {
-            sql += " AND CLIENT_ID = ?";
+            sql += " AND d.CLIENT_ID = ?";
             args = new Object[]{id.toString(), reader.subject()};
         }
-        return jdbc.query(sql, DeliveryQueries::map, args).stream().findFirst()
+        return jdbc.query(sql, (row, index) -> {
+            String firstName = row.getString("FIRST_NAME");
+            var view = map(row, index);
+            return firstName == null ? view : view.withDriver(AssignedDriver.of(
+                    firstName, row.getString("LAST_NAME"), row.getString("PHONE_NUMBER"),
+                    row.getString("VEHICLE_BRAND"), row.getString("VEHICLE_MODEL"), reader.admin()));
+        }, args).stream().findFirst()
                 .orElseThrow(() -> new DeliveryNotFoundException(id));
     }
 
@@ -165,6 +178,6 @@ public class DeliveryQueries {
                         row.getString("CANCEL_COMMENT")),
                 row.getInt("AGGREGATE_VERSION"),
                 row.getObject("CREATED_AT", OffsetDateTime.class).toInstant(),
-                row.getObject("UPDATED_AT", OffsetDateTime.class).toInstant(), assignment);
+                row.getObject("UPDATED_AT", OffsetDateTime.class).toInstant(), assignment, null);
     }
 }

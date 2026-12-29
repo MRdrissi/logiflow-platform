@@ -3,7 +3,9 @@ package com.logiflow.delivery.infrastructure.messaging.assignment;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.model.valueobjects.DriverContact;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
+import com.logiflow.delivery.domain.repository.DriverContactStore;
 import com.logiflow.delivery.infrastructure.messaging.MessageEnvelope;
 
 import org.junit.jupiter.api.Test;
@@ -32,8 +34,9 @@ class AssignmentProposalHandlerTest {
             createCommand(correlation, "client", PICKUP, DESTINATION, PARCEL),
             id, REFERENCE, PRICE, randomUUID(), now.minusSeconds(10)));
     private final DeliveryEventStore store = mock(DeliveryEventStore.class);
+    private final DriverContactStore contacts = mock(DriverContactStore.class);
     private final AssignmentProposalHandler handler = new AssignmentProposalHandler(
-            store, Clock.fixed(now, ZoneOffset.UTC));
+            store, contacts, Clock.fixed(now, ZoneOffset.UTC));
 
     private MessageEnvelope proposal(int schema) {
         return new MessageEnvelope(randomUUID(), "DeliveryAssignmentProposed", schema,
@@ -76,6 +79,30 @@ class AssignmentProposalHandlerTest {
         assertThrows(IllegalArgumentException.class, () -> handler.handle(new MessageEnvelope(
                 randomUUID(), "DeliveryAcknowledged", 1, mission, now.plusSeconds(1), correlation, payload)));
         verifyNoInteractions(store);
+    }
+
+    private MessageEnvelope profile(Map<String, Object> vehicle) {
+        return new MessageEnvelope(randomUUID(), "DriverUpdated", 1,
+                new MessageEnvelope.Aggregate("Driver", driver, 3), now, correlation,
+                JsonMapper.builder().build().valueToTree(Map.of("firstName", "Youssef",
+                        "lastName", "Alami", "phoneNumber", "+212600000004",
+                        "depot", Map.of("code", "SALE"), "vehicle", vehicle)));
+    }
+
+    @Test
+    void aDriverEventKeepsOnlyTheContact() {
+        handler.handle(profile(Map.of("brand", "Renault", "model", "Kangoo",
+                "registrationNumber", "41235-A-1")));
+        verify(contacts).save(new DriverContact(driver, 3, "Youssef", "Alami",
+                "+212600000004", "Renault", "Kangoo"));
+        verifyNoInteractions(store);
+    }
+
+    @Test
+    void anIncompleteDriverEventIsRejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> handler.handle(profile(Map.of("brand", "Renault"))));
+        verifyNoInteractions(contacts, store);
     }
 
     @Test

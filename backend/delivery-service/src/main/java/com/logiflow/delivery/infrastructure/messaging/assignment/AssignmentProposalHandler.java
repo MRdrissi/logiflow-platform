@@ -3,12 +3,15 @@ package com.logiflow.delivery.infrastructure.messaging.assignment;
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
+import com.logiflow.delivery.domain.model.valueobjects.DriverContact;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
+import com.logiflow.delivery.domain.repository.DriverContactStore;
 import com.logiflow.delivery.infrastructure.messaging.MessageEnvelope;
 import com.logiflow.delivery.infrastructure.messaging.consumer.MessageHandler;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -22,10 +25,12 @@ public class AssignmentProposalHandler implements MessageHandler {
     private static final Set<String> PROFILES = Set.of(
             "DriverCreated", "DriverUpdated", "DriverAvailabilityChanged");
     private final DeliveryEventStore store;
+    private final DriverContactStore contacts;
     private final Clock clock;
 
-    public AssignmentProposalHandler(DeliveryEventStore store, Clock clock) {
+    public AssignmentProposalHandler(DeliveryEventStore store, DriverContactStore contacts, Clock clock) {
         this.store = store;
+        this.contacts = contacts;
         this.clock = clock;
     }
 
@@ -58,11 +63,13 @@ public class AssignmentProposalHandler implements MessageHandler {
             return;
         }
         if (PROFILES.contains(event.type()) && "Driver".equals(aggregate.type())) {
-            // Delivery does not maintain a second copy of driver profiles.
+            // Only the contact shown to the client is kept, never the rest of the profile.
             var body = event.payload();
-            if (!body.path("depot").isObject() || !body.path("vehicle").isObject()
-                    || !body.path("firstName").isString() || !body.path("lastName").isString()
-                    || !body.path("phoneNumber").isString()) throw invalid();
+            var vehicle = body.path("vehicle");
+            if (!body.path("depot").isObject()) throw invalid();
+            contacts.save(new DriverContact(aggregate.id(), aggregate.version(),
+                    text(body, "firstName"), text(body, "lastName"), text(body, "phoneNumber"),
+                    text(vehicle, "brand"), text(vehicle, "model")));
             return;
         }
         if (!"DeliveryAssignmentProposed".equals(event.type())
@@ -79,6 +86,12 @@ public class AssignmentProposalHandler implements MessageHandler {
         // If cancellation races this append, a version conflict rolls back the dequeue.
         // The next attempt reloads the authoritative aggregate.
         store.append(delivery.assign(command, UUID.randomUUID(), clock.instant()));
+    }
+
+    private static String text(JsonNode body, String field) {
+        var value = body.path(field);
+        if (!value.isString() || value.stringValue().isBlank()) throw invalid();
+        return value.stringValue().strip();
     }
 
     private static UUID id(MessageEnvelope message, String field) {

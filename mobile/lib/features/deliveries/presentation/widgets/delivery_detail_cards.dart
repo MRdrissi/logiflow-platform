@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../domain/delivery.dart';
 import '../../domain/delivery_draft.dart';
+import 'assigned_driver_card.dart';
 
 const _missing = 'Not available';
 
@@ -60,6 +61,7 @@ class DeliveryDetailCards extends StatelessWidget {
       children: [
         _Summary(delivery: delivery),
         _Progress(delivery: delivery),
+        if (delivery.status.isActive) AssignedDriverCard(delivery: delivery),
         _Section(
           title: 'Pickup information',
           icon: LucideIcons.locateFixed,
