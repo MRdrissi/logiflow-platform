@@ -91,10 +91,7 @@ The scenario with its incident is in
 | Does a driver accept a mission, as SDA-1 says, or acknowledge it? | Acknowledge only: the assignment is immediate (DM-02). | US-03-05 |
 | Can the vehicle change during a route? | No. Nothing can be edited while the driver is `BUSY`. | Driver Service contract, 6.5 |
 | When is a delivery without a driver reported or closed? | Reported at once, tried each minute until its pickup window closes, then shown as missed for seven days. Never closed by the system. | US-03-04 |
-
-To confirm during the review: `activity` and `load` stay empty in the driver profile.
-Proposal: fill them in EPIC-04, because a route only starts, and a parcel is only on
-board, with the first pickup.
+| When are `activity` and `load` filled in the driver profile? | In EPIC-04: a route only starts, and a parcel is only on board, with the first pickup. | SDA-174 |
 
 ## Limitations
 

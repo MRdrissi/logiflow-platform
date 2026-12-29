@@ -144,7 +144,7 @@ Remove-Item Env:ORACLE_DELIVERY_PASSWORD, Env:ORACLE_DRIVER_PASSWORD
 - The remaining distance does not follow the vehicle: there is no live position before EPIC-05.
 - `delivery-service` checks and consumes `DeliveryAcknowledged`, without any effect on the delivery.
 - Nothing warns the administrator when a mission is not acknowledged.
-- The Driver body still returns an empty activity and load: see the [open point of the EPIC](README.md#answers-to-the-open-questions).
+- The Driver body still returns an empty activity and load: see the [decision of the EPIC](README.md#answers-to-the-open-questions).
 
 ## 14. Conclusion
 
