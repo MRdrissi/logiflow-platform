@@ -3,9 +3,11 @@ package com.logiflow.delivery.domain.model.entities;
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
+import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryOwnershipException;
@@ -247,5 +249,54 @@ class DeliverySchedulingTest {
                 NOW.plusSeconds(2), "assignment-service", randomUUID());
         DeliveryReassigned invalid = new DeliveryReassigned(reused, first, second);
         assertThrows(IllegalArgumentException.class, () -> Delivery.rehydrate(List.of(created, assigned, invalid)));
+    }
+
+    private StartPickup start(int version, DeliveryAssignment assignment) {
+        return new StartPickup(randomUUID(), id, version, assignment);
+    }
+
+    @Test
+    void aStartedPickupCanNoLongerBeCancelledOrReassigned() {
+        Delivery scheduled = requested.apply(firstEvent());
+        var command = start(2, first);
+        DeliveryPickupStarted event = scheduled.startPickup(command, randomUUID(), NOW.plusSeconds(2));
+        assertEquals(first.driverId().toString(), event.metadata().actorId());
+        assertEquals(command.commandId(), event.metadata().commandId());
+
+        Delivery pickingUp = scheduled.apply(event);
+        assertEquals(PICKING_UP, pickingUp.status());
+        assertEquals(first, pickingUp.assignment());
+        assertEquals(3, pickingUp.version());
+        assertNull(pickingUp.cancellation());
+        // The client saw version 2, then reloads: both attempts are refused.
+        assertThrows(DeliveryVersionConflictException.class, () ->
+                pickingUp.cancel(cancel(2), randomUUID(), NOW.plusSeconds(3)));
+        assertThrows(InvalidDeliveryStateException.class, () ->
+                pickingUp.cancel(cancel(3), randomUUID(), NOW.plusSeconds(3)));
+        assertThrows(InvalidDeliveryStateException.class, () ->
+                pickingUp.reassign(change(3), randomUUID(), NOW.plusSeconds(3)));
+        assertThrows(InvalidDeliveryStateException.class, () ->
+                pickingUp.startPickup(start(3, first), randomUUID(), NOW.plusSeconds(3)));
+    }
+
+    @Test
+    void aCancelledDeliveryRefusesTheDeparture() {
+        Delivery scheduled = requested.apply(firstEvent());
+        Delivery cancelled = scheduled.apply(scheduled.cancel(cancel(2), randomUUID(), NOW.plusSeconds(2)));
+        assertThrows(DeliveryVersionConflictException.class, () ->
+                cancelled.startPickup(start(2, first), randomUUID(), NOW.plusSeconds(3)));
+        assertThrows(InvalidDeliveryStateException.class, () ->
+                cancelled.startPickup(start(3, first), randomUUID(), NOW.plusSeconds(3)));
+    }
+
+    @Test
+    void onlyTheAssignedDriverCanStartThePickup() {
+        assertThrows(InvalidDeliveryStateException.class, () ->
+                requested.startPickup(start(1, first), randomUUID(), NOW.plusSeconds(1)));
+        Delivery scheduled = requested.apply(firstEvent());
+        assertThrows(InvalidDeliveryStateException.class, () ->
+                scheduled.startPickup(start(2, second), randomUUID(), NOW.plusSeconds(2)));
+        assertThrows(IllegalArgumentException.class, () ->
+                scheduled.apply(new DeliveryPickupStarted(metadata(3, OWNER), first)));
     }
 }

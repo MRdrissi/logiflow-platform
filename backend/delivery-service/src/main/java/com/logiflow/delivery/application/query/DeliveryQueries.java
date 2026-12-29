@@ -3,6 +3,7 @@ package com.logiflow.delivery.application.query;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
@@ -80,6 +81,7 @@ public class DeliveryQueries {
             DeliveryStatus status = switch (type) {
                 case DeliveryCreated.TYPE -> DeliveryStatus.REQUESTED;
                 case DeliveryAssigned.TYPE, DeliveryReassigned.TYPE -> DeliveryStatus.SCHEDULED;
+                case DeliveryPickupStarted.TYPE -> DeliveryStatus.PICKING_UP;
                 case DeliveryCancelled.TYPE -> DeliveryStatus.CANCELLED;
                 default -> throw new IllegalStateException("Unknown timeline event");
             };
@@ -106,7 +108,7 @@ public class DeliveryQueries {
             params.add(client);
         }
         switch (filter.tab()) {
-            case ACTIVE -> sql.append(" AND STATUS IN ('REQUESTED', 'SCHEDULED')");
+            case ACTIVE -> sql.append(" AND STATUS IN ('REQUESTED', 'SCHEDULED', 'PICKING_UP')");
             case HISTORY -> sql.append(" AND STATUS = 'CANCELLED'");
             case ALL -> { }
         }

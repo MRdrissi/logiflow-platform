@@ -16,7 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Date;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -32,6 +35,7 @@ class RouteStopWriter {
 
     private static final String SELECT = """
             SELECT s.MISSION_ID, s.STOP_TYPE, s.COMPLETED_AT, m.PARCEL_WEIGHT_KG, m.PARCEL_VOLUME_M3,
+                CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_STARTED_AT END AS DEPARTED_AT,
                 CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_START_AT ELSE m.DESTINATION_START_AT END AS START_AT,
                 CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_END_AT ELSE m.DESTINATION_END_AT END AS END_AT,
                 CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LATITUDE ELSE m.DESTINATION_LATITUDE END AS LATITUDE,
@@ -98,16 +102,17 @@ class RouteStopWriter {
     }
 
     private List<PlannedStop> stops(String condition, Object... arguments) {
-        return jdbc.query(SELECT.formatted(condition), (rs, n) -> {
-            var completedAt = rs.getObject("COMPLETED_AT", OffsetDateTime.class);
-            return new PlannedStop(
+        return jdbc.query(SELECT.formatted(condition), (rs, n) -> new PlannedStop(
                     rs.getString("MISSION_ID"), StopType.valueOf(rs.getString("STOP_TYPE")),
                     new Position(rs.getBigDecimal("LATITUDE"), rs.getBigDecimal("LONGITUDE")),
-                    rs.getObject("START_AT", OffsetDateTime.class).toInstant(),
-                    rs.getObject("END_AT", OffsetDateTime.class).toInstant(),
+                    instant(rs, "START_AT"), instant(rs, "END_AT"),
                     rs.getBigDecimal("PARCEL_WEIGHT_KG"), rs.getBigDecimal("PARCEL_VOLUME_M3"),
-                    completedAt == null ? null : completedAt.toInstant());
-        }, arguments);
+                    instant(rs, "DEPARTED_AT"), instant(rs, "COMPLETED_AT")), arguments);
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        var value = rs.getObject(column, OffsetDateTime.class);
+        return value == null ? null : value.toInstant();
     }
 
     private void replace(String reference, Plan plan) {

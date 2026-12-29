@@ -4,6 +4,7 @@ public enum DeliveryStatus {
 
     REQUESTED,
     SCHEDULED,
+    PICKING_UP,
     CANCELLED
 
 }

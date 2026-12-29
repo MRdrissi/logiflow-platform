@@ -40,7 +40,7 @@ class RoutePlannerTest {
 
     private static PlannedStop stop(String id, StopType type, int km, int start, int end, String kg, String m3) {
         return new PlannedStop(id, type, at(km), minute(start), minute(end),
-                new BigDecimal(kg), new BigDecimal(m3), null);
+                new BigDecimal(kg), new BigDecimal(m3), null, null);
     }
 
     private static Plan insert(List<PlannedStop> stops, List<PlannedStop> added) {
@@ -108,7 +108,7 @@ class RoutePlannerTest {
         var stops = new ArrayList<>(job("A", 10, 30, 0, 600, "400", "1"));
         var p = stops.get(0);
         stops.set(0, new PlannedStop(p.mission(), p.type(), p.position(), p.startAt(), p.endAt(),
-                p.weightKg(), p.volumeM3(), minute(20)));
+                p.weightKg(), p.volumeM3(), null, minute(20)));
 
         // B is close to the depot, but the driver already left it with 400 kg on board.
         var plan = insert(stops, job("B", 1, 2, 0, 600, "200", "1"));
@@ -117,5 +117,20 @@ class RoutePlannerTest {
         assertEquals(minute(40), plan.visits().get(0).arrivalAt());
         assertEquals(20.0, plan.visits().get(0).kilometers());
         assertFalse(plan.overloaded());
+    }
+
+    @Test
+    void nothingIsInsertedBeforeAPickupTheDriverHasLeftFor() {
+        var stops = new ArrayList<>(job("A", 10, 30, 0, 600, "1", "1"));
+        // Without the departure, B would come first.
+        assertEquals("+B -B +A -A", order(insert(stops, job("B", 1, 2, 0, 600, "1", "1"))));
+
+        var p = stops.get(0);
+        stops.set(0, new PlannedStop(p.mission(), p.type(), p.position(), p.startAt(), p.endAt(),
+                p.weightKg(), p.volumeM3(), minute(-4), null));
+        var plan = insert(stops, job("B", 1, 2, 0, 600, "1", "1"));
+        assertEquals("A", plan.stops().get(0).mission());
+        // Ten minutes of road, four of them already done.
+        assertEquals(minute(6), plan.visits().get(0).arrivalAt());
     }
 }

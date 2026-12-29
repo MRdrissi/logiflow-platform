@@ -4,6 +4,7 @@ import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
+import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
@@ -60,6 +61,12 @@ public class DeliveryEventSerializer {
                     previous.driverId(), previous.routeId(), current.driverId(), current.routeId()));
         }
 
+        if (event instanceof DeliveryPickupStarted started) {
+            var current = started.assignment();
+            return jsonMapper.writeValueAsString(new AssignedPayload(
+                    current.driverId(), current.routeId()));
+        }
+
         if (event instanceof DeliveryCancelled cancelled) {
 
             DeliveryCancelledPayload payload =
@@ -91,13 +98,11 @@ public class DeliveryEventSerializer {
             case DeliveryCreated.TYPE ->
                     deserializeCreated(metadata, payload);
 
-            case DeliveryAssigned.TYPE -> {
-                var data = read(payload, AssignedPayload.class);
-                if (data == null || data.driverId() == null || data.routeId() == null) {
-                    throw new IllegalArgumentException("Incomplete assignment payload");
-                }
-                yield new DeliveryAssigned(metadata, new DeliveryAssignment(data.driverId(), data.routeId()));
-            }
+            case DeliveryAssigned.TYPE ->
+                    new DeliveryAssigned(metadata, readAssignment(payload));
+
+            case DeliveryPickupStarted.TYPE ->
+                    new DeliveryPickupStarted(metadata, readAssignment(payload));
 
             case DeliveryReassigned.TYPE -> {
                 var data = read(payload, ReassignedPayload.class);
@@ -171,6 +176,14 @@ public class DeliveryEventSerializer {
                 metadata,
                 new CancellationDetails(data.reason(), data.comment())
         );
+    }
+
+    private DeliveryAssignment readAssignment(String payload) {
+        var data = read(payload, AssignedPayload.class);
+        if (data == null || data.driverId() == null || data.routeId() == null) {
+            throw new IllegalArgumentException("Incomplete assignment payload");
+        }
+        return new DeliveryAssignment(data.driverId(), data.routeId());
     }
 
     // Malformed JSON or an unknown code is an invalid stored payload, not a technical failure.

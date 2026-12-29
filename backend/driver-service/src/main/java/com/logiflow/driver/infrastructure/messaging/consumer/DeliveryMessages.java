@@ -39,6 +39,11 @@ final class DeliveryMessages {
                     id(event, "previousRouteId");
                 }
             }
+            case "DeliveryPickupStarted" -> {
+                if (version < 3) throw invalid();
+                id(event, "driverId");
+                id(event, "routeId");
+            }
             case "DeliveryCancelled" -> {
                 if (version < 2 || text(event.payload(), "reason").isBlank()) throw invalid();
             }

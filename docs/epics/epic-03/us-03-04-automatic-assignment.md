@@ -41,9 +41,24 @@ Two parcels with overlapping windows can now share a trip. A mission of another 
 
 **Limits.** The provider is called while the driver rows are locked, for at most about seven seconds. Arrival times are computed when the route changes, not from a live position. The insertion does not reorder existing stops.
 
+## Withdrawal and departure (SDA-150)
+
+A cancelled mission keeps its row, and its two stops leave the route. The other missions stay, with new ranks, distances and arrival times.
+
+The client can cancel until the driver leaves for the pickup. The Delivery aggregate decides, because both changes need the same next version:
+
+| First change saved | Result |
+|---|---|
+| Cancellation | The departure is refused, and the stops are removed |
+| Departure | The delivery becomes PICKING_UP, and the cancellation gets a 409 |
+
+- `StartPickup` is an internal command. The delivery service publishes `DeliveryPickupStarted`, and the driver service saves the time in `MISSIONS.PICKUP_STARTED_AT` (V8). The read model accepts the new status with V9 of the delivery service.
+- After the departure, nothing is inserted before that pickup.
+- EPIC-04 must call the command, wait for the answer of the delivery service before showing the departure, check the shift, the acknowledgement and the rank, and add PICKING_UP to the mobile and admin applications.
+
 ## Remaining scope
 
-SDA-150 covers the race between a withdrawal and the departure. The deletion of the stops of a withdrawn mission is already done. SDA-151 adds automatic retry and alerts. Stalled proposals after permanent messaging failures require operational review.
+SDA-151 adds automatic retry and alerts. Stalled proposals after permanent messaging failures require operational review.
 
 ## Activation and verification
 
