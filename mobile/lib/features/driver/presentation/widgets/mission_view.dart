@@ -11,8 +11,8 @@ import '../mission_controller.dart';
 import 'failure_card.dart';
 import 'status_chip.dart';
 
-/// DRV-02, views A (new assignment) and B (acknowledged).
-/// A removed mission never offers an action.
+/// DRV-02, views A (new assignment), B (acknowledged) and C (removed).
+/// A removed mission only leads to the updated route.
 class MissionView extends StatefulWidget {
   const MissionView({
     super.key,
@@ -36,7 +36,12 @@ class MissionView extends StatefulWidget {
 }
 
 class _MissionViewState extends State<MissionView> {
+  /// Until the push notifications of EPIC-06.
+  static const _checkInterval = Duration(seconds: 30);
+
   late final MissionController _controller;
+  late final Timer _checks;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
@@ -47,10 +52,19 @@ class _MissionViewState extends State<MissionView> {
       if (mission != null) widget.onChanged(mission);
     });
     unawaited(_controller.refresh());
+    _checks = Timer.periodic(_checkInterval, (_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == null || state == AppLifecycleState.resumed) {
+        unawaited(_controller.check());
+      }
+    });
+    _lifecycle = AppLifecycleListener(onResume: () => _controller.check());
   }
 
   @override
   void dispose() {
+    _checks.cancel();
+    _lifecycle.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -114,30 +128,47 @@ class _MissionViewState extends State<MissionView> {
 
   List<Widget> _content(Mission mission) {
     final acknowledging = _controller.acknowledging;
+    if (mission.isRemoved) {
+      return [
+        _Notice(mission),
+        const SizedBox(height: 12),
+        _RemovedCard(mission),
+        const SizedBox(height: 16),
+        Text(
+          'Both stops were removed from ${mission.routeReference}.\n'
+          'Check the updated route before leaving.',
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 20),
+        FilledButton(
+          onPressed: widget.onViewRoute,
+          child: const Text('View updated route'),
+        ),
+      ];
+    }
     return [
       _Notice(mission),
       const SizedBox(height: 12),
       _MissionCard(mission),
-      if (!mission.isRemoved) ...[
-        const SizedBox(height: 20),
-        if (mission.canAcknowledge)
-          FilledButton(
-            onPressed: acknowledging ? null : _controller.acknowledge,
-            child: Text(acknowledging ? 'Acknowledging...' : 'Acknowledge'),
-          )
-        else
-          FilledButton(
-            onPressed: widget.onViewRoute,
-            child: const Text('View route'),
-          ),
-        const SizedBox(height: 8),
-        // DRV-06 belongs to EPIC-04, which will activate this link.
-        TextButton.icon(
-          onPressed: null,
-          icon: const Icon(LucideIcons.triangleAlert, size: 20),
-          label: const Text('Report an incident (coming soon)'),
+
+      const SizedBox(height: 20),
+      if (mission.canAcknowledge)
+        FilledButton(
+          onPressed: acknowledging ? null : _controller.acknowledge,
+          child: Text(acknowledging ? 'Acknowledging...' : 'Acknowledge'),
+        )
+      else
+        FilledButton(
+          onPressed: widget.onViewRoute,
+          child: const Text('View route'),
         ),
-      ],
+      const SizedBox(height: 8),
+      // DRV-06 belongs to EPIC-04, which will activate this link.
+      TextButton.icon(
+        onPressed: null,
+        icon: const Icon(LucideIcons.triangleAlert, size: 20),
+        label: const Text('Report an incident (coming soon)'),
+      ),
     ];
   }
 }
@@ -166,10 +197,13 @@ class _Notice extends StatelessWidget {
         AppTheme.success,
         AppTheme.successContainer,
       ),
+      // The server never names the new driver.
       MissionStatus.cancelled || MissionStatus.reassigned => (
         LucideIcons.triangleAlert,
-        'Removed ${momentLabel(mission.removedAt!)}',
-        'This delivery is no longer assigned to you.',
+        mission.status == MissionStatus.cancelled
+            ? 'Cancelled by the client'
+            : 'Reassigned to another driver',
+        'The pickup had not started.',
         AppTheme.warning,
         AppTheme.warningContainer,
       ),
@@ -241,24 +275,11 @@ class _MissionCard extends StatelessWidget {
                   ),
                 ),
                 // Status of the delivery: an acknowledgement keeps it Scheduled.
-                switch (mission.status) {
-                  MissionStatus.assigned ||
-                  MissionStatus.acknowledged => StatusChip(
-                    'Scheduled',
-                    color: colors.onPrimaryContainer,
-                    background: colors.primaryContainer,
-                  ),
-                  MissionStatus.cancelled => StatusChip(
-                    'Cancelled',
-                    color: colors.onErrorContainer,
-                    background: colors.errorContainer,
-                  ),
-                  MissionStatus.reassigned => StatusChip(
-                    'Reassigned',
-                    color: colors.onErrorContainer,
-                    background: colors.errorContainer,
-                  ),
-                },
+                StatusChip(
+                  'Scheduled',
+                  color: colors.onPrimaryContainer,
+                  background: colors.primaryContainer,
+                ),
               ],
             ),
             const SizedBox(height: 4),
@@ -283,6 +304,79 @@ class _MissionCard extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RemovedCard extends StatelessWidget {
+  const _RemovedCard(this.mission);
+
+  final Mission mission;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Card.outlined(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Text(
+                  '#${mission.reference}',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                StatusChip(
+                  mission.status == MissionStatus.cancelled
+                      ? 'Cancelled'
+                      : 'Reassigned',
+                  color: colors.onErrorContainer,
+                  background: colors.errorContainer,
+                ),
+              ],
+            ),
+            for (final (label, value) in [
+              ('Pickup', addressLabel(mission.pickup.address)),
+              ('Drop-off', addressLabel(mission.destination.address)),
+              ('Removed', momentLabel(mission.removedAt!)),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Text(
+                        value,
+                        textAlign: TextAlign.end,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),

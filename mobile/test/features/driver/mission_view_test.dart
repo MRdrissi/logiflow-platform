@@ -160,17 +160,120 @@ void main() {
     expect(find.textContaining('Unable to reach the server.'), findsNothing);
   });
 
-  testWidgets('A mission removed before the acknowledgement has no action', (
+  void expectNoAction() {
+    expect(find.text('Acknowledge'), findsNothing);
+    expect(find.text('View route'), findsNothing);
+    expect(find.textContaining('Report an incident'), findsNothing);
+  }
+
+  testWidgets('View C explains a cancellation found on acknowledging', (
     tester,
   ) async {
     await openMission(tester);
     gateway.removeMission(id);
     await tap(tester, find.text('Acknowledge'));
     expect(find.text('Assignment removed'), findsOneWidget);
+    expect(find.text('Cancelled by the client'), findsOneWidget);
+    expect(find.text('The pickup had not started.'), findsOneWidget);
     expect(find.text('Cancelled'), findsOneWidget);
-    expect(find.text('Acknowledge'), findsNothing);
-    expect(find.text('View route'), findsNothing);
-    expect(find.textContaining('Report an incident'), findsNothing);
+    expect(find.text('Avenue Mohammed V, Rabat'), findsOneWidget);
+    expect(find.text('Avenue Hassan II, Salé'), findsOneWidget);
+    expect(find.text('at ${clockLabel(gateway.now)}'), findsOneWidget);
+    expect(
+      find.textContaining('Both stops were removed from RT-038.'),
+      findsOneWidget,
+    );
+    expectNoAction();
+
+    await tap(tester, find.text('View updated route'));
+    expect(find.text('My route'), findsOneWidget);
+  });
+
+  testWidgets('A reassignment opened from Home never offers an action', (
+    tester,
+  ) async {
+    gateway.removeMission(id, status: 'REASSIGNED');
+    await openMission(tester);
+    expect(find.text('Reassigned to another driver'), findsOneWidget);
+    expect(find.text('Reassigned'), findsOneWidget);
+    expect(find.text('View updated route'), findsOneWidget);
+    expectNoAction();
+  });
+
+  testWidgets('A mission removed while it is open updates the view', (
+    tester,
+  ) async {
+    await openMission(tester);
+    await tap(tester, find.text('Acknowledge'));
+    gateway.removeMission(id);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancelled by the client'), findsOneWidget);
+    expectNoAction();
+
+    // Nothing is left to check.
+    final reads = gateway.requests.length;
+    await tester.pump(const Duration(seconds: 90));
+    expect(gateway.requests, hasLength(reads));
+  });
+
+  testWidgets('A failed check stays silent and stops with the view', (
+    tester,
+  ) async {
+    await openMission(tester);
+    gateway.intercept = (_) => throw http.ClientException('refused');
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text('Acknowledge'), findsOneWidget);
+    expect(find.textContaining('Unable to reach the server.'), findsNothing);
+
+    gateway.intercept = null;
+    await tap(tester, find.byType(BackButton));
+    final reads = gateway.requests.length;
+    await tester.pump(const Duration(seconds: 90));
+    expect(gateway.requests, hasLength(reads));
+  });
+
+  testWidgets('Returning to the application checks the mission', (
+    tester,
+  ) async {
+    await openMission(tester);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    gateway.removeMission(id);
+    final reads = gateway.requests.length;
+    await tester.pump(const Duration(seconds: 60));
+    expect(gateway.requests, hasLength(reads));
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Assignment removed'), findsOneWidget);
+  });
+
+  testWidgets('A known removal without its details offers no action', (
+    tester,
+  ) async {
+    await openMission(tester);
+    gateway.removeMission(id);
+    gateway.intercept = (request) =>
+        request.method == 'GET' ? throw http.ClientException('refused') : null;
+    await tap(tester, find.text('Acknowledge'));
+    expect(find.text('This assignment was removed.'), findsOneWidget);
+    expectNoAction();
+
+    gateway.intercept = null;
+    await tap(tester, find.text('Retry'));
+    expect(find.text('Cancelled by the client'), findsOneWidget);
   });
 
   testWidgets('An older read never hides the acknowledgement', (tester) async {

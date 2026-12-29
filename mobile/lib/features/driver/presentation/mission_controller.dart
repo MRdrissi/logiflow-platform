@@ -27,6 +27,28 @@ class MissionController extends ChangeNotifier {
 
   Future<void> refresh() => _acknowledging ? Future.value() : _refresh();
 
+  /// Detects a removal while the mission is open. A temporary failure stays
+  /// silent: the next check comes soon.
+  Future<void> check() async {
+    if (_disposed ||
+        _loading ||
+        _acknowledging ||
+        _mission?.isRemoved != false) {
+      return;
+    }
+    final generation = _generation;
+    try {
+      final mission = await _repository.mission(_deliveryId);
+      if (generation != _generation) return;
+      _mission = mission;
+      _failure = null;
+    } on DriverException catch (error) {
+      if (generation != _generation || !_losesAccess(error.failure)) return;
+      _fail(error.failure);
+    }
+    notifyListeners();
+  }
+
   Future<void> _refresh() async {
     if (_disposed) return;
     final generation = ++_generation;
@@ -72,19 +94,26 @@ class MissionController extends ChangeNotifier {
     }
     _acknowledging = false;
     notifyListeners();
-    // Show why the mission was removed.
-    if (removed) await _refresh();
+    if (!removed) return;
+    // Show why the mission was removed. Without an answer, the older data
+    // must not offer any action.
+    await _refresh();
+    if (_disposed || _failure == null) return;
+    _mission = null;
+    _failure = DriverFailure.missionRemoved;
+    notifyListeners();
   }
 
   void _fail(DriverFailure failure) {
     _failure = failure;
-    if (failure == DriverFailure.unauthorized ||
-        failure == DriverFailure.forbidden ||
-        failure == DriverFailure.profileNotFound ||
-        failure == DriverFailure.missionNotFound) {
-      _mission = null;
-    }
+    if (_losesAccess(failure)) _mission = null;
   }
+
+  static bool _losesAccess(DriverFailure failure) =>
+      failure == DriverFailure.unauthorized ||
+      failure == DriverFailure.forbidden ||
+      failure == DriverFailure.profileNotFound ||
+      failure == DriverFailure.missionNotFound;
 
   @override
   void dispose() {
