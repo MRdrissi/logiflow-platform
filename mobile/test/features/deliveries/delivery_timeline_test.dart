@@ -65,6 +65,22 @@ void main() {
     expect(find.text('Cancelled'), findsNothing);
   });
 
+  testWidgets('Shows the departure to the pickup', (tester) async {
+    await _show(
+      tester,
+      events: [
+        DeliveryEvent.fromJson({
+          'type': 'DeliveryPickupStarted',
+          'status': 'PICKING_UP',
+        }),
+        _history.last,
+      ],
+    );
+    await _toggle(tester);
+    expect(find.text('Picking up'), findsOneWidget);
+    expect(find.text('Driver on the way to pickup.'), findsOneWidget);
+  });
+
   testWidgets('Starts collapsed and toggles without another read', (
     tester,
   ) async {

@@ -85,8 +85,9 @@ void main() {
     expect(repository.calls, isEmpty);
   });
 
-  test('Cancelled and unversioned deliveries never accept a command', () async {
+  test('Started, cancelled and unversioned deliveries never accept a command', () async {
     for (final body in [
+      v2.pickingUp,
       v2.cancelled,
       {...v2.requested, 'version': null},
       {...v2.requested, 'version': 0},

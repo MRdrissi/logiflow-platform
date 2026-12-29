@@ -1,14 +1,22 @@
 import 'delivery_draft.dart';
 
 enum DeliveryStatus {
-  requested('Pending'),
-  scheduled('Scheduled'),
-  cancelled('Cancelled');
+  requested('REQUESTED', 'Pending'),
+  scheduled('SCHEDULED', 'Scheduled'),
+  pickingUp('PICKING_UP', 'Picking up'),
+  cancelled('CANCELLED', 'Cancelled');
 
-  const DeliveryStatus(this.label);
+  const DeliveryStatus(this.code, this.label);
+  final String code;
   final String label;
 
-  bool get isActive => this == requested || this == scheduled;
+  bool get isActive => this != cancelled;
+
+  /// CLI-05. A driver can be contacted from the assignment.
+  bool get hasDriver => this == scheduled || this == pickingUp;
+
+  /// CLI-07. The departure to the pickup ends the right to cancel.
+  bool get isCancellable => this == requested || this == scheduled;
 }
 
 enum CancellationReason {
@@ -48,7 +56,10 @@ String requireId(String id) {
 }
 
 DeliveryStatus _status(String value) =>
-    DeliveryStatus.values.byName(value.toLowerCase());
+    DeliveryStatus.values.firstWhere(
+      (status) => status.code == value,
+      orElse: () => throw const FormatException('Invalid delivery status'),
+    );
 
 DateTime? _instant(String? value) => value == null ? null : parseInstant(value);
 
@@ -119,7 +130,7 @@ class Delivery {
   final DateTime? updatedAt;
 
   bool get canCancel =>
-      status.isActive && (version ?? 0) > 0;
+      status.isCancellable && (version ?? 0) > 0;
 
   Delivery.fromJson(Json json)
     : id = requireId(json['id'] as String),

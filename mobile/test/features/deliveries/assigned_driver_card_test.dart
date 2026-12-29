@@ -62,6 +62,12 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
+  testWidgets('Picking up keeps the contact action', (tester) async {
+    await _show(tester, v2.pickingUp);
+    expect(find.text('Youssef A.'), findsOneWidget);
+    expect(contact, findsOneWidget);
+  });
+
   testWidgets('A missing contact offers no action', (tester) async {
     await _show(tester, {...v2.scheduled, 'driver': null});
     expect(find.text('Driver assigned'), findsOneWidget);

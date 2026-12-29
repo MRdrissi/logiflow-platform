@@ -34,7 +34,7 @@ class AssignedDriverCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final assigned = delivery.status == DeliveryStatus.scheduled;
+    final assigned = delivery.status.hasDriver;
     final driver = assigned ? delivery.driver : null;
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: colors.onSurfaceVariant,

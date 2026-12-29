@@ -32,6 +32,7 @@ class DeliveryListCard extends StatelessWidget {
             : const Color(0xFFFFBD88),
       ),
       DeliveryStatus.scheduled => ('Scheduled', colors.primary),
+      DeliveryStatus.pickingUp => ('Picking up', colors.primary),
       DeliveryStatus.cancelled => ('Cancelled', colors.onSurfaceVariant),
     };
     final view = onViewDelivery;

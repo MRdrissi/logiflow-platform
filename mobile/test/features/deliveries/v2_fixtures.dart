@@ -94,6 +94,13 @@ final scheduled = <String, dynamic>{
   },
 };
 
+final pickingUp = <String, dynamic>{
+  ...scheduled,
+  "status": "PICKING_UP",
+  "version": 3,
+  "updatedAt": "2027-01-11T09:20:00Z",
+};
+
 const emptyPage = <String, dynamic>{
   "content": [],
   "page": 0,

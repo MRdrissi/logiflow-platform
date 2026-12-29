@@ -252,6 +252,8 @@ class _Progress extends StatelessWidget {
                         'Request confirmed. Waiting for driver assignment.',
                       DeliveryStatus.scheduled =>
                         'A driver has been assigned to your delivery.',
+                      DeliveryStatus.pickingUp =>
+                        'The driver is on the way to the pickup.',
                       DeliveryStatus.cancelled =>
                         'This delivery has been cancelled.',
                     },

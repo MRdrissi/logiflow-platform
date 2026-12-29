@@ -6,6 +6,7 @@ import 'package:mobile/features/deliveries/data/delivery_repository.dart';
 import 'package:mobile/features/deliveries/domain/delivery.dart';
 import 'package:mobile/features/deliveries/domain/delivery_requests.dart';
 import 'package:mobile/features/deliveries/presentation/screens/cancel_delivery_screen.dart';
+import 'package:mobile/features/deliveries/presentation/screens/cancellation_success_screen.dart';
 import 'package:mobile/features/deliveries/presentation/screens/delivery_detail_screen.dart';
 
 import 'v2_fixtures.dart' as v2;
@@ -16,6 +17,9 @@ class _Repository extends Fake implements DeliveryRepository {
     'price': {'amount': 42.05, 'currency': 'MAD'},
   });
 
+  /// Status found by the server when it refuses the command.
+  Delivery? changedTo;
+  final commands = <CancelDelivery>[];
   int writes = 0;
   int details = 0;
   int histories = 0;
@@ -45,14 +49,38 @@ class _Repository extends Fake implements DeliveryRepository {
     }
     return DeliveryHistory.fromJson({
       'deliveryId': id,
-      'events': [(v2.history['events'] as List).last],
+      'events': [
+        if (current.status == DeliveryStatus.pickingUp)
+          {
+            'type': 'DeliveryPickupStarted',
+            'status': 'PICKING_UP',
+            'version': 3,
+          },
+        if (current.status.hasDriver)
+          {'type': 'DeliveryAssigned', 'status': 'SCHEDULED', 'version': 2},
+        (v2.history['events'] as List).last,
+      ],
     });
   }
 
   @override
   Future<Delivery> cancel(CancelDelivery command) async {
     writes++;
-    return Delivery.fromJson(v2.cancelled);
+    commands.add(command);
+    final changed = changedTo;
+    if (changed != null) {
+      current = changed;
+      changedTo = null;
+      throw const DeliveryException(
+        DeliveryFailure.versionConflict,
+        code: 'VERSION_CONFLICT',
+        statusCode: 409,
+      );
+    }
+    return current = Delivery.fromJson({
+      ...v2.cancelled,
+      'version': command.expectedVersion + 1,
+    });
   }
 }
 
@@ -84,7 +112,60 @@ Future<void> _openDetail(WidgetTester tester, _Repository repository) async {
   expect(find.byType(DeliveryDetailScreen), findsOneWidget);
 }
 
+Future<void> _confirm(WidgetTester tester) async {
+  await _tap(tester, 'Cancel delivery');
+  await _tap(tester, 'Change of plans');
+  await _tap(tester, 'Continue');
+  await _tap(tester, 'Confirm cancellation');
+}
+
 void main() {
+  testWidgets('Scheduled is cancelled with its current version', (
+    tester,
+  ) async {
+    final repository = _Repository()..current = Delivery.fromJson(v2.scheduled);
+    await _openDetail(tester, repository);
+    await _confirm(tester);
+    expect(repository.commands.single.expectedVersion, 2);
+    expect(find.byType(CancellationSuccessScreen), findsOneWidget);
+  });
+
+  testWidgets('A departure refuses the cancellation and shows Picking up', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..current = Delivery.fromJson(v2.scheduled)
+      ..changedTo = Delivery.fromJson(v2.pickingUp);
+    await _openDetail(tester, repository);
+    await _confirm(tester);
+    expect(find.byType(DeliveryDetailScreen), findsOneWidget);
+    expect(find.byType(CancellationSuccessScreen), findsNothing);
+    expect(find.text('Picking up'), findsOneWidget);
+    expect(find.textContaining('can no longer be cancelled'), findsOneWidget);
+    expect(find.textContaining('Reloading'), findsNothing);
+    expect(find.text('Cancel delivery'), findsNothing);
+    expect(find.byTooltip('Contact driver'), findsOneWidget);
+    expect(repository.writes, 1);
+  });
+
+  testWidgets('An assignment during the form allows a second attempt', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..changedTo = Delivery.fromJson(v2.scheduled);
+    await _openDetail(tester, repository);
+    await _confirm(tester);
+    expect(find.text('Scheduled'), findsOneWidget);
+    expect(find.textContaining('can no longer be cancelled'), findsNothing);
+    expect(repository.writes, 1);
+    // The message must not cover the action.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await _confirm(tester);
+    expect(repository.commands.map((c) => c.expectedVersion), [1, 2]);
+    expect(find.byType(CancellationSuccessScreen), findsOneWidget);
+  });
+
   testWidgets(
     'Pending opens CLI-07 with the verified detail, then Keep returns without writing',
     (tester) async {
