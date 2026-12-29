@@ -65,3 +65,16 @@ can start and end a shift, and that they cannot open the list or the details (40
 ```text
 ALL TESTS PASSED: 10/10
 ```
+
+## Assignment by hand
+
+Requires `LOGIFLOW_ASSIGNMENT_ENABLED=true` in `.env` and a driver who has chosen a password.
+
+```powershell
+python -B .\tests\driver\driver_missions.py start driver@example.com
+python -B .\tests\driver\driver_missions.py show driver@example.com
+```
+
+1. `start` begins the shift of the driver.
+2. Create a delivery with a pickup in the city of the depot.
+3. `show` displays the mission and its two stops. The delivery is `Scheduled` in the administration.

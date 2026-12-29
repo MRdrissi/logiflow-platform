@@ -72,7 +72,77 @@ AssignmentRetry tries every pending delivery again each minute (`logiflow.assign
 - Known road distances stay in memory, so waiting deliveries do not use up the openrouteservice quota.
 - A missed pickup stays Pending for the client, who can cancel it. No status of the contract covers this case.
 
+## Reference scenarios (SDA-152)
+
+ReferenceScenarioTest fixes the results of the heuristic. It uses no network, no database and a fixed clock, so the CI gives the same result on every machine. EPIC-07 can replay the same inputs behind DriverSelection and compare its results.
+
+Common settings: 13 December 2026, start at 08:00, Rabat depot, approximate distances, five minutes of service.
+
+| Place | Latitude, longitude | Place | Latitude, longitude |
+|---|---|---|---|
+| Hay Riad | 33.957, -6.870 | Souissi | 33.975, -6.830 |
+| Agdal | 34.000, -6.848 | Technopolis | 33.987, -6.727 |
+| Hassan | 34.023, -6.827 | Salé | 34.038, -6.807 |
+| Ocean | 34.027, -6.850 | Témara | 33.927, -6.912 |
+
+| Delivery | Pickup | Drop-off | Weight, volume |
+|---|---|---|---|
+| 124 | Hay Riad, 09:30 to 10:00 | Salé, 11:00 to 11:30 | 4 kg, 0.02 m³ |
+| 125 | Agdal, 09:45 to 10:15 | Technopolis, 10:45 to 11:15 | 2.5 kg, 0.01 m³ |
+| 3 | Hassan, 09:30 to 10:00 | Témara, 10:30 to 11:00 | 120 kg, 0.8 m³ |
+| 4 | Ocean, 09:30 to 10:30 | Salé, 10:30 to 11:30 | 450 kg, 2 m³ |
+| 5 | Souissi, 10:00 to 10:30 | Hassan, 11:00 to 12:00 | 60 kg, 0.4 m³ |
+| 6 | Agdal, 10:00 to 11:00 | Témara, 11:00 to 12:30 | 200 kg, 1.5 m³ |
+| 7 | Hassan, 13:00 to 14:00 | Agdal, 14:00 to 15:00 | 300 kg, 1 m³ |
+| 8 | Ocean, 13:00 to 13:30 | Hay Riad, 13:45 to 14:30 | 250 kg, 1 m³ |
+| 9 | Hay Riad, 08:00 to 08:10 | Salé, 09:00 to 09:30 | 1 kg, 0.01 m³ |
+
+**RT-038**, the route of the specifications, contains deliveries 124 and 125. The specifications give the places, the weights and the windows of 125. The coordinates, the volumes and the windows of 124 are assumptions.
+
+| Result | Value |
+|---|---|
+| Order, whichever delivery arrives first | +124 +125 -125 -124, as in ADM-02-B and DRV-03 |
+| Arrivals | 09:30:00, 09:48:31, 10:45:00, 11:14:12 |
+| Total | 43.31 km, 5,200 seconds of driving, no delay |
+| Third parcel on the same trip as 125 | Accepted at 493.5 kg, refused at 493.501 kg |
+
+**Reference day**: the nine deliveries arrive in the order of the table, for three available drivers.
+
+| Driver | Route |
+|---|---|
+| 1 | +124 +4 -4 -124 +8 -8 |
+| 2 | +125 +5 -125 -5 +7 -7 |
+| 3 | +3 +6 -3 -6 |
+| None | 9, because the depot is too far for its pickup window |
+
+Baseline for EPIC-07: 8 of 9 deliveries assigned, 97.44 km, 11,700 seconds of driving, no delay and no overload.
+
+## Acceptance criteria
+
+| Criterion | Tests |
+|---|---|
+| Pickup before drop-off, load under the capacity at each stop | RoutePlannerTest, ReferenceScenarioTest |
+| Completed stops never move | RoutePlannerTest, AssignmentIT |
+| Same input, same choice | InsertionDriverSelectionTest, ReferenceScenarioTest |
+| First change saved wins between cancellation and departure | DeliveryWriteConsistencyIT |
+| Without a driver, the delivery stays Pending with an alert | AssignmentIT, AssignmentRetryTest, UnassignedDeliveryControllerTest |
+| A replay creates no second assignment | AssignmentIT, AssignmentConcurrencyIT |
+| Two deliveries at the same moment never take the same place | AssignmentConcurrencyIT |
+
+The CI has no Oracle database: AssignmentIT, AssignmentConcurrencyIT and DeliveryWriteConsistencyIT run locally before a push.
+
+## Limits of the heuristic
+
+- Deliveries are placed one by one, in their order of arrival. An assigned delivery never changes driver to improve the whole day.
+- The existing stops keep their order, so the result can be longer than the optimum.
+- A driver only receives pickups in the city of the depot.
+- Travel times use a fixed margin, not the real traffic. EPIC-07 brings the optimization and the predicted durations.
+
 ## Remaining scope
+
+The Driver body still returns an empty activity and load. The load on board stays at zero until EPIC-04 records the pickups.
+
+An unassigned delivery is shown at once and tried until its pickup window closes. It is never closed automatically: this answers the open question of SDA-151 until the team decides otherwise.
 
 A proposal without an answer after a permanent messaging failure is visible in the alert, but still needs an operator.
 
@@ -80,4 +150,4 @@ A proposal without an answer after a permanent messaging failure is visible in t
 
 Set OPENROUTESERVICE_API_KEY in `.env`: Compose now passes it to both services. Deploy both consumers and clients together. Set LOGIFLOW_ASSIGNMENT_ENABLED=true for both services to consume queues. Compose leaves it false by default until rollout, because enabling it will also process existing queued events. Do not enable live consumers against a shared database while running queue integration tests. Rebuilding projections does not publish past events.
 
-Run the unit tests in both Maven projects. Run AssignmentIT and MissionIT on a disposable Oracle database with the driver migrations. OpenRouteServiceTravelIT calls the real provider and runs only when the key is in the environment. AssignmentIT exercises the real transaction and mission reader with a mocked proposal publisher. Test the actual two-queue round trip separately on an isolated stack. Confirm one creation, one assignment, a single mission on replay and preservation of the mission after cancellation. Run Flutter and admin tests before enabling the new status.
+Run the unit tests in both Maven projects. Run AssignmentIT, AssignmentConcurrencyIT and MissionIT on a disposable Oracle database with the driver migrations. OpenRouteServiceTravelIT calls the real provider and runs only when the key is in the environment. AssignmentIT exercises the real transaction and mission reader with a mocked proposal publisher. Test the actual two-queue round trip separately on an isolated stack. To check a real assignment by hand, use `tests/driver/driver_missions.py`. Confirm one creation, one assignment, a single mission on replay and preservation of the mission after cancellation. Run Flutter and admin tests before enabling the new status.
