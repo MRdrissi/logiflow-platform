@@ -76,7 +76,7 @@ Local run on 29 December 2026.
 | Administration: 125 tests, lint and types | Simulated | PASS |
 | Full mobile suite: 327 passed, 4 skipped, static analysis | Simulated | PASS |
 | Oracle integration tests: Delivery Service 103, Driver Service 60 | Real, temporary database | PASS |
-| Complete journey below | Real | TO BE REPORTED by the operator |
+| Complete journey below | Real | PASS, reported by the operator |
 
 ### Complete journey
 
