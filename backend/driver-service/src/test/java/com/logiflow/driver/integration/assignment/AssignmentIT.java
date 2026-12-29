@@ -39,9 +39,10 @@ import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-// Oracle through V7. No live dequeue/commit, one isolated depot, rolled back after every test.
+// Oracle through V7. No live dequeue/commit and no routing provider, one isolated depot, rolled back after every test.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
-        "eureka.client.enabled=false", "logiflow.assignment.enabled=false"
+        "eureka.client.enabled=false", "logiflow.assignment.enabled=false",
+        "routing.openrouteservice.api-key="
 })
 @Transactional
 class AssignmentIT {
@@ -94,11 +95,16 @@ class AssignmentIT {
     }
 
     private DeliveryEnvelope created() {
+        return created(0.5);
+    }
+
+    // Two parcels of 300 kg never travel together, and their windows leave no time for two trips.
+    private DeliveryEnvelope created(double weightKg) {
         var pickup = Map.of("address", Map.of("city", city, "street", "Street",
                         "countryCode", "MA", "latitude", 34.016, "longitude", -6.835),
                 "timeWindow", MISSION.pickup().timeWindow());
         var parcel = Map.of("lengthCm", 32, "widthCm", 24, "heightCm", 2,
-                "fragile", false, "weightKg", 0.5, "category", "DOCUMENTS");
+                "fragile", false, "weightKg", weightKg, "category", "DOCUMENTS");
         return event("DeliveryCreated", 1, Map.of("reference", MISSION.reference(),
                 "pickup", pickup, "destination", MISSION.destination(), "parcel", parcel));
     }
@@ -154,7 +160,7 @@ class AssignmentIT {
     @Test
     void confirmedMissionBlocksItsSlotUntilCancellation() {
         var driver = driver();
-        handler.handle(created());
+        handler.handle(created(300));
         var route = ArgumentCaptor.forClass(UUID.class);
         verify(publisher).propose(eq(delivery), eq(correlation), eq(driver), route.capture(), eq(NOW));
         handler.handle(event("DeliveryAssigned", 2, Map.of("driverId", driver, "routeId", route.getValue())));
@@ -163,13 +169,13 @@ class AssignmentIT {
 
         var other = randomUUID();
         handler.handle(new DeliveryEnvelope(randomUUID(), "DeliveryCreated", 1,
-                new DeliveryEnvelope.Aggregate("Delivery", other, 1), NOW, randomUUID(), created().payload()));
+                new DeliveryEnvelope.Aggregate("Delivery", other, 1), NOW, randomUUID(), created(300).payload()));
         verifyNoMoreInteractions(publisher);
 
         handler.handle(event("DeliveryCancelled", 3, Map.of("reason", "OTHER")));
         var next = randomUUID();
         handler.handle(new DeliveryEnvelope(randomUUID(), "DeliveryCreated", 1,
-                new DeliveryEnvelope.Aggregate("Delivery", next, 1), NOW, randomUUID(), created().payload()));
+                new DeliveryEnvelope.Aggregate("Delivery", next, 1), NOW, randomUUID(), created(300).payload()));
         verify(publisher).propose(eq(next), any(), eq(driver), eq(route.getValue()), eq(NOW));
         var cancelled = missions.find(driver, delivery).orElseThrow();
         assertEquals(MissionStatus.CANCELLED, cancelled.status());
@@ -197,15 +203,32 @@ class AssignmentIT {
         assertEquals(List.of(StopType.PICKUP, StopType.DROP_OFF, StopType.PICKUP, StopType.DROP_OFF),
                 both.stops().stream().map(s -> s.type()).toList());
         // Depot to pickup, then pickup to drop-off and back for the second parcel.
-        assertDistances(both, "0.82", "3.56", "3.56", "3.56");
+        assertDistances(both, "1.06", "4.62", "4.62", "4.62");
 
         handler.handle(event("DeliveryCancelled", 3, Map.of("reason", "OTHER")));
         var after = routes.find(driver, reference).orElseThrow();
         assertTrue(after.version() > both.version());
         assertEquals(List.of(1, 2), after.stops().stream().map(s -> s.rank()).toList());
         assertEquals(List.of(later, later), after.stops().stream().map(s -> s.deliveryId()).toList());
-        assertDistances(after, "0.82", "3.56");
+        assertDistances(after, "1.06", "4.62");
         assertEquals(MissionStatus.CANCELLED, missions.find(driver, delivery).orElseThrow().status());
+    }
+
+    @Test
+    void parcelsOfTheSameTripShareTheRouteWithArrivalTimes() {
+        var driver = driver();
+        assign(delivery, driver, Duration.ZERO);
+        var other = randomUUID();
+        assign(other, driver, Duration.ZERO);
+        var route = routes.findCurrent(driver, MISSION.route().date()).orElseThrow();
+        assertEquals(List.of(StopType.PICKUP, StopType.PICKUP, StopType.DROP_OFF, StopType.DROP_OFF),
+                route.stops().stream().map(s -> s.type()).toList());
+        assertDistances(route, "1.06", "0.00", "4.62", "0.00");
+        // The driver is expected when each window opens, then after five minutes of service.
+        var pickup = MISSION.pickup().timeWindow().startAt();
+        var dropOff = MISSION.destination().timeWindow().startAt();
+        assertEquals(List.of(pickup, pickup.plusSeconds(300), dropOff, dropOff.plusSeconds(300)),
+                route.stops().stream().map(s -> s.estimatedArrivalAt()).toList());
     }
 
     @Test
@@ -222,6 +245,7 @@ class AssignmentIT {
                 stops.stream().map(s -> s.deliveryId()).toList());
         assertEquals(NOW, stops.get(0).completedAt());
         assertNull(stops.get(1).completedAt());
+        assertEquals(List.of(1, 2, 3, 4), stops.stream().map(s -> s.rank()).toList());
     }
 
     private void assign(UUID id, UUID driver, Duration shift) {
@@ -263,10 +287,10 @@ class AssignmentIT {
     @Test
     void anotherDeliveryCannotReuseAReservedSlot() {
         driver();
-        handler.handle(created());
+        handler.handle(created(300));
         var other = randomUUID();
         handler.handle(new DeliveryEnvelope(randomUUID(), "DeliveryCreated", 1,
-                new DeliveryEnvelope.Aggregate("Delivery", other, 1), NOW, randomUUID(), created().payload()));
+                new DeliveryEnvelope.Aggregate("Delivery", other, 1), NOW, randomUUID(), created(300).payload()));
         verify(publisher, times(1)).propose(any(), any(), any(), any(), any());
         assertEquals("PENDING", jdbc.queryForObject(
                 "SELECT STATE FROM ASSIGNMENT_REQUESTS WHERE DELIVERY_ID = ?", String.class, other.toString()));

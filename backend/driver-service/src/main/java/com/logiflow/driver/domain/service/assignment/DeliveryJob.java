@@ -2,10 +2,14 @@ package com.logiflow.driver.domain.service.assignment;
 
 import com.logiflow.driver.domain.model.mission.Mission.Address;
 import com.logiflow.driver.domain.model.mission.Mission.Stop;
+import com.logiflow.driver.domain.model.route.StopType;
+import com.logiflow.driver.domain.service.planning.PlannedStop;
+import com.logiflow.driver.domain.service.planning.TravelEstimator.Position;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 
 public record DeliveryJob(String reference, Stop pickup, Stop destination, Load parcel) {
 
@@ -22,6 +26,18 @@ public record DeliveryJob(String reference, Stop pickup, Stop destination, Load 
 
     public LocalDate routeDate() {
         return pickup.timeWindow().startAt().atZone(ROUTE_ZONE).toLocalDate();
+    }
+
+    // The pickup, then the drop-off.
+    public List<PlannedStop> stops(String mission) {
+        return List.of(stop(mission, StopType.PICKUP, pickup), stop(mission, StopType.DROP_OFF, destination));
+    }
+
+    private PlannedStop stop(String mission, StopType type, Stop stop) {
+        return new PlannedStop(mission, type,
+                new Position(stop.address().latitude(), stop.address().longitude()),
+                stop.timeWindow().startAt(), stop.timeWindow().endAt(),
+                parcel.weightKg(), parcel.volumeM3(), null);
     }
 
     public record Load(String category, BigDecimal weightKg, Boolean fragile, BigDecimal volumeM3) {
