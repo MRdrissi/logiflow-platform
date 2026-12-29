@@ -104,7 +104,7 @@ class InsertionDriverSelectionTest {
     @Test
     void anOverdueStopDoesNotExcludeTheDriver() {
         var overdue = job.stops("other").stream().map(s -> new PlannedStop(s.mission(), s.type(), s.position(),
-                NOW.minusSeconds(7200), NOW.minusSeconds(3600), s.weightKg(), s.volumeM3(), null)).toList();
+                NOW.minusSeconds(7200), NOW.minusSeconds(3600), s.weightKg(), s.volumeM3(), null, null)).toList();
         assertTrue(selection.select(job, List.of(with(first, overdue, List.of(), List.of())), NOW).isPresent());
     }
 

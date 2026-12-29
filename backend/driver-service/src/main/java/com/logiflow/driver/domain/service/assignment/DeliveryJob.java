@@ -37,7 +37,7 @@ public record DeliveryJob(String reference, Stop pickup, Stop destination, Load 
         return new PlannedStop(mission, type,
                 new Position(stop.address().latitude(), stop.address().longitude()),
                 stop.timeWindow().startAt(), stop.timeWindow().endAt(),
-                parcel.weightKg(), parcel.volumeM3(), null);
+                parcel.weightKg(), parcel.volumeM3(), null, null);
     }
 
     public record Load(String category, BigDecimal weightKg, Boolean fragile, BigDecimal volumeM3) {

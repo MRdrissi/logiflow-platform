@@ -10,6 +10,7 @@ import com.logiflow.driver.domain.repository.DepotStore;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.mission.MissionStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
+import com.logiflow.driver.domain.service.assignment.DeliveryJob;
 import com.logiflow.driver.domain.service.assignment.DriverSelection;
 import com.logiflow.driver.infrastructure.messaging.AssignmentPublisher;
 import com.logiflow.driver.infrastructure.messaging.DeliveryEnvelope;
@@ -229,6 +230,29 @@ class AssignmentIT {
         var dropOff = MISSION.destination().timeWindow().startAt();
         assertEquals(List.of(pickup, pickup.plusSeconds(300), dropOff, dropOff.plusSeconds(300)),
                 route.stops().stream().map(s -> s.estimatedArrivalAt()).toList());
+    }
+
+    @Test
+    void aStartedPickupStaysFirstWhenAnEarlierDeliveryArrives() {
+        var driver = driver();
+        assign(delivery, driver, Duration.ofHours(3));
+        var reference = missions.find(driver, delivery).orElseThrow().route().reference();
+        var routeId = jdbc.queryForObject("SELECT ROUTE_ID FROM ROUTES WHERE ROUTE_REFERENCE = ?",
+                String.class, reference);
+        var started = Map.of("driverId", driver, "routeId", routeId);
+        assertThrows(IllegalStateException.class, () -> handler.handle(event("DeliveryPickupStarted", 3,
+                Map.of("driverId", randomUUID(), "routeId", routeId))));
+        handler.handle(event("DeliveryPickupStarted", 3, started));
+
+        var earlier = randomUUID();
+        assignments.lock(earlier);
+        assignments.remember(earlier, correlation, new DeliveryJob(MISSION.reference(), MISSION.pickup(),
+                MISSION.destination(), new DeliveryJob.Load("DOCUMENTS", BigDecimal.ONE, false, BigDecimal.ONE)));
+        assignments.confirm(earlier, driver, UUID.fromString(routeId), NOW);
+        var stops = routes.find(driver, reference).orElseThrow().stops();
+        assertEquals(delivery, stops.get(0).deliveryId());
+        assertEquals(StopType.PICKUP, stops.get(0).type());
+        assertEquals(4, stops.size());
     }
 
     @Test

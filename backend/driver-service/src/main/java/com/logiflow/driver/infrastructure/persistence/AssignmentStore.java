@@ -217,10 +217,12 @@ public class AssignmentStore {
     }
 
     public void reassign(UUID delivery, UUID previousDriver, UUID previousRoute, Instant at) {
-        var current = currentMission(delivery)
-                .filter(m -> m.driver().equals(previousDriver) && m.route().equals(previousRoute))
-                .orElseThrow(() -> new IllegalStateException("Previous mission does not match"));
-        withdraw(current, "REASSIGNED", at);
+        withdraw(currentMission(delivery, previousDriver, previousRoute), "REASSIGNED", at);
+    }
+
+    public void startPickup(UUID delivery, UUID driver, UUID route, Instant at) {
+        jdbc.update("UPDATE MISSIONS SET PICKUP_STARTED_AT = ? WHERE MISSION_ID = ?",
+                utc(at), currentMission(delivery, driver, route).id().toString());
     }
 
     public void cancel(UUID delivery, Instant at) {
@@ -232,6 +234,12 @@ public class AssignmentStore {
     }
 
     private record CurrentMission(UUID id, UUID driver, UUID route, String reference) {}
+
+    private CurrentMission currentMission(UUID delivery, UUID driver, UUID route) {
+        return currentMission(delivery)
+                .filter(m -> m.driver().equals(driver) && m.route().equals(route))
+                .orElseThrow(() -> new IllegalStateException("The current mission does not match"));
+    }
 
     private Optional<CurrentMission> currentMission(UUID delivery) {
         return jdbc.query("""

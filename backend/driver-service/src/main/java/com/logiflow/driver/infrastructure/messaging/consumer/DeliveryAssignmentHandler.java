@@ -64,6 +64,8 @@ public class DeliveryAssignmentHandler implements MessageHandler {
         switch (event.type()) {
             case "DeliveryCreated" -> propose(event, delivery);
             case "DeliveryCancelled" -> store.cancel(delivery, event.occurredAt());
+            case "DeliveryPickupStarted" -> store.startPickup(delivery,
+                    id(event, "driverId"), id(event, "routeId"), event.occurredAt());
             case "DeliveryAssigned", "DeliveryReassigned" -> {
                 if ("DeliveryReassigned".equals(event.type())) {
                     store.reassign(delivery, id(event, "previousDriverId"),

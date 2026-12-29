@@ -62,7 +62,7 @@ class DeliveryCqrsTest extends DeliveryCqrsContract {
                     """;
             legacy.update(insert, "a", "LF-A", "REQUESTED", 1, null);
             legacy.update(insert, "b", "LF-B", "CANCELLED", 2, "CHANGE_OF_PLANS");
-            Fixture.migrate(legacy, 7, 8);
+            Fixture.migrate(legacy, 7, 9);
             assertEquals(List.of("DeliveryCreated", "DeliveryCreated", "DeliveryCancelled"),
                     legacy.queryForList("""
                             SELECT EVENT_TYPE FROM DELIVERY_TIMELINE ORDER BY DELIVERY_ID, AGGREGATE_VERSION
@@ -83,7 +83,7 @@ class DeliveryCqrsTest extends DeliveryCqrsContract {
             var source = new DriverManagerDataSource(
                     "jdbc:h2:mem:cqrs;MODE=Oracle;DB_CLOSE_DELAY=-1", "sa", "");
             var jdbc = new JdbcTemplate(source);
-            migrate(jdbc, 2, 8);
+            migrate(jdbc, 2, 9);
             return source;
         }
 

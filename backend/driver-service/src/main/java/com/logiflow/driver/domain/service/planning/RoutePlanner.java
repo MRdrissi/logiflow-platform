@@ -14,7 +14,7 @@ import java.util.Comparator;
 import java.util.List;
 
 // Tries every place for a pickup and its drop-off. The other stops keep their order
-// and nothing is inserted before a completed stop.
+// and nothing is inserted before a completed stop or a pickup the driver has left for.
 public final class RoutePlanner {
 
     private static final long SERVICE_SECONDS = 300;
@@ -57,8 +57,12 @@ public final class RoutePlanner {
                 overloaded |= weight.compareTo(Vehicle.MAX_WEIGHT_KG) > 0
                         || volume.compareTo(Vehicle.MAX_VOLUME_M3) > 0;
                 Leg leg = travel.between(from, stop.position());
+                Instant arrival = clock.plusSeconds(leg.seconds());
+                if (stop.departedAt() != null) {
+                    arrival = later(stop.departedAt().plusSeconds(leg.seconds()), clock);
+                }
                 // The driver arrives when the window opens, never before.
-                Instant arrival = later(clock.plusSeconds(leg.seconds()), stop.startAt());
+                arrival = later(arrival, stop.startAt());
                 clock = arrival.plusSeconds(SERVICE_SECONDS);
                 driving += leg.seconds();
                 late += Math.max(0, Duration.between(stop.endAt(), clock).toSeconds());
@@ -74,7 +78,7 @@ public final class RoutePlanner {
     ) {
         int first = 0;
         for (int i = 0; i < stops.size(); i++) {
-            if (stops.get(i).completedAt() != null) first = i + 1;
+            if (stops.get(i).completedAt() != null || stops.get(i).departedAt() != null) first = i + 1;
         }
         Plan best = null;
         for (int pickup = first; pickup <= stops.size(); pickup++) {

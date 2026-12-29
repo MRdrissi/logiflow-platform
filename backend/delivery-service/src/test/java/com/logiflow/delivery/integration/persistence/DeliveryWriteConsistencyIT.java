@@ -3,8 +3,12 @@ package com.logiflow.delivery.integration.persistence;
 import com.logiflow.delivery.application.command.CancelDeliveryHandler;
 import com.logiflow.delivery.application.command.CommandResult;
 import com.logiflow.delivery.application.command.CreateDeliveryHandler;
+import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
+import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
+import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.exception.event.DeliveryVersionConflictException;
@@ -26,6 +30,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -622,6 +627,66 @@ class DeliveryWriteConsistencyIT {
         assertEquals(2, countReceipts());
     }
 
+    @Test
+    void shouldKeepOnlyTheFirstOfACancellationAndADeparture() throws Exception {
+
+        // Neither side is favoured, so the race runs several times.
+        for (int attempt = 0; attempt < 5; attempt++) {
+
+            Delivery created = createHandler.handle(newCreateCommand()).delivery();
+            var assignment = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+            transaction().executeWithoutResult(status -> eventStore.append(created.assign(
+                    new AssignDelivery(UUID.randomUUID(), created.id(), 1, assignment),
+                    UUID.randomUUID(), Instant.now())));
+
+            Delivery scheduled = eventStore.load(created.id()).orElseThrow();
+            CancelDelivery cancel = newCancelCommand(scheduled);
+            CyclicBarrier afterRead = new CyclicBarrier(2);
+
+            List<Boolean> saved = race(
+                    () -> attemptCancellation(cancel, afterRead).succeeded(),
+                    () -> attemptDeparture(created.id(), assignment, afterRead)
+            );
+
+            assertEquals(1, saved.stream().filter(won -> won).count());
+
+            Delivery current = eventStore.load(created.id()).orElseThrow();
+            assertEquals(3, current.version());
+            assertEquals(saved.get(0) ? DeliveryStatus.CANCELLED : DeliveryStatus.PICKING_UP, current.status());
+
+            // The loser reloads the delivery and is still refused.
+            if (saved.get(0)) {
+                assertThrows(InvalidDeliveryStateException.class, () -> current.startPickup(
+                        new StartPickup(UUID.randomUUID(), created.id(), 3, assignment),
+                        UUID.randomUUID(), Instant.now()));
+            } else {
+                assertThrows(InvalidDeliveryStateException.class,
+                        () -> cancelHandler.handle(newCancelCommand(current)));
+            }
+        }
+    }
+
+    private boolean attemptDeparture(UUID deliveryId, DeliveryAssignment assignment, CyclicBarrier afterRead) {
+
+        try {
+
+            transaction().executeWithoutResult(status -> {
+
+                Delivery snapshot = eventStore.load(deliveryId).orElseThrow();
+                await(afterRead);
+                eventStore.append(snapshot.startPickup(
+                        new StartPickup(UUID.randomUUID(), deliveryId, snapshot.version(), assignment),
+                        UUID.randomUUID(), Instant.now()));
+            });
+
+            return true;
+
+        } catch (DeliveryVersionConflictException exception) {
+
+            return false;
+        }
+    }
+
     // ==================================================
     // EVENT REPLAY AND HISTORICAL VERSIONS
     // ==================================================
@@ -745,6 +810,11 @@ class DeliveryWriteConsistencyIT {
                     actorId
             );
 
+            // The assignments and departures have another actor.
+            jdbcTemplate.update("""
+                    DELETE FROM DELIVERY_EVENTS WHERE DELIVERY_ID IN (
+                        SELECT DELIVERY_ID FROM DELIVERY_READ_MODEL WHERE CLIENT_ID = ?)
+                    """, actorId);
             jdbcTemplate.update("DELETE FROM DELIVERY_READ_MODEL WHERE CLIENT_ID = ?", actorId);
             jdbcTemplate.update(
                     """

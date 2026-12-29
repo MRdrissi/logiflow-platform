@@ -2,6 +2,7 @@ package com.logiflow.delivery.integration.cqrs;
 
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
+import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
@@ -341,5 +342,29 @@ abstract class DeliveryCqrsContract {
                 .andExpect(jsonPath("$.events.length()").value(2))
                 .andExpect(jsonPath("$.events[0].type").value("DeliveryAssigned"))
                 .andExpect(jsonPath("$.events[1].type").value("DeliveryCreated"));
+    }
+
+    @Test
+    @Transactional
+    void aStartedPickupIsActiveAndCannotBeCancelled() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id;
+        var assignment = assign(id);
+        store.append(store.load(id).orElseThrow().startPickup(
+                new StartPickup(UUID.randomUUID(), id, 2, assignment), UUID.randomUUID(), Instant.now()));
+
+        mvc.perform(get(path).with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PICKING_UP"))
+                .andExpect(jsonPath("$.assignment.driverId").value(assignment.driverId().toString()));
+        mvc.perform(get(BASE).with(client).param("tab", "ACTIVE")).andExpect(jsonPath("$.totalElements").value(1));
+        write(path + "/cancel", client, UUID.randomUUID(), CANCEL.replace(":1", ":2"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+        write(path + "/cancel", client, UUID.randomUUID(), CANCEL.replace(":1", ":3"))
+                .andExpect(status().isConflict());
+        assertEquals(3, store.loadEvents(id).size());
+        replay.rebuild();
+        mvc.perform(get(path + "/history").with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryPickupStarted"))
+                .andExpect(jsonPath("$.events[0].status").value("PICKING_UP"));
     }
 }

@@ -3,6 +3,7 @@ package com.logiflow.delivery.infrastructure.messaging.publisher;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
@@ -139,6 +140,17 @@ class DeliveryMessageSerializerTest {
         assertEquals(JSON.readTree("""
                 {"previousDriverId":"%s","previousRouteId":"%s","driverId":"%s","routeId":"%s"}
                 """.formatted(previous.driverId(), previous.routeId(), current.driverId(), current.routeId())),
+                envelope.payload());
+    }
+
+    @Test
+    void pickupStartPublishesOnlyTheDriverAndRoute() {
+        var pair = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+        var envelope = MessageEnvelope.parse(serializer.serialize(new DeliveryPickupStarted(metadata(3), pair)));
+        assertEquals("DeliveryPickupStarted", envelope.type());
+        assertEquals(3, envelope.aggregate().version());
+        assertEquals(JSON.readTree("""
+                {"driverId":"%s","routeId":"%s"}""".formatted(pair.driverId(), pair.routeId())),
                 envelope.payload());
     }
 }

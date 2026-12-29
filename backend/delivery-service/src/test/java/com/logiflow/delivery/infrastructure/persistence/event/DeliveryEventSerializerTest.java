@@ -3,6 +3,7 @@ package com.logiflow.delivery.infrastructure.persistence.event;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
@@ -227,5 +228,14 @@ class DeliveryEventSerializerTest {
         }
         assertThrows(IllegalArgumentException.class, () ->
                 serializer.deserialize(DeliveryReassigned.TYPE, metadata(3, 2), pair));
+    }
+
+    @Test
+    void pickupStartRoundTripsAndRequiresItsAssignment() {
+        var event = new DeliveryPickupStarted(metadata(3, 2),
+                new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID()));
+        assertEquals(event, serializer.deserialize(event.eventType(), event.metadata(), serializer.serialize(event)));
+        assertThrows(IllegalArgumentException.class, () ->
+                serializer.deserialize(DeliveryPickupStarted.TYPE, metadata(3, 2), "{}"));
     }
 }

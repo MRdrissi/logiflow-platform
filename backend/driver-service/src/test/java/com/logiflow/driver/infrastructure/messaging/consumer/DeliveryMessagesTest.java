@@ -52,4 +52,19 @@ class DeliveryMessagesTest {
             assertThrows(IllegalArgumentException.class, () -> DeliveryMessages.validate(envelope));
         }
     }
+
+    @Test
+    void aPickupStartNeedsTheDriverTheRouteAndAnAssignedVersion() {
+        var payload = json.createObjectNode().put("driverId", randomUUID().toString())
+                .put("routeId", randomUUID().toString());
+        assertDoesNotThrow(() -> DeliveryMessages.validate(pickupStart(3, payload)));
+        assertThrows(IllegalArgumentException.class, () -> DeliveryMessages.validate(pickupStart(2, payload)));
+        assertThrows(IllegalArgumentException.class, () ->
+                DeliveryMessages.validate(pickupStart(3, json.createObjectNode())));
+    }
+
+    private static DeliveryEnvelope pickupStart(int version, tools.jackson.databind.JsonNode payload) {
+        return new DeliveryEnvelope(randomUUID(), "DeliveryPickupStarted", 1,
+                new DeliveryEnvelope.Aggregate("Delivery", randomUUID(), version), NOW, randomUUID(), payload);
+    }
 }

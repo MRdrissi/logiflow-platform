@@ -4,6 +4,7 @@ import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
+import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
@@ -70,6 +71,11 @@ class DeliveryMessageSerializer {
             var current = reassigned.assignment();
             return new ReassignedPayload(previous.driverId(), previous.routeId(),
                     current.driverId(), current.routeId());
+        }
+
+        if (event instanceof DeliveryPickupStarted started) {
+            var current = started.assignment();
+            return new AssignedPayload(current.driverId(), current.routeId());
         }
 
         if (event instanceof DeliveryCancelled cancelled) {
