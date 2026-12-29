@@ -36,6 +36,16 @@ class RouteTest {
     }
 
     @Test
+    void recognizesTheNextPickup() {
+        assertTrue(completed(0).nextIsPickupOf(A));
+        assertFalse(completed(0).nextIsPickupOf(B));
+        assertTrue(completed(1).nextIsPickupOf(B));
+        // The next stop of B is its drop-off.
+        assertFalse(completed(2).nextIsPickupOf(B));
+        assertFalse(completed(4).nextIsPickupOf(A));
+    }
+
+    @Test
     void measuresTheProgress() {
         assertEquals(2, completed(2).completedStops());
         assertEquals(new BigDecimal("10"), completed(0).remainingDistanceKm());

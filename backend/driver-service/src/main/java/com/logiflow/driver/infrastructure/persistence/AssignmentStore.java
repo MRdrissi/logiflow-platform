@@ -238,8 +238,9 @@ public class AssignmentStore {
                 """, delivery.toString());
     }
 
-    public void reassign(UUID delivery, UUID previousDriver, UUID previousRoute, Instant at) {
-        withdraw(currentMission(delivery, previousDriver, previousRoute), "REASSIGNED", at);
+    // Like cancel, returns the driver whose route had only started with this departure.
+    public Optional<UUID> reassign(UUID delivery, UUID previousDriver, UUID previousRoute, Instant at) {
+        return withdraw(currentMission(delivery, previousDriver, previousRoute), "REASSIGNED", at);
     }
 
     public void startPickup(UUID delivery, UUID driver, UUID route, Instant at) {
@@ -247,12 +248,13 @@ public class AssignmentStore {
                 utc(at), currentMission(delivery, driver, route).id().toString());
     }
 
-    public void cancel(UUID delivery, Instant at) {
-        currentMission(delivery).ifPresent(current -> withdraw(current, "CANCELLED", at));
+    public Optional<UUID> cancel(UUID delivery, Instant at) {
+        var released = currentMission(delivery).flatMap(current -> withdraw(current, "CANCELLED", at));
         jdbc.update("""
                 UPDATE ASSIGNMENT_REQUESTS SET STATE = 'CANCELLED', PROPOSED_ROUTE_ID = NULL, JOB = NULL
                 WHERE DELIVERY_ID = ?
                 """, delivery.toString());
+        return released;
     }
 
     private record CurrentMission(UUID id, UUID driver, UUID route, String reference) {}
@@ -274,10 +276,19 @@ public class AssignmentStore {
     }
 
     // The row stays for the driver, only its stops leave the route.
-    private void withdraw(CurrentMission mission, String status, Instant at) {
+    private Optional<UUID> withdraw(CurrentMission mission, String status, Instant at) {
+        // Same lock as the departure of the driver: the first one saved wins.
+        drivers.lock(mission.driver()).orElseThrow();
         jdbc.update("UPDATE MISSIONS SET STATUS = ?, REMOVED_AT = ? WHERE MISSION_ID = ?",
                 status, utc(at), mission.id().toString());
         stops.remove(mission.reference(), mission.id());
+        return jdbc.query("""
+                SELECT m.DRIVER_ID FROM MISSIONS m
+                WHERE m.MISSION_ID = ? AND m.PICKUP_REQUESTED_AT IS NOT NULL AND m.PICKUP_STARTED_AT IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM ROUTE_STOPS s
+                      WHERE s.ROUTE_REFERENCE = m.ROUTE_REFERENCE AND s.COMPLETED_AT IS NOT NULL)
+                """, (rs, n) -> UUID.fromString(rs.getString(1)),
+                mission.id().toString()).stream().findFirst();
     }
 
     private static OffsetDateTime utc(Instant at) {

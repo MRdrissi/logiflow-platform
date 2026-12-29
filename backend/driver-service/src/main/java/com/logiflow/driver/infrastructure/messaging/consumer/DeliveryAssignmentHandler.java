@@ -1,5 +1,6 @@
 package com.logiflow.driver.infrastructure.messaging.consumer;
 
+import com.logiflow.driver.application.command.shift.DriverActivityHandler;
 import com.logiflow.driver.infrastructure.messaging.DeliveryEnvelope;
 import com.logiflow.driver.infrastructure.messaging.assignment.AssignmentProposer;
 import com.logiflow.driver.infrastructure.persistence.AssignmentStore;
@@ -17,11 +18,15 @@ import static com.logiflow.driver.infrastructure.messaging.consumer.DeliveryMess
 public class DeliveryAssignmentHandler implements MessageHandler {
     private final AssignmentStore store;
     private final AssignmentProposer proposer;
+    private final DriverActivityHandler activity;
     private final Clock clock;
 
-    public DeliveryAssignmentHandler(AssignmentStore store, AssignmentProposer proposer, Clock clock) {
+    public DeliveryAssignmentHandler(
+            AssignmentStore store, AssignmentProposer proposer, DriverActivityHandler activity, Clock clock
+    ) {
         this.store = store;
         this.proposer = proposer;
+        this.activity = activity;
         this.clock = clock;
     }
 
@@ -59,13 +64,15 @@ public class DeliveryAssignmentHandler implements MessageHandler {
         UUID delivery = event.aggregate().id();
         switch (event.type()) {
             case "DeliveryCreated" -> propose(event, delivery);
-            case "DeliveryCancelled" -> store.cancel(delivery, event.occurredAt());
+            case "DeliveryCancelled" -> store.cancel(delivery, event.occurredAt())
+                    .ifPresent(activity::routeEnded);
             case "DeliveryPickupStarted" -> store.startPickup(delivery,
                     id(event, "driverId"), id(event, "routeId"), event.occurredAt());
             case "DeliveryAssigned", "DeliveryReassigned" -> {
                 if ("DeliveryReassigned".equals(event.type())) {
                     store.reassign(delivery, id(event, "previousDriverId"),
-                            id(event, "previousRouteId"), event.occurredAt());
+                            id(event, "previousRouteId"), event.occurredAt())
+                            .ifPresent(activity::routeEnded);
                 }
                 store.confirm(delivery, id(event, "driverId"), id(event, "routeId"), event.occurredAt());
             }

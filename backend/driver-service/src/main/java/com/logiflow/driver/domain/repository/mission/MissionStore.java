@@ -20,4 +20,10 @@ public interface MissionStore {
     // Returns the mission ID, or nothing when no mission is waiting for it.
     // A simultaneous acknowledgement or removal is awaited: the first change wins.
     Optional<UUID> acknowledge(UUID driverId, UUID deliveryId, Instant acknowledgedAt);
+
+    record PickupRequest(UUID missionId, UUID routeId) {
+    }
+
+    // The caller holds the lock of the driver and has checked the mission.
+    PickupRequest requestPickup(UUID driverId, UUID deliveryId, Instant requestedAt);
 }

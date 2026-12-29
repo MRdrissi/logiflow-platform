@@ -5,10 +5,13 @@ import com.logiflow.driver.domain.exception.account.EmailAlreadyUsedException;
 import com.logiflow.driver.domain.exception.account.IdentityServiceUnavailableException;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.driver.RegistrationNumberAlreadyUsedException;
+import com.logiflow.driver.domain.exception.mission.MissionNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
 import com.logiflow.driver.domain.exception.route.RouteNotFoundException;
+import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.exception.shift.AccountSuspendedException;
+import com.logiflow.driver.domain.exception.shift.DriverOfflineException;
 import com.logiflow.driver.domain.exception.update.DriverBusyException;
 import com.logiflow.driver.domain.exception.update.DriverVersionConflictException;
 import com.logiflow.driver.dto.ApiError;
@@ -87,6 +90,30 @@ public class ApiExceptionHandler {
             MissionRemovedException exception, HttpServletRequest request
     ) {
         return error(HttpStatus.CONFLICT, "MISSION_REMOVED",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(MissionNotAcknowledgedException.class)
+    public ResponseEntity<ApiError> missionNotAcknowledged(
+            MissionNotAcknowledgedException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "MISSION_NOT_ACKNOWLEDGED",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(StopNotNextException.class)
+    public ResponseEntity<ApiError> stopNotNext(
+            StopNotNextException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "STOP_NOT_NEXT",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(DriverOfflineException.class)
+    public ResponseEntity<ApiError> driverOffline(
+            DriverOfflineException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "DRIVER_OFFLINE",
                 exception.getMessage(), request);
     }
 

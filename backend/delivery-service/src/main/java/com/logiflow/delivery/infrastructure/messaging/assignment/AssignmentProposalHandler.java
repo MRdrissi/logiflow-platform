@@ -1,6 +1,7 @@
 package com.logiflow.delivery.infrastructure.messaging.assignment;
 
 import com.logiflow.delivery.domain.command.AssignDelivery;
+import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.DriverContact;
@@ -62,6 +63,11 @@ public class AssignmentProposalHandler implements MessageHandler {
             }
             return;
         }
+        if ("DeliveryPickupRequested".equals(event.type())) {
+            if (!"Mission".equals(aggregate.type()) || aggregate.version() != 3) throw invalid();
+            startPickup(event);
+            return;
+        }
         if (PROFILES.contains(event.type()) && "Driver".equals(aggregate.type())) {
             // Only the contact shown to the client is kept, never the rest of the profile.
             var body = event.payload();
@@ -86,6 +92,21 @@ public class AssignmentProposalHandler implements MessageHandler {
         // If cancellation races this append, a version conflict rolls back the dequeue.
         // The next attempt reloads the authoritative aggregate.
         store.append(delivery.assign(command, UUID.randomUUID(), clock.instant()));
+    }
+
+    // The driver service has checked the shift, the acknowledgement and the rank.
+    private void startPickup(MessageEnvelope event) {
+        var assignment = new DeliveryAssignment(id(event, "driverId"), id(event, "routeId"));
+        var delivery = store.load(id(event, "deliveryId")).orElseThrow(AssignmentProposalHandler::invalid);
+        // A cancellation or a reassignment saved first wins, and its own event tells the driver.
+        // A repeated request finds the pickup already started.
+        if (delivery.status() != DeliveryStatus.SCHEDULED
+                || !assignment.equals(delivery.assignment())) return;
+
+        var command = new StartPickup(
+                event.correlationId(), delivery.id(), delivery.version(), assignment);
+        // As above, a cancellation saved during this append is seen by the next attempt.
+        store.append(delivery.startPickup(command, UUID.randomUUID(), clock.instant()));
     }
 
     private static String text(JsonNode body, String field) {

@@ -1,8 +1,12 @@
 package com.logiflow.delivery.infrastructure.messaging.assignment;
 
+import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
+import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.DriverContact;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.domain.repository.DriverContactStore;
@@ -79,6 +83,58 @@ class AssignmentProposalHandlerTest {
         assertThrows(IllegalArgumentException.class, () -> handler.handle(new MessageEnvelope(
                 randomUUID(), "DeliveryAcknowledged", 1, mission, now.plusSeconds(1), correlation, payload)));
         verifyNoInteractions(store);
+    }
+
+    private Delivery scheduled(UUID assignedDriver) {
+        return requested.apply(requested.assign(new AssignDelivery(randomUUID(), id, 1,
+                new DeliveryAssignment(assignedDriver, route)), randomUUID(), now));
+    }
+
+    private MessageEnvelope departure(int version) {
+        return new MessageEnvelope(randomUUID(), "DeliveryPickupRequested", 1,
+                new MessageEnvelope.Aggregate("Mission", randomUUID(), version), now, correlation,
+                JsonMapper.builder().build().valueToTree(Map.of(
+                        "deliveryId", id, "driverId", driver, "routeId", route)));
+    }
+
+    @Test
+    void aRequestedDepartureStartsThePickupOnce() {
+        var scheduled = scheduled(driver);
+        when(store.load(id)).thenReturn(Optional.of(scheduled));
+        handler.handle(departure(3));
+        var captured = ArgumentCaptor.forClass(DeliveryPickupStarted.class);
+        verify(store).append(captured.capture());
+        var event = captured.getValue();
+        assertEquals(new DeliveryAssignment(driver, route), event.assignment());
+        assertEquals(correlation, event.metadata().commandId());
+        assertEquals(driver.toString(), event.metadata().actorId());
+        assertEquals(now, event.metadata().occurredAt());
+
+        var started = scheduled.apply(event);
+        assertEquals(DeliveryStatus.PICKING_UP, started.status());
+        when(store.load(id)).thenReturn(Optional.of(started));
+        handler.handle(departure(3));
+        verify(store, times(1)).append(any());
+    }
+
+    @Test
+    void aDepartureAfterACancellationOrAReassignmentIsRefused() {
+        var scheduled = scheduled(driver);
+        when(store.load(id)).thenReturn(Optional.of(scheduled.apply(scheduled.cancel(
+                new CancelDelivery(randomUUID(), id, "client", 2, CANCELLATION), randomUUID(), now))));
+        handler.handle(departure(3));
+
+        when(store.load(id)).thenReturn(Optional.of(scheduled(randomUUID())));
+        handler.handle(departure(3));
+        verify(store, never()).append(any());
+    }
+
+    @Test
+    void anInvalidDepartureIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> handler.handle(departure(2)));
+        when(store.load(id)).thenReturn(Optional.empty());
+        assertThrows(IllegalArgumentException.class, () -> handler.handle(departure(3)));
+        verify(store, never()).append(any());
     }
 
     private MessageEnvelope profile(Map<String, Object> vehicle) {

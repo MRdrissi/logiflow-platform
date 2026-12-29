@@ -67,7 +67,7 @@ The code of routes and incidents calls `DriverActivityHandler` inside its own tr
 
 | Method | Call it when |
 |---|---|
-| `routeStarted(driverId)` | The first stop of a route starts |
+| `routeStarted(driverId)` | The driver asks to leave for a pickup (SDA-185) |
 | `routeEnded(driverId)` | The last stop of a route is completed |
 | `becameUnavailable(driverId)` | An incident immobilizes the vehicle |
 
@@ -126,7 +126,7 @@ The script [test_driver_profile.py](../../../tests/driver/README.md) starts and 
 
 ## 12. Limitations
 
-- No driver becomes `BUSY` in practice until EPIC-04 starts the routes.
+- A driver becomes `BUSY` with the first departure to a pickup, added in EPIC-04 (SDA-185).
 - Parcels on board are not tracked yet. `BUSY` is the only control at the end of a shift: a direct check must be added with parcel collection in EPIC-04.
 - The history of shifts is not kept.
 - `delivery-service` consumes the driver events only when `LOGIFLOW_ASSIGNMENT_ENABLED=true`.

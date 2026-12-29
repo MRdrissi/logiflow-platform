@@ -1,5 +1,6 @@
 package com.logiflow.driver.integration.assignment;
 
+import com.logiflow.driver.application.command.shift.DriverActivityHandler;
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.Vehicle;
 import com.logiflow.driver.domain.model.enums.VehicleType;
@@ -51,6 +52,7 @@ class AssignmentConcurrencyIT {
     @Autowired DriverSelection selection;
     @Autowired DriverStore drivers;
     @Autowired DepotStore depots;
+    @Autowired DriverActivityHandler activity;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionOperations transactions;
 
@@ -80,7 +82,7 @@ class AssignmentConcurrencyIT {
         });
         var clock = Clock.fixed(NOW, ZoneOffset.UTC);
         handler = new DeliveryAssignmentHandler(assignments,
-                new AssignmentProposer(assignments, selection, publisher, clock), clock);
+                new AssignmentProposer(assignments, selection, publisher, clock), activity, clock);
     }
 
     @AfterEach

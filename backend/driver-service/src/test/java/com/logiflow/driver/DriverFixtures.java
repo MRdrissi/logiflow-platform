@@ -74,7 +74,7 @@ public final class DriverFixtures {
                             Instant.parse("2027-01-11T10:45:00Z"),
                             Instant.parse("2027-01-11T11:15:00Z"))),
             new Mission.Parcel("DOCUMENTS", new BigDecimal("0.5"), false),
-            Instant.parse("2027-01-10T12:01:00Z"), null, null);
+            Instant.parse("2027-01-10T12:01:00Z"), null, null, null, null);
 
     public static final String MISSION_BODY = """
             {
@@ -120,6 +120,8 @@ public final class DriverFixtures {
               },
               "assignedAt": "2027-01-10T12:01:00Z",
               "acknowledgedAt": null,
+              "pickupRequestedAt": null,
+              "pickupStartedAt": null,
               "removedAt": null
             }
             """;
@@ -203,7 +205,13 @@ public final class DriverFixtures {
     ) {
         return new Mission(MISSION.deliveryId(), MISSION.reference(), status,
                 MISSION.route(), MISSION.pickup(), MISSION.destination(), MISSION.parcel(),
-                MISSION.assignedAt(), acknowledgedAt, removedAt);
+                MISSION.assignedAt(), acknowledgedAt, null, null, removedAt);
+    }
+
+    public static Mission departing(Instant requestedAt) {
+        return new Mission(MISSION.deliveryId(), MISSION.reference(), MissionStatus.ACKNOWLEDGED,
+                MISSION.route(), MISSION.pickup(), MISSION.destination(), MISSION.parcel(),
+                MISSION.assignedAt(), MISSION.assignedAt(), requestedAt, null, null);
     }
 
     public static UpdateDriver update(Driver.Identity identity) {

@@ -20,6 +20,10 @@ public record Mission(
         Parcel parcel,
         Instant assignedAt,
         Instant acknowledgedAt,
+        // The driver asked to leave for the pickup.
+        Instant pickupRequestedAt,
+        // The delivery service accepted the departure.
+        Instant pickupStartedAt,
         Instant removedAt
 ) {
 
@@ -28,7 +32,7 @@ public record Mission(
         return removedAt != null;
     }
 
-    // Rule for the departure to the pickup, which EPIC-04 will add.
+    // The shift and the rank in the route are checked with the command.
     public void requireReadyForDeparture() {
         if (removed()) {
             throw new MissionRemovedException();

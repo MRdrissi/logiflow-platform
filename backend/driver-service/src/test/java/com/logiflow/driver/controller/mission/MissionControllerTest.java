@@ -1,10 +1,14 @@
 package com.logiflow.driver.controller.mission;
 
 import com.logiflow.driver.application.command.mission.AcknowledgeMissionHandler;
+import com.logiflow.driver.application.command.mission.StartPickupHandler;
 import com.logiflow.driver.application.query.MissionQueries;
 import com.logiflow.driver.controller.error.ApiExceptionHandler;
+import com.logiflow.driver.domain.exception.mission.MissionNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
+import com.logiflow.driver.domain.exception.route.StopNotNextException;
+import com.logiflow.driver.domain.exception.shift.DriverOfflineException;
 import com.logiflow.driver.domain.model.mission.MissionStatus;
 
 import org.junit.jupiter.api.Test;
@@ -33,8 +37,10 @@ class MissionControllerTest {
     private final AcknowledgeMissionHandler acknowledge =
             mock(AcknowledgeMissionHandler.class);
 
+    private final StartPickupHandler startPickup = mock(StartPickupHandler.class);
+
     private final MockMvc mvc = MockMvcBuilders
-            .standaloneSetup(new MissionController(missions, acknowledge))
+            .standaloneSetup(new MissionController(missions, acknowledge, startPickup))
             .setControllerAdvice(new ApiExceptionHandler(Clock.fixed(NOW, ZoneOffset.UTC)))
             .build();
 
@@ -44,6 +50,11 @@ class MissionControllerTest {
 
     private ResultActions acknowledge() throws Exception {
         return perform(post("/api/drivers/me/missions/{id}/acknowledge",
+                MISSION.deliveryId()));
+    }
+
+    private ResultActions startPickup() throws Exception {
+        return perform(post("/api/drivers/me/missions/{id}/start-pickup",
                 MISSION.deliveryId()));
     }
 
@@ -89,6 +100,32 @@ class MissionControllerTest {
 
         acknowledge().andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MISSION_REMOVED"));
+    }
+
+    @Test
+    void asksForTheDepartureOfTheTokenOwner() throws Exception {
+        when(startPickup.handle("account-1", MISSION.deliveryId()))
+                .thenReturn(departing(NOW));
+
+        startPickup().andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACKNOWLEDGED"))
+                .andExpect(jsonPath("$.pickupRequestedAt").value("2027-01-10T12:00:00Z"))
+                .andExpect(jsonPath("$.pickupStartedAt").isEmpty());
+    }
+
+    @Test
+    void explainsWhyTheDepartureIsRefused() throws Exception {
+        when(startPickup.handle("account-1", MISSION.deliveryId()))
+                .thenThrow(new MissionRemovedException())
+                .thenThrow(new MissionNotAcknowledgedException())
+                .thenThrow(new StopNotNextException())
+                .thenThrow(new DriverOfflineException());
+
+        for (String code : List.of("MISSION_REMOVED", "MISSION_NOT_ACKNOWLEDGED",
+                "STOP_NOT_NEXT", "DRIVER_OFFLINE")) {
+            startPickup().andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value(code));
+        }
     }
 
     @Test

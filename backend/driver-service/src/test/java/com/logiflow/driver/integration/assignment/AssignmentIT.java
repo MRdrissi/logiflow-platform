@@ -1,8 +1,13 @@
 package com.logiflow.driver.integration.assignment;
 
+import com.logiflow.driver.application.command.mission.StartPickupHandler;
+import com.logiflow.driver.application.command.shift.DriverActivityHandler;
+import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
+import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.Vehicle;
 import com.logiflow.driver.domain.model.assignment.UnassignedDelivery;
+import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
 import com.logiflow.driver.domain.model.mission.MissionStatus;
 import com.logiflow.driver.domain.model.route.Route;
@@ -12,6 +17,7 @@ import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.assignment.UnassignedDeliveryStore;
 import com.logiflow.driver.domain.repository.mission.MissionStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
+import com.logiflow.driver.domain.service.MissionEvents;
 import com.logiflow.driver.domain.service.assignment.DeliveryJob;
 import com.logiflow.driver.domain.service.assignment.DriverSelection;
 import com.logiflow.driver.infrastructure.messaging.AssignmentPublisher;
@@ -47,7 +53,7 @@ import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-// Oracle through V9. No live dequeue/commit and no routing provider, one isolated depot, rolled back after every test.
+// Oracle through V10. No live dequeue/commit and no routing provider, one isolated depot, rolled back after every test.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "eureka.client.enabled=false", "logiflow.assignment.enabled=false",
         "routing.openrouteservice.api-key="
@@ -60,6 +66,8 @@ class AssignmentIT {
     @Autowired MissionStore missions;
     @Autowired RouteStore routes;
     @Autowired DepotStore depots;
+    @Autowired DriverActivityHandler activity;
+    @Autowired MissionEvents events;
     @Autowired JdbcTemplate jdbc;
     @Autowired UnassignedDeliveryStore unassigned;
     @Autowired TransactionOperations transactions;
@@ -77,7 +85,8 @@ class AssignmentIT {
                 INSERT INTO DEPOTS (CODE, NAME, CITY, LATITUDE, LONGITUDE)
                 VALUES (?, 'Test depot', ?, 34.0209, -6.8416)
                 """, city, city);
-        handler = new DeliveryAssignmentHandler(assignments, proposer(NOW), Clock.fixed(NOW, ZoneOffset.UTC));
+        handler = new DeliveryAssignmentHandler(assignments, proposer(NOW), activity,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private AssignmentProposer proposer(Instant now) {
@@ -265,15 +274,85 @@ class AssignmentIT {
                 Map.of("driverId", randomUUID(), "routeId", routeId))));
         handler.handle(event("DeliveryPickupStarted", 3, started));
 
+        var earlier = confirmEarlier(driver, routeId);
+        var stops = routes.find(driver, reference).orElseThrow().stops();
+        assertEquals(delivery, stops.get(0).deliveryId());
+        assertEquals(StopType.PICKUP, stops.get(0).type());
+        assertEquals(4, stops.size());
+    }
+
+    // Assigned to the driver although its window will be missed: the selection would refuse it.
+    private UUID confirmEarlier(UUID driver, String routeId) {
         var earlier = randomUUID();
         assignments.lock(earlier);
         assignments.remember(earlier, correlation, new DeliveryJob(MISSION.reference(), MISSION.pickup(),
                 MISSION.destination(), new DeliveryJob.Load("DOCUMENTS", BigDecimal.ONE, false, BigDecimal.ONE)), NOW);
         assignments.confirm(earlier, driver, UUID.fromString(routeId), NOW);
-        var stops = routes.find(driver, reference).orElseThrow().stops();
-        assertEquals(delivery, stops.get(0).deliveryId());
-        assertEquals(StopType.PICKUP, stops.get(0).type());
-        assertEquals(4, stops.size());
+        return earlier;
+    }
+
+    private void leave(UUID driver, UUID id) {
+        new StartPickupHandler(drivers, missions, routes, activity, events, transactions,
+                Clock.fixed(NOW, ZoneOffset.UTC)).handle(driver.toString(), id);
+    }
+
+    private Availability availability(UUID driver) {
+        return drivers.find(driver).orElseThrow().availability();
+    }
+
+    @Test
+    void aRequestedPickupKeepsItsPlaceUntilTheDepartureIsConfirmed() {
+        var driver = driver();
+        assign(delivery, driver, Duration.ofHours(3));
+        var reference = missions.find(driver, delivery).orElseThrow().route().reference();
+        missions.acknowledge(driver, delivery, NOW);
+        leave(driver, delivery);
+        var requested = missions.find(driver, delivery).orElseThrow();
+        assertEquals(NOW, requested.pickupRequestedAt());
+        assertNull(requested.pickupStartedAt());
+        assertEquals(Availability.BUSY, availability(driver));
+
+        var routeId = jdbc.queryForObject("SELECT ROUTE_ID FROM ROUTES WHERE ROUTE_REFERENCE = ?",
+                String.class, reference);
+        var earlier = confirmEarlier(driver, routeId);
+        missions.acknowledge(driver, earlier, NOW);
+        assertEquals(delivery, routes.find(driver, reference).orElseThrow().stops().get(0).deliveryId());
+        assertThrows(StopNotNextException.class, () -> leave(driver, earlier));
+
+        handler.handle(event("DeliveryPickupStarted", 3, Map.of("driverId", driver, "routeId", routeId)));
+        assertEquals(NOW.plusSeconds(2), missions.find(driver, delivery).orElseThrow().pickupStartedAt());
+        assertNull(missions.find(driver, earlier).orElseThrow().pickupRequestedAt());
+    }
+
+    @Test
+    void aCancellationSavedFirstReleasesTheDriver() {
+        var driver = driver();
+        assign(delivery, driver, Duration.ZERO);
+        var reference = missions.find(driver, delivery).orElseThrow().route().reference();
+        missions.acknowledge(driver, delivery, NOW);
+        leave(driver, delivery);
+        handler.handle(event("DeliveryCancelled", 3, Map.of("reason", "OTHER")));
+        var removed = missions.find(driver, delivery).orElseThrow();
+        assertEquals(MissionStatus.CANCELLED, removed.status());
+        assertNull(removed.pickupStartedAt());
+        assertEquals(List.of(), routes.find(driver, reference).orElseThrow().stops());
+        assertEquals(Availability.AVAILABLE, availability(driver));
+        assertThrows(MissionRemovedException.class, () -> leave(driver, delivery));
+    }
+
+    @Test
+    void aCancellationDoesNotEndARouteAlreadyStarted() {
+        var driver = driver();
+        assign(delivery, driver, Duration.ofHours(3));
+        var started = randomUUID();
+        assign(started, driver, Duration.ZERO);
+        var reference = missions.find(driver, delivery).orElseThrow().route().reference();
+        jdbc.update("UPDATE ROUTE_STOPS SET COMPLETED_AT = ? WHERE ROUTE_REFERENCE = ? AND STOP_RANK < 3",
+                NOW.atOffset(ZoneOffset.UTC), reference);
+        missions.acknowledge(driver, delivery, NOW);
+        leave(driver, delivery);
+        handler.handle(event("DeliveryCancelled", 3, Map.of("reason", "OTHER")));
+        assertEquals(Availability.BUSY, availability(driver));
     }
 
     @Test

@@ -16,6 +16,11 @@ public record Route(String reference, LocalDate date, int version, List<RouteSto
         return stops.stream().filter(stop -> !stop.completed()).findFirst();
     }
 
+    public boolean nextIsPickupOf(UUID deliveryId) {
+        return nextStop().filter(stop -> stop.type() == StopType.PICKUP
+                && stop.deliveryId().equals(deliveryId)).isPresent();
+    }
+
     public int completedStops() {
         return (int) stops.stream().filter(RouteStop::completed).count();
     }

@@ -1,0 +1,89 @@
+package com.logiflow.driver.application.command.mission;
+
+import com.logiflow.driver.application.command.shift.DriverActivityHandler;
+import com.logiflow.driver.application.query.MissionQueries;
+import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
+import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
+import com.logiflow.driver.domain.exception.route.StopNotNextException;
+import com.logiflow.driver.domain.model.mission.Mission;
+import com.logiflow.driver.domain.repository.DriverStore;
+import com.logiflow.driver.domain.repository.mission.MissionStore;
+import com.logiflow.driver.domain.repository.route.RouteStore;
+import com.logiflow.driver.domain.service.MissionEvents;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionOperations;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+// Asks for the departure. The delivery service decides, because the client may cancel meanwhile.
+@Service
+public class StartPickupHandler {
+
+    private final DriverStore drivers;
+    private final MissionStore missions;
+    private final RouteStore routes;
+    private final DriverActivityHandler activity;
+    private final MissionEvents events;
+    private final TransactionOperations transactions;
+    private final Clock clock;
+
+    public StartPickupHandler(
+            DriverStore drivers, MissionStore missions, RouteStore routes,
+            DriverActivityHandler activity, MissionEvents events,
+            TransactionOperations transactions, Clock clock
+    ) {
+        this.drivers = drivers;
+        this.missions = missions;
+        this.routes = routes;
+        this.activity = activity;
+        this.events = events;
+        this.transactions = transactions;
+        this.clock = clock;
+    }
+
+    public Mission handle(String accountId, UUID deliveryId) {
+        return transactions.execute(status -> {
+
+            UUID driverId = drivers.findByAccount(accountId)
+                    .orElseThrow(DriverNotFoundException::new).id();
+
+            // Shifts, assignments and removals take the same lock: nothing changes below.
+            drivers.lock(driverId).orElseThrow(DriverNotFoundException::new);
+
+            Mission mission = find(driverId, deliveryId);
+            mission.requireReadyForDeparture();
+
+            // A repeated command publishes nothing.
+            if (mission.pickupRequestedAt() != null) {
+                return mission;
+            }
+
+            Instant now = clock.instant();
+            LocalDate today = LocalDate.ofInstant(now, MissionQueries.LOCAL_ZONE);
+
+            if (routes.findCurrent(driverId, today)
+                    .filter(route -> route.nextIsPickupOf(deliveryId)).isEmpty()) {
+                throw new StopNotNextException();
+            }
+
+            // Refused when the driver is not on shift.
+            activity.routeStarted(driverId);
+
+            MissionStore.PickupRequest request =
+                    missions.requestPickup(driverId, deliveryId, now);
+            events.pickupRequested(
+                    request.missionId(), deliveryId, driverId, request.routeId(), now);
+
+            return find(driverId, deliveryId);
+        });
+    }
+
+    private Mission find(UUID driverId, UUID deliveryId) {
+        return missions.find(driverId, deliveryId)
+                .orElseThrow(MissionNotFoundException::new);
+    }
+}

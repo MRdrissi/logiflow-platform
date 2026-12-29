@@ -7,4 +7,8 @@ import java.util.UUID;
 public interface MissionEvents {
 
     void acknowledged(UUID missionId, UUID deliveryId, UUID driverId, Instant acknowledgedAt);
+
+    // The route identifies the assignment the driver leaves for.
+    void pickupRequested(UUID missionId, UUID deliveryId, UUID driverId, UUID routeId,
+                         Instant requestedAt);
 }

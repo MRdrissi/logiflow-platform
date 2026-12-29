@@ -63,6 +63,16 @@ public class JdbcMissionStore implements MissionStore {
             WHERE MISSION_ID = ?
             """;
 
+    private static final String SELECT_READY = """
+            SELECT m.MISSION_ID, r.ROUTE_ID
+            FROM MISSIONS m
+            JOIN ROUTES r ON r.ROUTE_REFERENCE = m.ROUTE_REFERENCE
+            WHERE m.DRIVER_ID = ?
+              AND m.DELIVERY_ID = ?
+              AND m.STATUS = 'ACKNOWLEDGED'
+              AND m.PICKUP_REQUESTED_AT IS NULL
+            """;
+
     private final JdbcTemplate jdbcTemplate;
 
     public JdbcMissionStore(JdbcTemplate jdbcTemplate) {
@@ -99,6 +109,22 @@ public class JdbcMissionStore implements MissionStore {
         return missionId.map(UUID::fromString);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PickupRequest requestPickup(UUID driverId, UUID deliveryId, Instant requestedAt) {
+
+        PickupRequest request = jdbcTemplate.queryForObject(SELECT_READY,
+                (resultSet, rowNumber) -> new PickupRequest(
+                        UUID.fromString(resultSet.getString("MISSION_ID")),
+                        UUID.fromString(resultSet.getString("ROUTE_ID"))),
+                driverId.toString(), deliveryId.toString());
+
+        jdbcTemplate.update("UPDATE MISSIONS SET PICKUP_REQUESTED_AT = ? WHERE MISSION_ID = ?",
+                requestedAt.atOffset(ZoneOffset.UTC), request.missionId().toString());
+
+        return request;
+    }
+
     private static Mission mapMission(ResultSet resultSet) throws SQLException {
         return new Mission(
                 UUID.fromString(resultSet.getString("DELIVERY_ID")),
@@ -115,6 +141,8 @@ public class JdbcMissionStore implements MissionStore {
                         resultSet.getBoolean("PARCEL_FRAGILE")),
                 instant(resultSet, "ASSIGNED_AT"),
                 instant(resultSet, "ACKNOWLEDGED_AT"),
+                instant(resultSet, "PICKUP_REQUESTED_AT"),
+                instant(resultSet, "PICKUP_STARTED_AT"),
                 instant(resultSet, "REMOVED_AT"));
     }
 
