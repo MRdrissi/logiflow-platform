@@ -72,6 +72,8 @@ class AssignmentIT {
     @Autowired UnassignedDeliveryStore unassigned;
     @Autowired TransactionOperations transactions;
 
+    private static final Instant ROUTE_DAY = NOW.plus(Duration.ofDays(1));
+
     private final AssignmentPublisher publisher = mock(AssignmentPublisher.class);
     private final UUID delivery = randomUUID();
     private final UUID correlation = randomUUID();
@@ -293,7 +295,7 @@ class AssignmentIT {
 
     private void leave(UUID driver, UUID id) {
         new StartPickupHandler(drivers, missions, routes, activity, events, transactions,
-                Clock.fixed(NOW, ZoneOffset.UTC)).handle(driver.toString(), id);
+                Clock.fixed(ROUTE_DAY, ZoneOffset.UTC)).handle(driver.toString(), id);
     }
 
     private Availability availability(UUID driver) {
@@ -308,7 +310,7 @@ class AssignmentIT {
         missions.acknowledge(driver, delivery, NOW);
         leave(driver, delivery);
         var requested = missions.find(driver, delivery).orElseThrow();
-        assertEquals(NOW, requested.pickupRequestedAt());
+        assertEquals(ROUTE_DAY, requested.pickupRequestedAt());
         assertNull(requested.pickupStartedAt());
         assertEquals(Availability.BUSY, availability(driver));
 

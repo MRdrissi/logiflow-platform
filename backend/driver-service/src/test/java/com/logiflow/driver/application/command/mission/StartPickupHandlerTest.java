@@ -5,6 +5,7 @@ import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
+import com.logiflow.driver.domain.exception.route.RouteNotStartedException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.exception.shift.DriverOfflineException;
 import com.logiflow.driver.domain.model.Driver;
@@ -25,6 +26,7 @@ import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -61,9 +63,15 @@ class StartPickupHandlerTest {
         when(missions.find(DRIVER_ID, DELIVERY_ID)).thenReturn(Optional.of(mission));
     }
 
+    private static final LocalDate TODAY = LocalDate.of(2027, 1, 10);
+
     private void nextPickup(UUID delivery) {
-        when(routes.findCurrent(DRIVER_ID, NOW.atZone(ZoneOffset.UTC).toLocalDate()))
-                .thenReturn(Optional.of(new Route("RT-038", MISSION.route().date(), 1, List.of(
+        nextPickup(delivery, TODAY);
+    }
+
+    private void nextPickup(UUID delivery, LocalDate date) {
+        when(routes.findCurrent(DRIVER_ID, TODAY))
+                .thenReturn(Optional.of(new Route("RT-038", date, 1, List.of(
                         new RouteStop(1, StopType.PICKUP, delivery, "LF-1", MISSION.pickup(),
                                 BigDecimal.ONE, BigDecimal.ONE, true, BigDecimal.ONE, null, null)))));
     }
@@ -125,6 +133,30 @@ class StartPickupHandlerTest {
                 () -> handler.handle("account-1", DELIVERY_ID));
 
         verifyNoInteractions(activity, events);
+    }
+
+    @Test
+    void refusesADepartureBeforeTheDayOfTheRoute() {
+
+        stored(mission(MissionStatus.ACKNOWLEDGED, NOW, null));
+        nextPickup(DELIVERY_ID, TODAY.plusDays(1));
+
+        assertThrows(RouteNotStartedException.class,
+                () -> handler.handle("account-1", DELIVERY_ID));
+        verifyNoInteractions(activity, events);
+    }
+
+    // A route started the day before and not finished stays the current one.
+    @Test
+    void allowsTheNextPickupOfARouteStartedYesterday() {
+
+        stored(mission(MissionStatus.ACKNOWLEDGED, NOW, null));
+        nextPickup(DELIVERY_ID, TODAY.minusDays(1));
+        when(missions.requestPickup(DRIVER_ID, DELIVERY_ID, NOW))
+                .thenReturn(new MissionStore.PickupRequest(MISSION_ID, ROUTE_ID));
+
+        handler.handle("account-1", DELIVERY_ID);
+        verify(events).pickupRequested(MISSION_ID, DELIVERY_ID, DRIVER_ID, ROUTE_ID, NOW);
     }
 
     @Test

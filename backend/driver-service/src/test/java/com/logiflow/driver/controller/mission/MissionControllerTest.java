@@ -7,6 +7,7 @@ import com.logiflow.driver.controller.error.ApiExceptionHandler;
 import com.logiflow.driver.domain.exception.mission.MissionNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
+import com.logiflow.driver.domain.exception.route.RouteNotStartedException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.exception.shift.DriverOfflineException;
 import com.logiflow.driver.domain.model.mission.MissionStatus;
@@ -119,10 +120,11 @@ class MissionControllerTest {
                 .thenThrow(new MissionRemovedException())
                 .thenThrow(new MissionNotAcknowledgedException())
                 .thenThrow(new StopNotNextException())
+                .thenThrow(new RouteNotStartedException())
                 .thenThrow(new DriverOfflineException());
 
         for (String code : List.of("MISSION_REMOVED", "MISSION_NOT_ACKNOWLEDGED",
-                "STOP_NOT_NEXT", "DRIVER_OFFLINE")) {
+                "STOP_NOT_NEXT", "ROUTE_NOT_STARTED", "DRIVER_OFFLINE")) {
             startPickup().andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value(code));
         }

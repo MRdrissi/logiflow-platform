@@ -36,6 +36,7 @@ The route and the refusals are in the [driver contract](../../contracts/driver-s
 | `delivery-service` decides | The cancellation is saved there. Both changes use the same next version, so the first one saved wins. |
 | The refusal has no message of its own | The cancellation or reassignment that won already reaches the driver. |
 | The driver becomes `BUSY` with the request | Otherwise the shift could end before the answer. A refusal releases the driver if the route had not started. |
+| No departure before the day of the route | The client would lose the right to cancel the day before. The SFD sets no rule; decided by MARWANE on 2026-12-29. |
 | A requested pickup keeps its place | A delivery assigned meanwhile cannot pass in front of it. |
 
 Migration V10 of `driver-service` adds `MISSIONS.PICKUP_REQUESTED_AT`.
@@ -44,4 +45,3 @@ Migration V10 of `driver-service` adds `MISSIONS.PICKUP_REQUESTED_AT`.
 
 - Close the stops when they are completed, and end the route after the last one. Until then, a driver who has left stays `BUSY` and cannot end the shift.
 - End the route too when a cancellation removes the last stops of a route already started.
-- The SFD sets no earliest time: a driver without a route today can leave for the first pickup of the next route.

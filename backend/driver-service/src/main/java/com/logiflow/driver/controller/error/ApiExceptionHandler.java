@@ -9,6 +9,7 @@ import com.logiflow.driver.domain.exception.mission.MissionNotAcknowledgedExcept
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
 import com.logiflow.driver.domain.exception.route.RouteNotFoundException;
+import com.logiflow.driver.domain.exception.route.RouteNotStartedException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.exception.shift.AccountSuspendedException;
 import com.logiflow.driver.domain.exception.shift.DriverOfflineException;
@@ -106,6 +107,14 @@ public class ApiExceptionHandler {
             StopNotNextException exception, HttpServletRequest request
     ) {
         return error(HttpStatus.CONFLICT, "STOP_NOT_NEXT",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(RouteNotStartedException.class)
+    public ResponseEntity<ApiError> routeNotStarted(
+            RouteNotStartedException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "ROUTE_NOT_STARTED",
                 exception.getMessage(), request);
     }
 

@@ -4,8 +4,10 @@ import com.logiflow.driver.application.command.shift.DriverActivityHandler;
 import com.logiflow.driver.application.query.MissionQueries;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
+import com.logiflow.driver.domain.exception.route.RouteNotStartedException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.model.mission.Mission;
+import com.logiflow.driver.domain.model.route.Route;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.mission.MissionStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
@@ -65,9 +67,14 @@ public class StartPickupHandler {
             Instant now = clock.instant();
             LocalDate today = LocalDate.ofInstant(now, MissionQueries.LOCAL_ZONE);
 
-            if (routes.findCurrent(driverId, today)
-                    .filter(route -> route.nextIsPickupOf(deliveryId)).isEmpty()) {
-                throw new StopNotNextException();
+            Route route = routes.findCurrent(driverId, today)
+                    .filter(current -> current.nextIsPickupOf(deliveryId))
+                    .orElseThrow(StopNotNextException::new);
+
+            // Without a route today, the current one is the next: leaving the day before
+            // would end the client's right to cancel too early.
+            if (route.date().isAfter(today)) {
+                throw new RouteNotStartedException();
             }
 
             // Refused when the driver is not on shift.

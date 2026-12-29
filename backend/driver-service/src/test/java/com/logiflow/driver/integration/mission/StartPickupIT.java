@@ -105,8 +105,8 @@ class StartPickupIT {
 
             assignments.lock(delivery);
             assignments.remember(delivery, UUID.randomUUID(), new DeliveryJob("A",
-                    stop(MISSION.pickup(), Duration.ofHours(1)),
-                    stop(MISSION.destination(), Duration.ofHours(2)),
+                    stop(MISSION.pickup(), Duration.ZERO),
+                    stop(MISSION.destination(), Duration.ofHours(1)),
                     new DeliveryJob.Load("DOCUMENTS", BigDecimal.ONE, false, BigDecimal.ONE)), now);
             assignments.confirm(delivery, driver, route, now);
             missions.acknowledge(driver, delivery, now);
