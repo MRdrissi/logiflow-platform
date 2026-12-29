@@ -155,7 +155,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
   @override
   Widget build(BuildContext context) {
     return WorkspaceShell<DeliveryTab>(
-      title: 'Client Dashboard',
       homeBuilder: (openActivity) => DeliveryDashboard(
         controller: _dashboard,
         onCreateDelivery: () => _createDelivery(openActivity),
@@ -164,11 +163,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
         onViewAll: openActivity,
       ),
       onReturnHome: () => unawaited(_dashboard.refresh()),
-      description: 'Manage and track your deliveries.',
       roleLabel: 'CLIENT',
       activityLabel: 'Deliveries',
-      activityTitle: 'My deliveries',
-      activityDescription: 'View your delivery workspace.',
       activityIcon: LucideIcons.package,
       activityBuilder: (initialTab) => MyDeliveriesScreen(
         deliveries: widget.deliveries,

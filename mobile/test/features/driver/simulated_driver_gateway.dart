@@ -2,7 +2,10 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/features/deliveries/domain/delivery_draft.dart';
+import 'package:mobile/features/driver/data/driver_api_service.dart';
+import 'package:mobile/features/driver/data/driver_repository.dart';
 
 import 'driver_fixtures.dart' as fixtures;
 
@@ -26,10 +29,23 @@ class SimulatedDriverGateway {
 
   final requests = <http.Request>[];
 
-  late final http.Client client = MockClient((request) async {
+  late final http.Client client = MockClient(respond);
+
+  Future<http.Response> respond(http.Request request) async {
     requests.add(request);
     return await intercept?.call(request) ?? _answer(request);
-  });
+  }
+
+  /// A repository with a valid session, for the widget tests.
+  DriverRepository repository() => DriverRepository(
+    DriverApiService(
+      ApiClient(
+        client: client,
+        accessToken: () => 'token',
+        renewAccessToken: () async => null,
+      ),
+    ),
+  );
 
   void setAvailability(String availability) {
     final offline = availability == 'OFFLINE';

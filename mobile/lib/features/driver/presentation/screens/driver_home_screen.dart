@@ -1,9 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../../../core/widgets/workspace_shell.dart';
+import '../../../../core/widgets/account_panel.dart';
+import '../../data/driver_repository.dart';
+import '../driver_home_controller.dart';
+import '../widgets/driver_dashboard.dart';
 
-class DriverHomeScreen extends StatelessWidget {
+/// Driver space: Home, Route and History. The avatar opens the account.
+class DriverHomeScreen extends StatefulWidget {
+  final DriverRepository repository;
   final Widget profileCard;
   final int refreshCount;
   final VoidCallback onRefresh;
@@ -11,6 +18,7 @@ class DriverHomeScreen extends StatelessWidget {
 
   const DriverHomeScreen({
     super.key,
+    required this.repository,
     required this.profileCard,
     required this.refreshCount,
     required this.onRefresh,
@@ -18,19 +26,200 @@ class DriverHomeScreen extends StatelessWidget {
   });
 
   @override
+  State<DriverHomeScreen> createState() => _DriverHomeScreenState();
+}
+
+class _DriverHomeScreenState extends State<DriverHomeScreen> {
+  late final AppLifecycleListener _lifecycle;
+  late DriverHomeController _home;
+  int _selectedIndex = 0;
+
+  /// Kept inside this screen, so that signing out also closes it.
+  bool _showAccount = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startHome();
+    // The shift goes on and missions can arrive while the app is closed.
+    _lifecycle = AppLifecycleListener(onResume: () => _home.refresh());
+  }
+
+  void _startHome() {
+    _home = DriverHomeController(widget.repository);
+    unawaited(_home.refresh());
+  }
+
+  @override
+  void didUpdateWidget(DriverHomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repository != widget.repository) {
+      _home.dispose();
+      _startHome();
+    }
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _home.dispose();
+    super.dispose();
+  }
+
+  void _show(int index, {bool account = false}) {
+    if (_selectedIndex == index && _showAccount == account) return;
+    setState(() {
+      _selectedIndex = index;
+      _showAccount = account;
+    });
+    if (index == 0 && !account) unawaited(_home.refresh());
+  }
+
+  Widget _buildBody() {
+    if (_showAccount) {
+      return AccountPanel(
+        profileCard: widget.profileCard,
+        roleLabel: 'DRIVER',
+        refreshCount: widget.refreshCount,
+        onRefresh: widget.onRefresh,
+        onSignOut: widget.onSignOut,
+      );
+    }
+    return switch (_selectedIndex) {
+      0 => DriverDashboard(controller: _home),
+      // DRV-03 and DRV-08 belong to EPIC-04.
+      1 => const _ComingSoon(
+        title: 'My route',
+        icon: LucideIcons.route,
+        message: 'Your route is not available in the application yet.',
+      ),
+      _ => const _ComingSoon(
+        title: 'History',
+        icon: LucideIcons.history,
+        message: 'Your history is not available in the application yet.',
+      ),
+    };
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return WorkspaceShell(
-      title: 'Driver Dashboard',
-      description: 'Manage your assigned deliveries.',
-      roleLabel: 'DRIVER',
-      activityLabel: 'Tasks',
-      activityTitle: 'Assigned deliveries',
-      activityDescription: 'View your delivery assignments.',
-      activityIcon: LucideIcons.truck,
-      profileCard: profileCard,
-      refreshCount: refreshCount,
-      onRefresh: onRefresh,
-      onSignOut: onSignOut,
+    return PopScope(
+      canPop: !_showAccount,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _show(_selectedIndex);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('LogiFlow'),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: IconButton(
+                tooltip: 'Account',
+                isSelected: _showAccount,
+                onPressed: () => _show(_selectedIndex, account: !_showAccount),
+                icon: ListenableBuilder(
+                  listenable: _home,
+                  builder: (context, _) => _Avatar(initials: _initials),
+                ),
+              ),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: _buildBody(),
+            ),
+          ),
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _selectedIndex,
+          onDestinationSelected: _show,
+          destinations: const [
+            NavigationDestination(icon: Icon(LucideIcons.house), label: 'Home'),
+            NavigationDestination(
+              icon: Icon(LucideIcons.route),
+              label: 'Route',
+            ),
+            NavigationDestination(
+              icon: Icon(LucideIcons.history),
+              label: 'History',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String? get _initials {
+    final driver = _home.driver;
+    if (driver == null) return null;
+    return [driver.firstName, driver.lastName]
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
+        .map((name) => name.characters.first.toUpperCase())
+        .join();
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.initials});
+
+  final String? initials;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final text = initials;
+    return CircleAvatar(
+      radius: 18,
+      backgroundColor: colors.primaryContainer,
+      foregroundColor: colors.onPrimaryContainer,
+      child: text == null
+          ? const Icon(LucideIcons.userRound, size: 20)
+          : ExcludeSemantics(
+              child: Text(
+                text,
+                textScaler: TextScaler.noScaling,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+class _ComingSoon extends StatelessWidget {
+  const _ComingSoon({
+    required this.title,
+    required this.icon,
+    required this.message,
+  });
+
+  final String title;
+  final IconData icon;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: theme.textTheme.headlineMedium),
+          const SizedBox(height: 48),
+          Icon(icon, size: 64, color: theme.colorScheme.primary),
+          const SizedBox(height: 16),
+          Text(message, textAlign: TextAlign.center),
+        ],
+      ),
     );
   }
 }

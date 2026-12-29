@@ -15,6 +15,7 @@ import 'package:mobile/features/deliveries/presentation/screens/delivery_detail_
 import 'package:mobile/features/deliveries/presentation/screens/my_deliveries_screen.dart';
 
 import 'features/deliveries/v2_fixtures.dart' as v2;
+import 'features/driver/simulated_driver_gateway.dart';
 
 class FakeOidcService implements OidcService {
   FakeOidcService({
@@ -184,10 +185,14 @@ Future<void> startApp(
   MockClientHandler? gateway,
   MockClientHandler? dashboardGateway,
 }) async {
+  final driver = SimulatedDriverGateway();
   await tester.pumpWidget(
     LogiFlowApp(
       createService: () => service,
       createHttpClient: () => MockClient((request) async {
+        if (request.url.path.startsWith('/api/drivers/me')) {
+          return driver.respond(request);
+        }
         final params = request.url.queryParameters;
         if (request.method == 'GET' &&
             request.url.path == '/api/deliveries' &&
@@ -347,7 +352,7 @@ void main() {
       FakeOidcService(restoreSession: true, roles: ['DRIVER']),
     );
 
-    expect(find.text('Driver Dashboard'), findsOneWidget);
+    expect(find.text('Hello, Youssef!'), findsOneWidget);
     expect(find.text('Client Dashboard'), findsNothing);
   });
 
@@ -359,7 +364,7 @@ void main() {
 
     expect(find.text('Access denied'), findsOneWidget);
     expect(find.text('Client Dashboard'), findsNothing);
-    expect(find.text('Driver Dashboard'), findsNothing);
+    expect(find.text('Hello, Youssef!'), findsNothing);
   });
 
   testWidgets('Denies conflicting mobile roles', (tester) async {
@@ -370,7 +375,7 @@ void main() {
 
     expect(find.text('Access denied'), findsOneWidget);
     expect(find.text('Client Dashboard'), findsNothing);
-    expect(find.text('Driver Dashboard'), findsNothing);
+    expect(find.text('Hello, Youssef!'), findsNothing);
   });
 
   testWidgets('Denies users without mobile roles', (tester) async {
@@ -381,7 +386,7 @@ void main() {
 
     expect(find.text('Access denied'), findsOneWidget);
     expect(find.text('Client Dashboard'), findsNothing);
-    expect(find.text('Driver Dashboard'), findsNothing);
+    expect(find.text('Hello, Youssef!'), findsNothing);
   });
 
   testWidgets('Reevaluates access after role changes', (tester) async {
@@ -394,14 +399,14 @@ void main() {
     service.emitRoles(['DRIVER']);
     await tester.pumpAndSettle();
 
-    expect(find.text('Driver Dashboard'), findsOneWidget);
+    expect(find.text('Hello, Youssef!'), findsOneWidget);
     expect(find.text('Client Dashboard'), findsNothing);
 
     service.emitRoles(['ADMIN']);
     await tester.pumpAndSettle();
 
     expect(find.text('Access denied'), findsOneWidget);
-    expect(find.text('Driver Dashboard'), findsNothing);
+    expect(find.text('Hello, Youssef!'), findsNothing);
     expect(find.text('Client Dashboard'), findsNothing);
   });
 
@@ -730,9 +735,7 @@ void main() {
     expect(requests.last.url.queryParameters['page'], '0');
   });
 
-  testWidgets('Driver Tasks stays separate from the client list', (
-    tester,
-  ) async {
+  testWidgets('Driver tabs stay separate from the client list', (tester) async {
     final requests = <String>[];
     await startApp(
       tester,
@@ -746,10 +749,11 @@ void main() {
         return profileResponse('driver1', 'DRIVER');
       },
     );
-    await tester.tap(find.text('Tasks'));
-    await tester.pumpAndSettle();
-    expect(find.text('Assigned deliveries'), findsOneWidget);
-    expect(find.byType(MyDeliveriesScreen), findsNothing);
+    for (final tab in ['Route', 'History', 'Home']) {
+      await tester.tap(find.text(tab).last);
+      await tester.pumpAndSettle();
+      expect(find.byType(MyDeliveriesScreen), findsNothing);
+    }
     expect(requests, isNot(contains('/api/deliveries')));
   });
 
@@ -764,7 +768,7 @@ void main() {
       gateway: (_) async => profileResponse('driver1', 'DRIVER'),
     );
 
-    await tester.tap(find.text('Account'));
+    await tester.tap(find.byTooltip('Account'));
     await tester.pumpAndSettle();
 
     expect(find.text('driver1'), findsOneWidget);
