@@ -2,6 +2,7 @@ import {
     Flag,
     MapPin,
     Package,
+    Truck,
     type LucideIcon,
 } from "lucide-react";
 
@@ -25,6 +26,8 @@ import type {
     DeliveryPoint,
 } from "@/lib/api/deliveries";
 
+import type { DriverRoute } from "@/lib/api/drivers";
+
 import type {
     GatewayFailure,
 } from "@/lib/api/gateway-client";
@@ -33,6 +36,7 @@ import {
     cancellationReasonLabel,
     formatAddress,
     formatAmount,
+    formatDay,
     formatParcelSize,
     formatTimeWindow,
     parcelCategoryLabel,
@@ -42,9 +46,12 @@ import { formatInstant } from "@/lib/format-instant";
 
 export function DeliveryDetails({
   delivery,
+  route,
   history,
 }: {
   delivery: Delivery;
+  /** Undefined without an assigned driver. */
+  route: DriverRoute | GatewayFailure | undefined;
   history: DeliveryHistory | GatewayFailure;
 }) {
     const { parcel, cancellation } = delivery;
@@ -144,9 +151,57 @@ export function DeliveryDetails({
                     </ItemList>
                 </CollapsibleSection>
 
+                {route && (
+                    <DriverSection
+                        driver={delivery.driver}
+                        route={route}
+                    />
+                )}
+
                 <DeliveryHistorySection history={history} />
             </div>
         </>
+    );
+}
+
+/** Read only: the system alone assigns a driver. */
+function DriverSection({
+  driver,
+  route,
+}: {
+  driver: Delivery["driver"];
+  route: DriverRoute | GatewayFailure;
+}) {
+    const reference = typeof route === "string"
+        ? "Route unavailable"
+        : route.reference;
+
+    return (
+        <CollapsibleSection
+            title="Assigned driver"
+            icon={Truck}
+            summary={[driver?.name, reference].filter(Boolean).join(", ")}
+        >
+            <ItemList>
+                {driver ? (
+                    <>
+                        <Item label="Name">{driver.name}</Item>
+                        <Item label="Phone">{driver.phoneNumber}</Item>
+                        <Item label="Vehicle">{driver.vehicle}</Item>
+                    </>
+                ) : (
+                    <Item label="Driver" wide>
+                        Contact details not received yet
+                    </Item>
+                )}
+
+                <Item label="Route">
+                    {reference}
+                    {typeof route !== "string" &&
+                        `, ${formatDay(route.date)}`}
+                </Item>
+            </ItemList>
+        </CollapsibleSection>
     );
 }
 

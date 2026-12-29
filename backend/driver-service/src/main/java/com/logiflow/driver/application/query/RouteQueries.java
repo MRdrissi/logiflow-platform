@@ -36,6 +36,11 @@ public class RouteQueries {
                 .orElseThrow(RouteNotFoundException::new);
     }
 
+    // For an administrator, whichever driver owns the route.
+    public Route detail(UUID routeId) {
+        return routes.findById(routeId).orElseThrow(RouteNotFoundException::new);
+    }
+
     private UUID driverId(String accountId) {
         return drivers.findByAccount(accountId)
                 .orElseThrow(DriverNotFoundException::new).id();

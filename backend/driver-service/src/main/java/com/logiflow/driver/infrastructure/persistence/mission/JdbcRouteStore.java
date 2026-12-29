@@ -72,6 +72,15 @@ public class JdbcRouteStore implements RouteStore {
                 driverId.toString(), reference));
     }
 
+    @Override
+    public Optional<Route> findById(UUID routeId) {
+        return jdbcTemplate.query(
+                        "SELECT DRIVER_ID, ROUTE_REFERENCE FROM ROUTES WHERE ROUTE_ID = ?",
+                        (row, index) -> find(UUID.fromString(row.getString(1)), row.getString(2)),
+                        routeId.toString())
+                .stream().findFirst().flatMap(route -> route);
+    }
+
     private static Route mapRoute(ResultSet resultSet, String reference) throws SQLException {
 
         LocalDate date = resultSet.getDate("PLANNED_DATE").toLocalDate();

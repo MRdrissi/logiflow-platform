@@ -80,12 +80,12 @@ the Driver Service then check the role.
 
 ### Unit tests
 
-From `admin/`, `npm test` runs 114 tests. Those of the drivers:
+From `admin/`, `npm test` runs 119 tests. Those of the drivers:
 
 | File in `admin/tests/` | Scope | Tests |
 |---|---|---:|
 | `driver-form.test.mjs` | Form checks, changes and refusals | 12 |
-| `drivers.test.mjs` | Request paths and response validation | 9 |
+| `drivers.test.mjs` | Request paths and response validation | 10 |
 | `driver-search-params.test.mjs` | URL criteria, details and form links | 9 |
 | `driver-format.test.mjs` | Labels, load and shift | 4 |
 | `driver-notices.test.mjs` | Success and invitation messages | 3 |

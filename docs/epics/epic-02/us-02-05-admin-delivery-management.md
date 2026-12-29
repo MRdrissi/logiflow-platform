@@ -17,11 +17,12 @@ Everything is on `/dashboard/deliveries`.
 | Area | Behavior |
 |---|---|
 | Search | Reference or address, sent 300 ms after the last keystroke |
-| Advanced filters | Status and creation dates, applied together |
+| Advanced filters | Status, creation dates and driver, applied together |
 | Client | Selecting a client in the table shows only their deliveries |
 | Table | Newest first; selecting `Created` reverses the order |
+| Driver | Name of the assigned driver, `—` without assignment, `Assigned` until the name is received |
 | Pagination | 6, 12 or 18 rows, with direct page entry |
-| Details | Side panel: parties, addresses, time windows, parcel, price, cancellation |
+| Details | Side panel: parties, addresses, time windows, parcel, price, cancellation, assigned driver and route |
 | Event history | Business events in the panel, newest first |
 
 `REQUESTED` is displayed as `Pending`. Dates and times always use the
@@ -64,6 +65,8 @@ flowchart LR
 | `listDeliveries` | `GET /api/deliveries` |
 | `getDelivery` | `GET /api/deliveries/{id}` |
 | `getDeliveryHistory` | `GET /api/deliveries/{id}/history` |
+| `listDrivers` | `GET /api/drivers`, for the driver filter |
+| `getDriverRoute` | `GET /api/drivers/routes/{routeId}`, for the details |
 
 The browser never calls the Gateway and never receives a token. Each
 response is validated before use; an unexpected format is an error.
@@ -95,6 +98,7 @@ and before each call, then by the Gateway and the Delivery Service.
 | HTTP 400 or 403 | Specific message |
 | Unknown delivery or invalid ID | Message in the panel, list still usable |
 | History unavailable | Details displayed, message in the history |
+| Route or drivers unavailable | Message in the panel or in the filter, the rest stays usable |
 | Gateway unreachable | Message with `Try again`, which keeps the criteria |
 
 ## 5. Local Development with Mock Data
@@ -123,9 +127,9 @@ npm test
 
 | File in `admin/tests/` | Scope | Tests |
 |---|---|---:|
-| `deliveries.test.mjs` | Request paths and response validation | 13 |
+| `deliveries.test.mjs` | Request paths and response validation | 14 |
 | `delivery-search-params.test.mjs` | URL criteria, dates and pages | 11 |
-| `delivery-format.test.mjs` | Labels, dates, prices and addresses | 8 |
+| `delivery-format.test.mjs` | Labels, dates, prices and addresses | 9 |
 | `gateway-client.test.mjs` | Gateway errors, no token in messages | 7 |
 | `mock-deliveries.test.mjs` | Mock data follows the contract | 2 |
 
@@ -153,15 +157,18 @@ in the CI.
 | SFD Admin | Current behavior | Reason |
 |---|---|---|
 | Independent pickup and drop-off cities | One search on both addresses | Not supported by the API |
-| Search by client or courier name | Reference and addresses only | Not supported by the API |
+| Search by client or courier name | Reference and addresses only. The driver has a filter | Not supported by the API |
 | Client name | First 8 characters of the client ID, full ID in the panel | The API returns no name |
-| Seven statuses, courier, alerts, delays, live GPS | `Pending` and `Cancelled` only | Not available in contract v2 |
+| Seven statuses, alerts, delays, live GPS | `Pending`, `Scheduled`, `Picking up` and `Cancelled` only | Not available in contract v2 |
+| Names in the event history | Event and time only | The history of the API has no driver |
 | Quick filters on the list | `Advanced filters` only | Avoids two controls for the same criteria |
 | `Through` | `Created to` | Clearer label |
 | 8 rows per page | 6, 12 or 18 | Project choice |
 
 ## 8. Limitations
 
+- The driver filter offers the first 100 drivers by last name. A cancelled
+  delivery no longer has a driver, so this filter never shows it.
 - The address search also matches streets and postal codes. Searching by
   city only requires a change to the API, which was postponed.
 - The single retry after a `401` has no automated test.

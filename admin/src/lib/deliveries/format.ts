@@ -12,6 +12,7 @@ import { formatInstant } from "../format-instant.ts";
 const STATUS_LABELS: Record<DeliveryStatus, string> = {
     REQUESTED: "Pending",
     SCHEDULED: "Scheduled",
+    PICKING_UP: "Picking up",
     CANCELLED: "Cancelled",
 };
 
@@ -19,6 +20,7 @@ const EVENT_LABELS: Record<DeliveryEventType, string> = {
     DeliveryCreated: "Delivery created",
     DeliveryAssigned: "Driver assigned",
     DeliveryReassigned: "Assignment updated",
+    DeliveryPickupStarted: "Pickup started",
     DeliveryCancelled: "Delivery cancelled",
 };
 
@@ -75,6 +77,18 @@ export function formatTimeWindow(
     const [endDay, endTime] = end.split(", ");
 
     return `${start} – ${startDay === endDay ? endTime : end}`;
+}
+
+const DAY_FORMAT = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "2-digit",
+    timeZone: "UTC",
+});
+
+/** A day without a time (YYYY-MM-DD) is the same in every time zone. */
+export function formatDay(day: string): string {
+    return DAY_FORMAT.format(new Date(`${day}T00:00:00Z`));
 }
 
 export function formatAddress(

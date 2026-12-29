@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.Clock;
 import java.time.ZoneOffset;
+import java.util.UUID;
 
 import static com.logiflow.driver.DriverFixtures.*;
 import static org.mockito.Mockito.*;
@@ -25,7 +26,7 @@ class RouteControllerTest {
     private final RouteQueries routes = mock(RouteQueries.class);
 
     private final MockMvc mvc = MockMvcBuilders
-            .standaloneSetup(new RouteController(routes))
+            .standaloneSetup(new RouteController(routes), new RouteSupervisionController(routes))
             .setControllerAdvice(new ApiExceptionHandler(Clock.fixed(NOW, ZoneOffset.UTC)))
             .build();
 
@@ -52,6 +53,20 @@ class RouteControllerTest {
 
         call("/routes/RT-038").andExpect(status().isOk())
                 .andExpect(jsonPath("$.reference").value("RT-038"));
+    }
+
+    @Test
+    void returnsTheRouteOfAnyDriverToAnAdministrator() throws Exception {
+        UUID known = UUID.randomUUID();
+        UUID unknown = UUID.randomUUID();
+        when(routes.detail(known)).thenReturn(ROUTE);
+        when(routes.detail(unknown)).thenThrow(new RouteNotFoundException());
+
+        mvc.perform(get("/api/drivers/routes/" + known)).andExpect(status().isOk())
+                .andExpect(content().json(ROUTE_BODY, JsonCompareMode.STRICT));
+        mvc.perform(get("/api/drivers/routes/" + unknown)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ROUTE_NOT_FOUND"));
+        mvc.perform(get("/api/drivers/routes/RT-038")).andExpect(status().isBadRequest());
     }
 
     @Test

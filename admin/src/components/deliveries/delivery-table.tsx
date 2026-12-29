@@ -60,7 +60,7 @@ export function DeliveryTable({
                                   max-lg:hidden">
                     <tr className="*:px-3 *:py-3 *:font-semibold
                                    xl:*:px-4">
-                        <th scope="col" className="w-[18%]">
+                        <th scope="col" className="w-[15%]">
                             Reference
                         </th>
                         <th scope="col" className="w-[11%]">
@@ -68,22 +68,23 @@ export function DeliveryTable({
                         </th>
                         <th scope="col">Pickup</th>
                         <th scope="col">Drop-off</th>
+                        <th scope="col" className="w-[12%]">Driver</th>
                         <th scope="col" className="w-[13%]">
                             Status
                         </th>
-                        <th scope="col" className="w-[11%]">
+                        <th scope="col" className="w-[10%]">
                             Price (MAD)
                         </th>
                         <th
                             scope="col"
-                            className="w-[14%]"
+                            className="w-[12%]"
                             aria-sort={
                                 ascending ? "ascending" : "descending"
                             }
                         >
                             <SortLink search={search} />
                         </th>
-                        <th scope="col" className="w-[7%]">
+                        <th scope="col" className="w-[5%]">
                             <span className="sr-only">Details</span>
                         </th>
                     </tr>
@@ -168,6 +169,11 @@ function DeliveryRow({
 
             <TableCell label="Drop-off">
                 {delivery.destination.address.city}
+            </TableCell>
+
+            <TableCell label="Driver">
+                {delivery.driver?.name ??
+                    (delivery.assignment ? "Assigned" : "—")}
             </TableCell>
 
             <TableCell label="Status">

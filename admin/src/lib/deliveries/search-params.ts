@@ -4,6 +4,8 @@ import type {
     DeliveryStatus,
 } from "@/lib/api/deliveries";
 
+import { isUuid } from "../api/parsing.ts";
+
 import {
     firstValue,
     listHref,
@@ -29,6 +31,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const STATUSES: Record<DeliveryStatus, true> = {
     REQUESTED: true,
     SCHEDULED: true,
+    PICKING_UP: true,
     CANCELLED: true,
 };
 
@@ -45,6 +48,7 @@ export type DeliverySearch = {
     createdFrom: string;
     createdTo: string;
     clientId: string;
+    driverId: string;
     page: number;
     size: number;
     sort: DeliverySort;
@@ -55,6 +59,7 @@ export function parseDeliverySearch(
     params: PageSearchParams
 ): DeliverySearch {
     const statuses = [params.statuses ?? []].flat();
+    const driverId = firstValue(params.driverId);
 
     return {
         search: firstValue(params.search),
@@ -64,6 +69,7 @@ export function parseDeliverySearch(
         createdFrom: parseDay(firstValue(params.createdFrom)),
         createdTo: parseDay(firstValue(params.createdTo)),
         clientId: firstValue(params.clientId),
+        driverId: isUuid(driverId) ? driverId : "",
         ...parsePaging(params),
         sort: firstValue(params.sort) === "createdAt,asc"
             ? "createdAt,asc"
@@ -84,6 +90,7 @@ export function toDeliveryFilters(
             ? endOfDay(search.createdTo)
             : undefined,
         clientId: search.clientId || undefined,
+        driverId: search.driverId || undefined,
         page: search.page,
         size: search.size,
         sort: search.sort,
@@ -102,6 +109,7 @@ export function deliverySearchEntries(
         ["createdFrom", search.createdFrom],
         ["createdTo", search.createdTo],
         ["clientId", search.clientId],
+        ["driverId", search.driverId],
         ...pagingEntries(search),
         ["sort", search.sort === DEFAULT_SORT ? "" : search.sort],
     ];
@@ -143,6 +151,7 @@ export function clearFiltersHref(search: DeliverySearch): string {
         createdFrom: "",
         createdTo: "",
         clientId: "",
+        driverId: "",
     });
 }
 
@@ -159,6 +168,7 @@ export function countAdvancedFilters(
         search.createdFrom !== "",
         search.createdTo !== "",
         search.clientId !== "",
+        search.driverId !== "",
     ].filter(Boolean).length;
 }
 

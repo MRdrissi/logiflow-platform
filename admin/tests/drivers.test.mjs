@@ -5,10 +5,12 @@ import {
     DEPOTS_PATH,
     driverInvitationPath,
     driverPath,
+    driverRoutePath,
     driversPath,
     parseDepots,
     parseDriver,
     parseDriverPage,
+    parseDriverRoute,
 } from "../src/lib/api/drivers.ts";
 
 // Synthetic fixtures from docs/contracts/driver-service/v1.md.
@@ -111,6 +113,7 @@ test("rejects IDs that are not UUIDs", () => {
     for (const invalidId of invalidIds) {
         assert.equal(driverPath(invalidId), null);
         assert.equal(driverInvitationPath(invalidId), null);
+        assert.equal(driverRoutePath(invalidId), null);
     }
 });
 
@@ -171,4 +174,13 @@ test("parses the depots", () => {
     assert.deepEqual(parseDepots([depot]), [depot]);
     assert.equal(parseDepots({ content: [depot] }), null);
     assert.equal(parseDepots([{ ...depot, code: 1 }]), null);
+});
+
+test("reads the reference and the day of a route", () => {
+    const route = { reference: "RT-038", date: "2027-01-11" };
+
+    assert.equal(driverRoutePath(id), `/api/drivers/routes/${id}`);
+    assert.deepEqual(parseDriverRoute({ ...route, stops: [] }), route);
+    assert.equal(parseDriverRoute({ ...route, date: "soon" }), null);
+    assert.equal(parseDriverRoute({ ...route, reference: null }), null);
 });

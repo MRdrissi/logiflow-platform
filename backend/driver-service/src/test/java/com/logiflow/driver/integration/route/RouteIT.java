@@ -94,6 +94,17 @@ class RouteIT {
     }
 
     @Test
+    void shouldFindTheRouteOfAnAssignment() {
+
+        String reference = insertRoute("A", TODAY, UUID.randomUUID(), false);
+        UUID id = UUID.fromString(jdbcTemplate.queryForObject(
+                "SELECT ROUTE_ID FROM ROUTES WHERE ROUTE_REFERENCE = ?", String.class, reference));
+
+        assertEquals(routes.find(driver, reference), routes.findById(id));
+        assertTrue(routes.findById(UUID.randomUUID()).isEmpty());
+    }
+
+    @Test
     void shouldReturnTheNextRouteWhenTheCurrentOneIsFinished() {
 
         String finished = insertRoute("A", TODAY, UUID.randomUUID(), true);

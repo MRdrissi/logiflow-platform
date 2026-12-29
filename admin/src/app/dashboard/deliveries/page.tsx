@@ -43,6 +43,11 @@ import {
 } from "@/lib/api/delivery-queries";
 
 import {
+    getDriverRoute,
+    listDrivers,
+} from "@/lib/api/driver-queries";
+
+import {
     failureMessages,
 } from "@/lib/api/failure-messages";
 
@@ -123,6 +128,23 @@ async function DeliveryList({
     );
 }
 
+async function Toolbar({ search }: { search: DeliverySearch }) {
+    // 100 is the largest page of the API.
+    const result = await loadOrFailure(listDrivers({ size: 100 }));
+
+    return (
+        <DeliveryToolbar
+            search={search}
+            drivers={typeof result === "string"
+                ? undefined
+                : result.content.map(({ id, firstName, lastName }) => ({
+                    id,
+                    name: `${firstName} ${lastName}`,
+                }))}
+        />
+    );
+}
+
 async function OpenDelivery({
   id,
   search,
@@ -134,6 +156,12 @@ async function OpenDelivery({
         loadOrFailure(getDelivery(id)),
         loadOrFailure(getDeliveryHistory(id)),
     ]);
+
+    const route = typeof delivery !== "string" && delivery.assignment
+        ? await loadOrFailure(
+            getDriverRoute(delivery.assignment.routeId)
+        )
+        : undefined;
 
     return typeof delivery === "string" ? (
         <div className="px-6 pt-12">
@@ -148,7 +176,11 @@ async function OpenDelivery({
             />
         </div>
     ) : (
-        <DeliveryDetails delivery={delivery} history={history} />
+        <DeliveryDetails
+            delivery={delivery}
+            route={route}
+            history={history}
+        />
     );
 }
 
@@ -180,7 +212,14 @@ async function DeliveriesContent({
                 Deliveries
             </h1>
 
-            <DeliveryToolbar search={search} />
+            {/* The search stays usable while the drivers are loading. */}
+            <Suspense
+                fallback={
+                    <DeliveryToolbar search={search} drivers={[]} />
+                }
+            >
+                <Toolbar search={search} />
+            </Suspense>
 
             {/*
               * The key shows the loading state for new criteria, except

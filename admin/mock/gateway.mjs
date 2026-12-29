@@ -43,6 +43,7 @@ function listDeliveries(params) {
     const search = params.get("search")?.trim().toLowerCase() ?? "";
     const statuses = params.getAll("statuses");
     const clientId = params.get("clientId");
+    const driverId = params.get("driverId");
     const from = Date.parse(params.get("createdFrom") ?? "");
     const to = Date.parse(params.get("createdTo") ?? "");
     const order = params.get("sort") === "createdAt,asc" ? 1 : -1;
@@ -65,6 +66,8 @@ function listDeliveries(params) {
             return !(created < from) &&
                 !(created > to) &&
                 (!clientId || delivery.clientId === clientId) &&
+                (!driverId ||
+                    delivery.assignment?.driverId === driverId) &&
                 (statuses.length === 0 ||
                     statuses.includes(delivery.status)) &&
                 texts.some(
@@ -135,13 +138,30 @@ function listUnassignedDeliveries() {
 
 const NOT_FOUND = { status: 404, code: "DELIVERY_NOT_FOUND" };
 
-function history({ id, status, createdAt, updatedAt }) {
+function history({ id, status, version, createdAt, updatedAt }) {
     const events = [{
         type: "DeliveryCreated",
         status: "REQUESTED",
         version: 1,
         occurredAt: createdAt,
     }];
+
+    if (status === "SCHEDULED" || status === "PICKING_UP") {
+        const types = ["DeliveryAssigned", status === "PICKING_UP"
+            ? "DeliveryPickupStarted"
+            : "DeliveryReassigned"];
+
+        types.slice(0, version - 1).forEach((type, index) => {
+            events.unshift({
+                type,
+                status: type === "DeliveryPickupStarted"
+                    ? status
+                    : "SCHEDULED",
+                version: index + 2,
+                occurredAt: updatedAt,
+            });
+        });
+    }
 
     if (status === "CANCELLED") {
         events.unshift({
@@ -153,6 +173,21 @@ function history({ id, status, createdAt, updatedAt }) {
     }
 
     return { deliveryId: id, events };
+}
+
+/** Only the fields that the admin application reads. */
+function readRoute(pathname) {
+    const id = pathname.split("/").at(-1);
+    const delivery = deliveries.find(
+        ({ assignment }) => assignment?.routeId === id
+    );
+
+    return delivery
+        ? {
+            reference: `RT-${id.slice(-3)}`,
+            date: delivery.pickup.timeWindow.startAt.slice(0, 10),
+        }
+        : { status: 404, code: "ROUTE_NOT_FOUND" };
 }
 
 function readDriver(pathname) {
@@ -186,6 +221,10 @@ function read(pathname, params) {
         case "/api/drivers/unassigned-deliveries":
             return listUnassignedDeliveries();
         default:
+            if (pathname.startsWith("/api/drivers/routes/")) {
+                return readRoute(pathname);
+            }
+
             return pathname.startsWith("/api/drivers/")
                 ? readDriver(pathname)
                 : readDelivery(pathname);

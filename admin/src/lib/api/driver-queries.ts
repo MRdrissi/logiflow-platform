@@ -7,14 +7,17 @@ import {
 import {
     DEPOTS_PATH,
     driverPath,
+    driverRoutePath,
     driversPath,
     parseDepots,
     parseDriver,
     parseDriverPage,
+    parseDriverRoute,
     type Depot,
     type Driver,
     type DriverFilters,
     type DriverPage,
+    type DriverRoute,
 } from "@/lib/api/drivers";
 
 /*
@@ -32,6 +35,12 @@ export async function listDrivers(
 
 export async function getDriver(id: string): Promise<Driver> {
     return fetchForAdmin(driverPath(id), parseDriver);
+}
+
+export async function getDriverRoute(
+    routeId: string
+): Promise<DriverRoute> {
+    return fetchForAdmin(driverRoutePath(routeId), parseDriverRoute);
 }
 
 export async function listDepots(): Promise<Depot[]> {

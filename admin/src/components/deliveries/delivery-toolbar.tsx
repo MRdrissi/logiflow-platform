@@ -1,5 +1,6 @@
 import {
     AdvancedFilters,
+    type DriverOption,
 } from "@/components/deliveries/advanced-filters";
 
 import {
@@ -19,8 +20,10 @@ import {
 
 export function DeliveryToolbar({
   search,
+  drivers,
 }: {
   search: DeliverySearch;
+  drivers: DriverOption[] | undefined;
 }) {
     return (
         <div className="mt-6">
@@ -37,6 +40,7 @@ export function DeliveryToolbar({
                 <AdvancedFilters
                     key={deliverySearchHref(search)}
                     search={search}
+                    drivers={drivers}
                 />
             </div>
 

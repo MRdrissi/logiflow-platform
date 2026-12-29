@@ -97,9 +97,10 @@ public class DeliveryController {
             @RequestParam(required = false) Instant createdFrom,
             @RequestParam(required = false) Instant createdTo,
             @RequestParam(required = false) String clientId,
+            @RequestParam(required = false) UUID driverId,
             @RequestParam(defaultValue = "createdAt,desc") String sort) {
         return queries.list(reader(auth), new DeliveryFilter(page, size, tab, search, statuses,
-                createdFrom, createdTo, clientId, sort));
+                createdFrom, createdTo, clientId, driverId, sort));
     }
 
     @GetMapping("/{id}")

@@ -19,7 +19,7 @@ public record DeliveryView(
         Money price, DeliveryStatus status, CancellationDetails cancellation,
         int version, Instant createdAt, Instant updatedAt,
         @JsonInclude(JsonInclude.Include.NON_NULL) DeliveryAssignment assignment,
-        // Detail only, and absent until the first event of the driver is received.
+        // Detail, and list of an administrator. Absent until the first event of the driver is received.
         @JsonInclude(JsonInclude.Include.NON_NULL) AssignedDriver driver
 ) {
     public static DeliveryView from(Delivery delivery) {

@@ -79,6 +79,13 @@ export type Driver = {
     updatedAt: string;
 };
 
+/** The part of a route that the delivery details show. */
+export type DriverRoute = {
+    reference: string;
+    /** Local day in Morocco, YYYY-MM-DD. */
+    date: string;
+};
+
 export type DriverPage = Page<Driver>;
 
 /** The Driver Service applies the defaults and validates the values. */
@@ -131,6 +138,19 @@ export function driversPath(filters: DriverFilters = {}): string {
  */
 export function driverPath(id: string): string | null {
     return isUuid(id) ? `${DRIVERS_PATH}/${id}` : null;
+}
+
+/** The ID comes from the assignment of a delivery. */
+export function driverRoutePath(routeId: string): string | null {
+    return isUuid(routeId) ? `${DRIVERS_PATH}/routes/${routeId}` : null;
+}
+
+export function parseDriverRoute(body: unknown): DriverRoute | null {
+    const { reference, date } = asRecord(body);
+
+    return isString(reference) && isInstant(date)
+        ? { reference, date }
+        : null;
 }
 
 export function driverInvitationPath(id: string): string | null {

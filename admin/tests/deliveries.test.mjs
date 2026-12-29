@@ -124,6 +124,7 @@ test("sends every filter with its contract name", () => {
         createdFrom: "2027-01-01T00:00:00Z",
         createdTo: "2027-01-31T23:59:59Z",
         clientId: requested.clientId,
+        driverId: "5b0f1f0e-3f7e-4f0a-9d5c-0d7a4a8f2c11",
         page: 0,
         size: 20,
         sort: "createdAt,desc",
@@ -189,12 +190,45 @@ test("rejects IDs that are not UUIDs", () => {
 });
 
 test("parses a scheduled delivery and its assignment history", () => {
-    const scheduled = { ...requested, status: "SCHEDULED", version: 2 };
-    assert.deepEqual(parseDelivery(scheduled), scheduled);
+    const scheduled = {
+        ...requested,
+        status: "SCHEDULED",
+        version: 2,
+        assignment: {
+            driverId: "5b0f1f0e-3f7e-4f0a-9d5c-0d7a4a8f2c11",
+            routeId: "c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+        },
+        driver: {
+            name: "Youssef Alami",
+            phoneNumber: "+212600000004",
+            vehicle: "Renault Kangoo",
+        },
+    };
+    const { driver, ...withoutContact } = scheduled;
+
+    for (const delivery of [
+        scheduled,
+        withoutContact,
+        { ...scheduled, status: "PICKING_UP", version: 3 },
+    ]) {
+        assert.deepEqual(parseDelivery(delivery), delivery);
+    }
+
+    assert.equal(parseDelivery({ ...scheduled, assignment: {} }), null);
+    assert.equal(
+        parseDelivery({ ...scheduled, driver: { ...driver, name: null } }),
+        null
+    );
+
     const steps = {
         deliveryId: requested.id,
-        events: ["DeliveryReassigned", "DeliveryAssigned"].map((type, index) => ({
-            type, status: "SCHEDULED", version: 3 - index, occurredAt: requested.updatedAt,
+        events: [
+            ["DeliveryPickupStarted", "PICKING_UP"],
+            ["DeliveryReassigned", "SCHEDULED"],
+            ["DeliveryAssigned", "SCHEDULED"],
+        ].map(([type, status], index) => ({
+            type, status, version: 4 - index,
+            occurredAt: requested.updatedAt,
         })),
     };
     assert.deepEqual(parseDeliveryHistory(steps), steps);

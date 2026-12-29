@@ -373,6 +373,26 @@ abstract class DeliveryCqrsContract {
 
     @Test
     @Transactional
+    void onlyAnAdministratorFiltersByDriver() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        createOrder();
+        String driverId = assign(id).driverId().toString();
+        // An assignment without a known contact is still counted and listed.
+        mvc.perform(get(BASE).with(admin).param("driverId", driverId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(id.toString()))
+                .andExpect(jsonPath("$.content[0].driver").doesNotExist());
+        mvc.perform(get(BASE).with(admin).param("driverId", driverId).param("statuses", "REQUESTED"))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(BASE).with(admin).param("driverId", UUID.randomUUID().toString()))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(BASE).with(admin).param("driverId", "bad")).andExpect(status().isBadRequest());
+        mvc.perform(get(BASE).with(client).param("driverId", driverId)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    @Transactional
     void theAssignedDriverIsShownInTheDetailUntilTheCancellation() throws Exception {
         UUID id = UUID.fromString(createOrder().get("id").asString());
         String path = BASE + "/" + id;
@@ -391,6 +411,8 @@ abstract class DeliveryCqrsContract {
         mvc.perform(get(path).with(stranger)).andExpect(status().isNotFound());
         mvc.perform(get(BASE).with(client)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].driver").doesNotExist());
+        mvc.perform(get(BASE).with(admin).param("clientId", owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].driver.name").value("Youssef Alami"));
 
         contacts.save(new DriverContact(driverId, 4, "Youssef", "Alami", "+212600000005", "Renault", "Kangoo"));
         mvc.perform(get(path).with(client)).andExpect(jsonPath("$.driver.phoneNumber").value("+212600000005"));

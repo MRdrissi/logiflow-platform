@@ -27,21 +27,28 @@ import {
     type DeliverySearch,
 } from "@/lib/deliveries/search-params";
 
+/** A driver that the filter offers. */
+export type DriverOption = { id: string; name: string };
+
 type Draft = Pick<
     DeliverySearch,
-    "statuses" | "createdFrom" | "createdTo"
+    "statuses" | "createdFrom" | "createdTo" | "driverId"
 >;
 
 const EMPTY_DRAFT: Draft = {
     statuses: [],
     createdFrom: "",
     createdTo: "",
+    driverId: "",
 };
 
 export function AdvancedFilters({
   search,
+  drivers,
 }: {
   search: DeliverySearch;
+  /** Undefined when the drivers could not be loaded. */
+  drivers: DriverOption[] | undefined;
 }) {
     const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
 
@@ -71,12 +78,15 @@ export function AdvancedFilters({
                 statuses: search.statuses,
                 createdFrom: search.createdFrom,
                 createdTo: search.createdTo,
+                driverId: search.driverId,
             })}
             onReset={() => setDraft(EMPTY_DRAFT)}
         >
             <SearchFields
                 entries={deliverySearchEntries(search)}
-                except={["statuses", "createdFrom", "createdTo"]}
+                except={[
+                    "statuses", "createdFrom", "createdTo", "driverId",
+                ]}
             />
 
             <fieldset className="mt-6">
@@ -161,6 +171,42 @@ export function AdvancedFilters({
                 >
                     The start date must not be after
                     the end date.
+                </p>
+            )}
+
+            <label className="mt-6 block text-sm font-medium">
+                Driver
+
+                <select
+                    name="driverId"
+                    value={draft.driverId}
+                    onChange={(event) => setDraft({
+                        ...draft,
+                        driverId: event.target.value,
+                    })}
+                    className="text-input mt-2 w-full"
+                >
+                    <option value="">Any driver</option>
+
+                    {/* Keep an applied driver that the list lacks. */}
+                    {draft.driverId !== "" &&
+                        !drivers?.some(d => d.id === draft.driverId) && (
+                        <option value={draft.driverId}>
+                            Driver {draft.driverId.slice(0, 8)}
+                        </option>
+                    )}
+
+                    {drivers?.map((driver) => (
+                        <option key={driver.id} value={driver.id}>
+                            {driver.name}
+                        </option>
+                    ))}
+                </select>
+            </label>
+
+            {!drivers && (
+                <p className="mt-3 text-sm text-muted">
+                    The list of drivers is unavailable.
                 </p>
             )}
         </FilterDialog>

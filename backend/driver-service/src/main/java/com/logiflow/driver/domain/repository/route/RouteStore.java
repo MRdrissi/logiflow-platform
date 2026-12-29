@@ -13,4 +13,7 @@ public interface RouteStore {
     Optional<Route> findCurrent(UUID driverId, LocalDate today);
 
     Optional<Route> find(UUID driverId, String reference);
+
+    // The identifier carried by the assignment events of the delivery.
+    Optional<Route> findById(UUID routeId);
 }
