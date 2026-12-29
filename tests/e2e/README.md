@@ -1,4 +1,11 @@
-# End-to-End Test of the Assignment
+# End-to-End Tests of the Assignment
+
+| Script | Purpose | Platform |
+|---|---|---|
+| `test_assignment_journey.py` | Complete scenario of EPIC-03 | CI, isolated or local |
+| `test_messaging_resilience.py` | Restarts, copies of messages, rebuild | CI or isolated only |
+
+## Assignment journey
 
 Plays the scenario of EPIC-03 with the real services: Keycloak, API Gateway,
 Delivery Service, Driver Service, Oracle TxEventQ and Mailpit. No browser is
@@ -18,11 +25,48 @@ needed.
 ALL TESTS PASSED: 25/25
 ```
 
+## Messaging resilience
+
+| Incident | Checks |
+|---|---|
+| Each service stopped in turn | Creation, acknowledgement and cancellation still work, their messages wait |
+| Every waiting message copied twice, with the same ID and with a new ID | One proposal, one assignment, one cancellation |
+| Oracle restarted with waiting messages | No message lost, both services reconnect |
+| `driver-service` killed during a burst of creations | One mission for each delivery |
+| Delivery projection rebuilt | Same list, details and history, no message published |
+| End of the test | Both services agree on every delivery, no message set aside |
+
+```text
+ALL TESTS PASSED: 26/26
+```
+
+The script only stops containers of the project `logiflow-e2e`. It never changes the
+local platform.
+
 ## In the CI
 
 The `End-to-end (assignment)` job starts a new platform on each push to `main`
-and `epic/**`. `compose.e2e.yaml` gives it its own project, network and volumes, and
+and `epic/**`, then runs both scripts. `compose.e2e.yaml` gives it its own project, network and volumes, and
 replaces openrouteservice with `routing_provider.py`. No repository secret is needed.
+
+## On an isolated platform
+
+Same platform as the CI, with the passwords of your `.env`. It uses the same ports as
+the local platform, which must be stopped. Build the images first if the code changed.
+
+```powershell
+docker compose stop
+docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml up -d --no-build --wait oracle-db keycloak
+docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml up -d --no-build --wait api-gateway delivery-service driver-service
+python -B .\tests\e2e\test_assignment_journey.py
+python -B .\tests\e2e\test_messaging_resilience.py
+```
+
+Then delete it. Keep `-p logiflow-e2e`: without it, `--volumes` deletes your own data.
+
+```powershell
+docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml down --volumes
+```
 
 ## On the local platform
 
@@ -45,5 +89,4 @@ If a password was changed in Keycloak, set `KEYCLOAK_TEST_ADMIN_PASSWORD` or
 
 ## Not covered
 
-The Flutter and Next.js screens have their own tests. Restarts and duplicated messages
-belong to SDA-173. The departure for the pickup belongs to EPIC-04.
+The Flutter and Next.js screens have their own tests. The departure for the pickup belongs to EPIC-04.
