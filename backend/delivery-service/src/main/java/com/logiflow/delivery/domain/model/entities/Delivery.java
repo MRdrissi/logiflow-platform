@@ -7,8 +7,16 @@ import com.logiflow.delivery.domain.command.ReassignDelivery;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
+import com.logiflow.delivery.domain.event.DeliveryCollected;
+import com.logiflow.delivery.domain.event.DeliveryCompleted;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryDropOffReached;
+import com.logiflow.delivery.domain.event.DeliveryDropOffStarted;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
+import com.logiflow.delivery.domain.event.DeliveryExecutionEvent;
+import com.logiflow.delivery.domain.event.DeliveryFailed;
+import com.logiflow.delivery.domain.event.DeliveryInterrupted;
+import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
@@ -16,6 +24,7 @@ import com.logiflow.delivery.domain.exception.delivery.DeliveryOwnershipExceptio
 import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
 import com.logiflow.delivery.domain.exception.event.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
+import com.logiflow.delivery.domain.model.enums.ExecutionStep;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
@@ -34,6 +43,8 @@ public final class Delivery {
 
     // Internal assignment commands do not accept an actor from the client.
     private static final String ASSIGNMENT_ACTOR = "assignment-service";
+    // A driver cannot interrupt a delivery or close it as failed.
+    private static final String EXECUTION_ACTOR = "execution-service";
 
     private final UUID id;
     private final String clientId;
@@ -46,6 +57,8 @@ public final class Delivery {
     private final DeliveryStatus status;
     private final DeliveryAssignment assignment;
     private final CancellationDetails cancellation;
+    private final ExecutionStep step;
+    private final boolean interrupted;
     private final int version;
     private final Instant createdAt;
     private final Instant updatedAt;
@@ -62,6 +75,8 @@ public final class Delivery {
             DeliveryStatus status,
             DeliveryAssignment assignment,
             CancellationDetails cancellation,
+            ExecutionStep step,
+            boolean interrupted,
             int version,
             Instant createdAt,
             Instant updatedAt
@@ -77,6 +92,8 @@ public final class Delivery {
         this.status = status;
         this.assignment = assignment;
         this.cancellation = cancellation;
+        this.step = step;
+        this.interrupted = interrupted;
         this.version = version;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -291,6 +308,8 @@ public final class Delivery {
                 DeliveryStatus.REQUESTED,
                 null,
                 null,
+                null,
+                false,
                 metadata.aggregateVersion(),
                 metadata.occurredAt(),
                 metadata.occurredAt()
@@ -328,27 +347,15 @@ public final class Delivery {
             return scheduled(metadata, reassigned.assignment());
         }
 
-        if (event instanceof DeliveryPickupStarted started) {
-            requireAssignedTo(started.assignment());
-            if (!assignment.driverId().toString().equals(metadata.actorId())) {
-                throw new IllegalArgumentException("Unexpected pickup actor");
-            }
-            return new Delivery(
-                    id, clientId, reference, pickup, destination, parcel, quoteId, price,
-                    DeliveryStatus.PICKING_UP, assignment, null,
-                    metadata.aggregateVersion(), createdAt, metadata.occurredAt()
-            );
+        if (event instanceof DeliveryExecutionEvent execution) {
+            return execute(execution);
         }
 
         if (event instanceof DeliveryCancelled cancelled) {
             requireCancellable();
             requireOwner(metadata.actorId());
             // The event stream retains prior assignments. A cancelled delivery has no active route.
-            return new Delivery(
-                    id, clientId, reference, pickup, destination, parcel, quoteId, price,
-                    DeliveryStatus.CANCELLED, null, cancelled.cancellation(),
-                    metadata.aggregateVersion(), createdAt, metadata.occurredAt()
-            );
+            return next(metadata, DeliveryStatus.CANCELLED, null, cancelled.cancellation(), null, false);
         }
 
         throw new InvalidDeliveryStateException("Delivery has already been created");
@@ -358,9 +365,74 @@ public final class Delivery {
         if (!ASSIGNMENT_ACTOR.equals(metadata.actorId())) {
             throw new IllegalArgumentException("Unexpected assignment actor");
         }
+        return next(metadata, DeliveryStatus.SCHEDULED, nextAssignment, null, null, false);
+    }
+
+    // Each step accepts only the step before it, so none can be skipped or repeated.
+    private Delivery execute(DeliveryExecutionEvent event) {
+        EventMetadata metadata = event.metadata();
+        if (!event.assignment().equals(assignment)) {
+            throw new InvalidDeliveryStateException("The delivery does not have this assignment");
+        }
+        boolean systemDecision = event instanceof DeliveryInterrupted || event instanceof DeliveryFailed;
+        String actor = systemDecision ? EXECUTION_ACTOR : assignment.driverId().toString();
+        if (!actor.equals(metadata.actorId())) {
+            throw new IllegalArgumentException("Unexpected execution actor");
+        }
+
+        if (event instanceof DeliveryPickupStarted) {
+            requireAssignedTo(event.assignment());
+            return executing(metadata, DeliveryStatus.PICKING_UP, ExecutionStep.PICKUP_STARTED);
+        }
+        if (event instanceof DeliveryPickupReached) {
+            requireStep(ExecutionStep.PICKUP_STARTED);
+            return executing(metadata, DeliveryStatus.PICKING_UP, ExecutionStep.PICKUP_REACHED);
+        }
+        if (event instanceof DeliveryCollected) {
+            requireStep(ExecutionStep.PICKUP_REACHED);
+            return executing(metadata, DeliveryStatus.IN_TRANSIT, ExecutionStep.COLLECTED);
+        }
+        if (event instanceof DeliveryDropOffStarted) {
+            requireStep(ExecutionStep.COLLECTED);
+            return executing(metadata, DeliveryStatus.IN_TRANSIT, ExecutionStep.DROP_OFF_STARTED);
+        }
+        if (event instanceof DeliveryDropOffReached) {
+            requireStep(ExecutionStep.DROP_OFF_STARTED);
+            return executing(metadata, DeliveryStatus.IN_TRANSIT, ExecutionStep.DROP_OFF_REACHED);
+        }
+        if (event instanceof DeliveryCompleted) {
+            requireStep(ExecutionStep.DROP_OFF_REACHED);
+            return next(metadata, DeliveryStatus.DELIVERED, null, null, null, false);
+        }
+        if (event instanceof DeliveryInterrupted) {
+            requireStep(step);
+            // The status and the driver in charge stay the same during the interruption.
+            return next(metadata, status, assignment, null, step, true);
+        }
+        // Once collected, the parcel must first be returned. That step comes with the returns (SDA-197).
+        if (status != DeliveryStatus.PICKING_UP) {
+            throw new InvalidDeliveryStateException("Only a delivery being picked up can fail");
+        }
+        return next(metadata, DeliveryStatus.FAILED, null, null, null, false);
+    }
+
+    private void requireStep(ExecutionStep expected) {
+        if (step == null || step != expected || interrupted) {
+            throw new InvalidDeliveryStateException("This step does not follow the current one");
+        }
+    }
+
+    private Delivery executing(EventMetadata metadata, DeliveryStatus nextStatus, ExecutionStep nextStep) {
+        return next(metadata, nextStatus, assignment, null, nextStep, false);
+    }
+
+    private Delivery next(
+            EventMetadata metadata, DeliveryStatus nextStatus, DeliveryAssignment nextAssignment,
+            CancellationDetails nextCancellation, ExecutionStep nextStep, boolean nextInterrupted
+    ) {
         return new Delivery(
                 id, clientId, reference, pickup, destination, parcel, quoteId, price,
-                DeliveryStatus.SCHEDULED, nextAssignment, null,
+                nextStatus, nextAssignment, nextCancellation, nextStep, nextInterrupted,
                 metadata.aggregateVersion(), createdAt, metadata.occurredAt()
         );
     }
@@ -450,7 +522,7 @@ public final class Delivery {
         return status;
     }
 
-    // Present only while scheduled or picking up.
+    // Present from the assignment until the delivery ends.
     public DeliveryAssignment assignment() {
         return assignment;
     }
@@ -458,6 +530,15 @@ public final class Delivery {
     // Null until the delivery is cancelled.
     public CancellationDetails cancellation() {
         return cancellation;
+    }
+
+    // Null before the departure and once the delivery has ended.
+    public ExecutionStep step() {
+        return step;
+    }
+
+    public boolean interrupted() {
+        return interrupted;
     }
 
     public int version() {

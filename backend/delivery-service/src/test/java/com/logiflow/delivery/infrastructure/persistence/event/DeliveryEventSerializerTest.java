@@ -2,15 +2,26 @@ package com.logiflow.delivery.infrastructure.persistence.event;
 
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
+import com.logiflow.delivery.domain.event.DeliveryCollected;
+import com.logiflow.delivery.domain.event.DeliveryCompleted;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryDropOffReached;
+import com.logiflow.delivery.domain.event.DeliveryDropOffStarted;
+import com.logiflow.delivery.domain.event.DeliveryEvent;
+import com.logiflow.delivery.domain.event.DeliveryFailed;
+import com.logiflow.delivery.domain.event.DeliveryInterrupted;
+import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
+import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static com.logiflow.delivery.DeliveryFixtures.*;
@@ -237,5 +248,45 @@ class DeliveryEventSerializerTest {
         assertEquals(event, serializer.deserialize(event.eventType(), event.metadata(), serializer.serialize(event)));
         assertThrows(IllegalArgumentException.class, () ->
                 serializer.deserialize(DeliveryPickupStarted.TYPE, metadata(3, 2), "{}"));
+    }
+
+    // Stored before EPIC-04. The new events must not change how these payloads are read.
+    @Test
+    void historyStoredBeforeTheExecutionStillReplays() {
+        String driver = "5d0c4f0e-3f0b-4a53-9d0e-0b8f5a4c7e21";
+        String route = "e3c9a7d4-51b8-4f06-9c2a-8d7b1f4e6a20";
+        String pair = "{\"driverId\":\"" + driver + "\",\"routeId\":\"" + route + "\"}";
+        UUID id = UUID.randomUUID();
+        var created = new DeliveryCreated(stored(id, 1, "client-001"), "client-001",
+                REFERENCE, PICKUP, DESTINATION, PARCEL, QUOTE_ID, PRICE);
+        var delivery = Delivery.rehydrate(List.of(
+                serializer.deserialize("DeliveryCreated", created.metadata(), serializer.serialize(created)),
+                serializer.deserialize("DeliveryAssigned", stored(id, 2, "assignment-service"), pair),
+                serializer.deserialize("DeliveryPickupStarted", stored(id, 3, driver), pair)));
+        assertEquals(DeliveryStatus.PICKING_UP, delivery.status());
+        assertEquals(UUID.fromString(driver), delivery.assignment().driverId());
+        assertEquals(3, delivery.version());
+    }
+
+    private static EventMetadata stored(UUID deliveryId, int version, String actor) {
+        return new EventMetadata(UUID.randomUUID(), deliveryId, version, 2,
+                Instant.parse("2026-12-09T10:00:00Z"), actor, UUID.randomUUID());
+    }
+
+    @Test
+    void executionStepsRoundTripUsingOnlyTheDriverAndRoute() {
+        var pair = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+        var last = metadata(8, 2);
+        for (DeliveryEvent event : List.of(new DeliveryPickupReached(last, pair), new DeliveryCollected(last, pair),
+                new DeliveryDropOffStarted(last, pair), new DeliveryDropOffReached(last, pair),
+                new DeliveryCompleted(last, pair), new DeliveryInterrupted(last, pair),
+                new DeliveryFailed(last, pair))) {
+            String payload = serializer.serialize(event);
+            assertEquals("""
+                    {"driverId":"%s","routeId":"%s"}""".formatted(pair.driverId(), pair.routeId()), payload);
+            assertEquals(event, serializer.deserialize(event.eventType(), last, payload));
+            assertThrows(IllegalArgumentException.class,
+                    () -> serializer.deserialize(event.eventType(), last, "{}"));
+        }
     }
 }

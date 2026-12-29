@@ -3,12 +3,14 @@ package com.logiflow.delivery.integration.cqrs;
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
 import com.logiflow.delivery.domain.command.StartPickup;
+import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.DriverContact;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.domain.repository.DeliveryQuoteStore;
 import com.logiflow.delivery.domain.repository.DriverContactStore;
 import com.logiflow.delivery.infrastructure.messaging.publisher.DeliveryEventPublisher;
+import com.logiflow.delivery.infrastructure.persistence.event.DeliveryEventSerializer;
 import com.logiflow.delivery.infrastructure.persistence.projection.DeliveryProjectionRebuild;
 
 import org.junit.jupiter.api.AfterEach;
@@ -369,6 +371,59 @@ abstract class DeliveryCqrsContract {
         mvc.perform(get(path + "/history").with(client)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.events[0].type").value("DeliveryPickupStarted"))
                 .andExpect(jsonPath("$.events[0].status").value("PICKING_UP"));
+    }
+
+    // The events are appended directly: the commands of the driver come with the next tickets.
+    private void execute(UUID id, DeliveryAssignment assignment, String... types) {
+        for (String type : types) {
+            boolean system = type.equals("DeliveryInterrupted") || type.equals("DeliveryFailed");
+            var metadata = new EventMetadata(UUID.randomUUID(), id,
+                    store.load(id).orElseThrow().version() + 1, EventMetadata.SCHEMA_VERSION, Instant.now(),
+                    system ? "execution-service" : assignment.driverId().toString(), UUID.randomUUID());
+            store.append(new DeliveryEventSerializer().deserialize(type, metadata,
+                    json.writeValueAsString(assignment)));
+        }
+    }
+
+    @Test
+    @Transactional
+    void anExecutedDeliveryMovesFromActiveToHistoryAndRebuildsIdentically() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id;
+        var assignment = assign(id);
+        execute(id, assignment, "DeliveryPickupStarted", "DeliveryPickupReached", "DeliveryCollected");
+        mvc.perform(get(path).with(client)).andExpect(jsonPath("$.status").value("IN_TRANSIT"))
+                .andExpect(jsonPath("$.assignment.driverId").value(assignment.driverId().toString()));
+        mvc.perform(get(BASE).with(client).param("tab", "ACTIVE")).andExpect(jsonPath("$.totalElements").value(1));
+
+        execute(id, assignment, "DeliveryDropOffStarted", "DeliveryDropOffReached", "DeliveryCompleted");
+        var detail = body(mvc.perform(get(path).with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DELIVERED")).andExpect(jsonPath("$.version").value(8)));
+        assertFalse(detail.has("assignment"));
+        mvc.perform(get(BASE).with(client).param("tab", "ACTIVE")).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(BASE).with(client).param("tab", "HISTORY")).andExpect(jsonPath("$.totalElements").value(1));
+        var history = body(mvc.perform(get(path + "/history").with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events.length()").value(8))
+                .andExpect(jsonPath("$.events[0].status").value("DELIVERED"))
+                .andExpect(jsonPath("$.events[3].status").value("IN_TRANSIT"))
+                .andExpect(jsonPath("$.events[4].status").value("PICKING_UP")));
+        replay.rebuild();
+        assertEquals(detail, body(mvc.perform(get(path).with(client))));
+        assertEquals(history, body(mvc.perform(get(path + "/history").with(client))));
+    }
+
+    @Test
+    @Transactional
+    void anInterruptedThenFailedPickupKeepsItsStepsInTheHistory() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        var assignment = assign(id);
+        execute(id, assignment, "DeliveryPickupStarted", "DeliveryInterrupted", "DeliveryFailed");
+        mvc.perform(get(BASE).with(client).param("tab", "HISTORY").param("statuses", "FAILED"))
+                .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get(BASE + "/" + id + "/history").with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events[0].status").value("FAILED"))
+                .andExpect(jsonPath("$.events[1].type").value("DeliveryInterrupted"))
+                .andExpect(jsonPath("$.events[1].status").value("PICKING_UP"));
     }
 
     @Test

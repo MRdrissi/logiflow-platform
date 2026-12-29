@@ -70,7 +70,7 @@ public final class DeliveryProjector {
                         UPDATED_AT = ?, CANCEL_REASON = ?, CANCEL_COMMENT = ?,
                         DRIVER_ID = ?, ROUTE_ID = ?
                     WHERE DELIVERY_ID = ? AND AGGREGATE_VERSION = ?
-                      AND STATUS IN ('REQUESTED', 'SCHEDULED') AND CLIENT_ID = ?
+                      AND STATUS IN ('REQUESTED', 'SCHEDULED', 'PICKING_UP', 'IN_TRANSIT') AND CLIENT_ID = ?
                     """, snapshot.status().name(), snapshot.version(),
                     snapshot.updatedAt().atOffset(ZoneOffset.UTC), reason, comment,
                     driver, route, id, version, snapshot.clientId());

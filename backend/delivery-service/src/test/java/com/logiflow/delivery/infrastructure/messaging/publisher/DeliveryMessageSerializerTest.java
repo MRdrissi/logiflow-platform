@@ -2,7 +2,10 @@ package com.logiflow.delivery.infrastructure.messaging.publisher;
 
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
+import com.logiflow.delivery.domain.event.DeliveryCollected;
+import com.logiflow.delivery.domain.event.DeliveryCompleted;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryFailed;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
@@ -14,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static com.logiflow.delivery.DeliveryFixtures.*;
@@ -152,5 +156,18 @@ class DeliveryMessageSerializerTest {
         assertEquals(JSON.readTree("""
                 {"driverId":"%s","routeId":"%s"}""".formatted(pair.driverId(), pair.routeId())),
                 envelope.payload());
+    }
+
+    @Test
+    void executionStepsPublishOnlyTheDriverAndRoute() {
+        var pair = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+        for (var event : List.of(new DeliveryCollected(metadata(8), pair), new DeliveryCompleted(metadata(8), pair),
+                new DeliveryFailed(metadata(8), pair))) {
+            var envelope = MessageEnvelope.parse(serializer.serialize(event));
+            assertEquals(event.eventType(), envelope.type());
+            assertEquals(JSON.readTree("""
+                    {"driverId":"%s","routeId":"%s"}""".formatted(pair.driverId(), pair.routeId())),
+                    envelope.payload());
+        }
     }
 }

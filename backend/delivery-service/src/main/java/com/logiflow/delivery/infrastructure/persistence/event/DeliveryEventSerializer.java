@@ -2,8 +2,16 @@ package com.logiflow.delivery.infrastructure.persistence.event;
 
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
+import com.logiflow.delivery.domain.event.DeliveryCollected;
+import com.logiflow.delivery.domain.event.DeliveryCompleted;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryDropOffReached;
+import com.logiflow.delivery.domain.event.DeliveryDropOffStarted;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
+import com.logiflow.delivery.domain.event.DeliveryExecutionEvent;
+import com.logiflow.delivery.domain.event.DeliveryFailed;
+import com.logiflow.delivery.domain.event.DeliveryInterrupted;
+import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
@@ -61,8 +69,8 @@ public class DeliveryEventSerializer {
                     previous.driverId(), previous.routeId(), current.driverId(), current.routeId()));
         }
 
-        if (event instanceof DeliveryPickupStarted started) {
-            var current = started.assignment();
+        if (event instanceof DeliveryExecutionEvent execution) {
+            var current = execution.assignment();
             return jsonMapper.writeValueAsString(new AssignedPayload(
                     current.driverId(), current.routeId()));
         }
@@ -103,6 +111,27 @@ public class DeliveryEventSerializer {
 
             case DeliveryPickupStarted.TYPE ->
                     new DeliveryPickupStarted(metadata, readAssignment(payload));
+
+            case DeliveryPickupReached.TYPE ->
+                    new DeliveryPickupReached(metadata, readAssignment(payload));
+
+            case DeliveryCollected.TYPE ->
+                    new DeliveryCollected(metadata, readAssignment(payload));
+
+            case DeliveryDropOffStarted.TYPE ->
+                    new DeliveryDropOffStarted(metadata, readAssignment(payload));
+
+            case DeliveryDropOffReached.TYPE ->
+                    new DeliveryDropOffReached(metadata, readAssignment(payload));
+
+            case DeliveryCompleted.TYPE ->
+                    new DeliveryCompleted(metadata, readAssignment(payload));
+
+            case DeliveryInterrupted.TYPE ->
+                    new DeliveryInterrupted(metadata, readAssignment(payload));
+
+            case DeliveryFailed.TYPE ->
+                    new DeliveryFailed(metadata, readAssignment(payload));
 
             case DeliveryReassigned.TYPE -> {
                 var data = read(payload, ReassignedPayload.class);

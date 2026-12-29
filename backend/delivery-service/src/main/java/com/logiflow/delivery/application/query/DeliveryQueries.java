@@ -2,7 +2,14 @@ package com.logiflow.delivery.application.query;
 
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
+import com.logiflow.delivery.domain.event.DeliveryCollected;
+import com.logiflow.delivery.domain.event.DeliveryCompleted;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryDropOffReached;
+import com.logiflow.delivery.domain.event.DeliveryDropOffStarted;
+import com.logiflow.delivery.domain.event.DeliveryFailed;
+import com.logiflow.delivery.domain.event.DeliveryInterrupted;
+import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
@@ -75,7 +82,7 @@ public class DeliveryQueries {
     }
 
     public History history(Reader reader, UUID id) {
-        // One read-model query enforces ownership and reads a consistent, newest-first timeline.
+        // One read-model query enforces ownership and reads a consistent timeline.
         String sql = """
                 SELECT t.EVENT_TYPE, t.AGGREGATE_VERSION, t.OCCURRED_AT
                 FROM DELIVERY_TIMELINE t
@@ -87,21 +94,29 @@ public class DeliveryQueries {
             sql += " AND d.CLIENT_ID = ?";
             args = new Object[]{id.toString(), reader.subject()};
         }
-        List<Step> steps = jdbc.query(sql + " ORDER BY t.AGGREGATE_VERSION DESC", (row, index) -> {
+        List<Step> steps = new ArrayList<>();
+        jdbc.query(sql + " ORDER BY t.AGGREGATE_VERSION", (row, index) -> {
             String type = row.getString("EVENT_TYPE");
             DeliveryStatus status = switch (type) {
                 case DeliveryCreated.TYPE -> DeliveryStatus.REQUESTED;
                 case DeliveryAssigned.TYPE, DeliveryReassigned.TYPE -> DeliveryStatus.SCHEDULED;
-                case DeliveryPickupStarted.TYPE -> DeliveryStatus.PICKING_UP;
+                case DeliveryPickupStarted.TYPE, DeliveryPickupReached.TYPE -> DeliveryStatus.PICKING_UP;
+                case DeliveryCollected.TYPE, DeliveryDropOffStarted.TYPE, DeliveryDropOffReached.TYPE ->
+                        DeliveryStatus.IN_TRANSIT;
+                // An interruption keeps the status of the step before it.
+                case DeliveryInterrupted.TYPE -> steps.get(steps.size() - 1).status();
+                case DeliveryCompleted.TYPE -> DeliveryStatus.DELIVERED;
+                case DeliveryFailed.TYPE -> DeliveryStatus.FAILED;
                 case DeliveryCancelled.TYPE -> DeliveryStatus.CANCELLED;
                 default -> throw new IllegalStateException("Unknown timeline event");
             };
-            return new Step(type, status, row.getInt("AGGREGATE_VERSION"),
-                    row.getObject("OCCURRED_AT", OffsetDateTime.class).toInstant());
+            return steps.add(new Step(type, status, row.getInt("AGGREGATE_VERSION"),
+                    row.getObject("OCCURRED_AT", OffsetDateTime.class).toInstant()));
         }, args);
         if (steps.isEmpty()) {
             throw new DeliveryNotFoundException(id);
         }
+        Collections.reverse(steps);
         return new History(id, List.copyOf(steps));
     }
 
@@ -126,8 +141,8 @@ public class DeliveryQueries {
             params.add(filter.driverId().toString());
         }
         switch (filter.tab()) {
-            case ACTIVE -> sql.append(" AND STATUS IN ('REQUESTED', 'SCHEDULED', 'PICKING_UP')");
-            case HISTORY -> sql.append(" AND STATUS = 'CANCELLED'");
+            case ACTIVE -> sql.append(" AND STATUS IN ('REQUESTED', 'SCHEDULED', 'PICKING_UP', 'IN_TRANSIT')");
+            case HISTORY -> sql.append(" AND STATUS IN ('DELIVERED', 'FAILED', 'CANCELLED')");
             case ALL -> { }
         }
         if (!filter.statuses().isEmpty()) {
