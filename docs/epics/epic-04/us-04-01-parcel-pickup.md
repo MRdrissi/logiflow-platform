@@ -45,3 +45,31 @@ Migration V10 of `driver-service` adds `MISSIONS.PICKUP_REQUESTED_AT`.
 
 - Close the stops when they are completed, and end the route after the last one. Until then, a driver who has left stays `BUSY` and cannot end the shift.
 - End the route too when a cancellation removes the last stops of a route already started.
+
+## ST-04-01-03 — One-time codes and SMS (SDA-186)
+
+`OneTimeCodes` in `delivery-service` is the shared component of the pickup and the drop-off. It has no route yet: SDA-187 sends the pickup code on arrival, SDA-188 checks it, and SDA-190 and SDA-191 do the same for the recipient.
+
+| Rule | Value | Source |
+| --- | --- | --- |
+| Format | Six digits, from a secure generator | SFD |
+| Validity | 10 minutes | SFD |
+| Errors before the code is blocked | 3 | SFD |
+| Resends of a code, for one delivery and one purpose | 3, at least 1 minute apart | Decided in SDA-186, constants of `OneTimeCode` |
+| Two codes of the same delivery | Always different | SFD |
+
+| Choice | Reason |
+| --- | --- |
+| Only a BCrypt hash is stored | Six digits are too few for a fast hash. The value exists only in the SMS. |
+| One row per delivery and purpose | A resend replaces it, so the previous code is lost at once. |
+| The SMS leaves after the commit | A rolled back command sends nothing. If the SMS fails, the driver asks for another one. |
+| A refused code is a result, not an exception | An exception would roll back the error count. |
+| The caller owns the transaction | The code is consumed together with the collection. |
+
+Migration V12 of `delivery-service` creates `ONE_TIME_CODES`.
+
+### Read a code during development
+
+The simulated SMS go to the local mailbox, Mailpit: open `http://localhost:8025`. They are never written to the logs. `SMS_SIMULATOR_URL` changes the address of the mailbox. EPIC-06 replaces the simulator with a real provider behind `SmsSender`.
+
+After the last resend is used or blocked, the driver must report an incident (US-04-03).

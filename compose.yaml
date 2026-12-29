@@ -84,6 +84,7 @@ services:
       ORACLE_DELIVERY_USERNAME: LOGIFLOW_DELIVERY
       ORACLE_DELIVERY_PASSWORD: ${ORACLE_DELIVERY_PASSWORD:?set ORACLE_DELIVERY_PASSWORD in .env}
       OPENROUTESERVICE_API_KEY: ${OPENROUTESERVICE_API_KEY:-}
+      SMS_SIMULATOR_URL: http://mailpit:8025
       KEYCLOAK_ISSUER_URI: "http://${KEYCLOAK_HOST:-localhost}:${KEYCLOAK_PORT:-6061}/realms/smartdelivery"
       KEYCLOAK_JWK_SET_URI: "http://keycloak:6061/realms/smartdelivery/protocol/openid-connect/certs"
     ports:
@@ -97,6 +98,8 @@ services:
         condition: service_healthy
       oracle-init:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
     healthcheck:
       test: [ "CMD", "curl", "-fsS", "http://localhost:6065/actuator/health" ]
       interval: 10s
@@ -227,7 +230,7 @@ services:
       retries: 12
       start_period: 60s
 
-  # Local mailbox: receives the invitations and never forwards them.
+  # Local mailbox: receives the invitations and the simulated SMS, and never forwards them.
   mailpit:
     image: axllent/mailpit:v1.35.1
     ports:
