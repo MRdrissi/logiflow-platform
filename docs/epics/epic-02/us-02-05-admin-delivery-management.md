@@ -131,6 +131,7 @@ npm test
 | `delivery-search-params.test.mjs` | URL criteria, dates and pages | 11 |
 | `delivery-format.test.mjs` | Labels, dates, prices and addresses | 9 |
 | `gateway-client.test.mjs` | Gateway errors, no token in messages | 7 |
+| `delivery-views.test.mjs` | Table, details and filters rendered to HTML, read only | 6 |
 | `mock-deliveries.test.mjs` | Mock data follows the contract | 2 |
 
 The CI runs them with lint, type checking and the build.

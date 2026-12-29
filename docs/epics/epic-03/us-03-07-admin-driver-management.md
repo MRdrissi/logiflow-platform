@@ -80,7 +80,7 @@ the Driver Service then check the role.
 
 ### Unit tests
 
-From `admin/`, `npm test` runs 119 tests. Those of the drivers:
+From `admin/`, `npm test` runs 125 tests. Those of the drivers:
 
 | File in `admin/tests/` | Scope | Tests |
 |---|---|---:|
