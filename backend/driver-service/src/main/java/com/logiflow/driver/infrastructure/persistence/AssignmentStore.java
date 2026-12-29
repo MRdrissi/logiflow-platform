@@ -92,11 +92,33 @@ public class AssignmentStore {
                 delivery.toString(), version);
     }
 
-    public void remember(UUID id, UUID correlation, DeliveryJob job) {
+    public record Pending(UUID correlation, DeliveryJob job) {}
+
+    public void remember(UUID id, UUID correlation, DeliveryJob job, Instant now) {
         jdbc.update("""
-                UPDATE ASSIGNMENT_REQUESTS SET STATE = 'PENDING', CORRELATION_ID = ?, JOB = JSON(?)
+                UPDATE ASSIGNMENT_REQUESTS SET STATE = 'PENDING', CORRELATION_ID = ?, JOB = JSON(?),
+                    WAITING_SINCE = ?, PICKUP_END_AT = ?
                 WHERE DELIVERY_ID = ?
-                """, correlation.toString(), JSON.writeValueAsString(job), id.toString());
+                """, correlation.toString(), JSON.writeValueAsString(job),
+                utc(now), utc(job.pickup().timeWindow().endAt()), id.toString());
+    }
+
+    // The earliest pickup first. Nothing is tried after the pickup window.
+    public List<UUID> waiting(Instant now) {
+        return jdbc.query("""
+                SELECT DELIVERY_ID FROM ASSIGNMENT_REQUESTS
+                WHERE STATE = 'PENDING' AND PICKUP_END_AT > ?
+                ORDER BY PICKUP_END_AT, DELIVERY_ID
+                """, (rs, n) -> UUID.fromString(rs.getString(1)), utc(now));
+    }
+
+    public Optional<Pending> pending(UUID id) {
+        return jdbc.query("""
+                SELECT CORRELATION_ID, JSON_SERIALIZE(JOB RETURNING CLOB) FROM ASSIGNMENT_REQUESTS
+                WHERE DELIVERY_ID = ? AND STATE = 'PENDING'
+                """, (rs, n) -> new Pending(UUID.fromString(rs.getString(1)),
+                        JSON.readValue(rs.getString(2), DeliveryJob.class)),
+                id.toString()).stream().findFirst();
     }
 
     public DeliveryJob job(UUID id) {

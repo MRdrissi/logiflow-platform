@@ -8,6 +8,10 @@ import {
 } from "@/lib/auth/session";
 
 import {
+    UnassignedDeliveries,
+} from "@/components/deliveries/unassigned-deliveries";
+
+import {
     LoadingState,
 } from "@/components/ui/loading-state";
 
@@ -23,6 +27,12 @@ async function DashboardHomeContent() {
             <p className="mt-2 text-muted">
                 Manage and monitor delivery operations.
             </p>
+
+            <Suspense
+                fallback={<LoadingState message="Loading alerts..." />}
+            >
+                <UnassignedDeliveries />
+            </Suspense>
 
             <div className="surface-card mt-8">
                 <Package

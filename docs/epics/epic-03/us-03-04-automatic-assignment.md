@@ -6,7 +6,7 @@ The delivery service owns the delivery lifecycle. V8 projects assignment IDs and
 
 1. The driver subscriber locks a request by delivery ID. It registers the event ID and buffers gaps by version. A replay cannot propose work twice, including a new message ID for an old version.
 2. For a new job it reads candidates under the same driver locks as shift commands. The active account must be AVAILABLE or BUSY. For now the pickup city must match the depot city in Morocco, ignoring case and accents.
-3. The selector reserves a time window and publishes a proposal in the dequeue transaction. A pending job with no compatible candidate remains available for SDA-151. No assignment appears in the driver API yet.
+3. The selector reserves a time window and publishes a proposal in the dequeue transaction. A pending job with no compatible candidate stays pending and is tried again. No assignment appears in the driver API yet.
 4. The delivery subscriber checks the aggregate version, appends the assignment, updates its projection and publishes the result atomically. A cancellation that already won prevents the append.
 5. A committed assignment inserts one ASSIGNED row in MISSIONS while the delivery becomes SCHEDULED. Reassignment sets REASSIGNED and REMOVED_AT on the old row and inserts the replacement in one transaction. Cancellation sets CANCELLED and REMOVED_AT. Both changes preserve the original mission, route reference, timestamps and acknowledgement, and delete the stops of the mission.
 
@@ -56,9 +56,25 @@ The client can cancel until the driver leaves for the pickup. The Delivery aggre
 - After the departure, nothing is inserted before that pickup.
 - EPIC-04 must call the command, wait for the answer of the delivery service before showing the departure, check the shift, the acknowledgement and the rank, and add PICKING_UP to the mobile and admin applications.
 
+## No driver available (SDA-151)
+
+AssignmentRetry tries every pending delivery again each minute (`logiflow.assignment.retry-interval`), the earliest pickup first. It uses the same locks and rules as the first attempt, in one transaction for each delivery.
+
+| Situation | Result |
+|---|---|
+| A driver becomes compatible | The delivery is proposed at the next attempt |
+| The client cancels first | The delivery is no longer tried |
+| The pickup window closes | The attempts stop and the alert shows a missed pickup for seven days |
+| A proposal has no answer | The alert appears once the delivery has waited for five minutes |
+
+- V9 adds WAITING_SINCE and PICKUP_END_AT to ASSIGNMENT_REQUESTS.
+- The administrator sees the alert on the dashboard home, from `GET /api/drivers/unassigned-deliveries`. The page shows the state at its last load. There is no email or push notification.
+- Known road distances stay in memory, so waiting deliveries do not use up the openrouteservice quota.
+- A missed pickup stays Pending for the client, who can cancel it. No status of the contract covers this case.
+
 ## Remaining scope
 
-SDA-151 adds automatic retry and alerts. Stalled proposals after permanent messaging failures require operational review.
+A proposal without an answer after a permanent messaging failure is visible in the alert, but still needs an operator.
 
 ## Activation and verification
 

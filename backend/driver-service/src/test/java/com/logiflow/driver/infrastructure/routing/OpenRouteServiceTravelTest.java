@@ -87,6 +87,24 @@ class OpenRouteServiceTravelTest {
         assertEquals(new Leg(7, 2250), legs.between(SALE, RABAT));
     }
 
+    @Test
+    void aNewAttemptAsksTheProviderOnlyForUnknownRoads() {
+        var travel = travel("test-key");
+        travel.estimate(List.of(RABAT, SALE));
+        assertEquals(new Leg(7, 2250), travel.estimate(List.of(SALE, RABAT)).between(SALE, RABAT));
+        assertEquals(1, requests.size());
+    }
+
+    @Test
+    void aFailureIsNotRemembered() {
+        var travel = travel("test-key");
+        status = 500;
+        travel.estimate(List.of(RABAT, SALE));
+        status = 200;
+        assertEquals(new Leg(7, 2250), travel.estimate(List.of(RABAT, SALE)).between(SALE, RABAT));
+        assertEquals(2, requests.size());
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "403|{}", "429|{}", "500|{}", "200|{}", "200|not json", "200|''"})

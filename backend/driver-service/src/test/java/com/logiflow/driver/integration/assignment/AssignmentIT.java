@@ -2,18 +2,22 @@ package com.logiflow.driver.integration.assignment;
 
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.Vehicle;
+import com.logiflow.driver.domain.model.assignment.UnassignedDelivery;
 import com.logiflow.driver.domain.model.enums.VehicleType;
 import com.logiflow.driver.domain.model.mission.MissionStatus;
 import com.logiflow.driver.domain.model.route.Route;
 import com.logiflow.driver.domain.model.route.StopType;
 import com.logiflow.driver.domain.repository.DepotStore;
 import com.logiflow.driver.domain.repository.DriverStore;
+import com.logiflow.driver.domain.repository.assignment.UnassignedDeliveryStore;
 import com.logiflow.driver.domain.repository.mission.MissionStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
 import com.logiflow.driver.domain.service.assignment.DeliveryJob;
 import com.logiflow.driver.domain.service.assignment.DriverSelection;
 import com.logiflow.driver.infrastructure.messaging.AssignmentPublisher;
 import com.logiflow.driver.infrastructure.messaging.DeliveryEnvelope;
+import com.logiflow.driver.infrastructure.messaging.assignment.AssignmentProposer;
+import com.logiflow.driver.infrastructure.messaging.assignment.AssignmentRetry;
 import com.logiflow.driver.infrastructure.messaging.consumer.DeliveryAssignmentHandler;
 import com.logiflow.driver.infrastructure.persistence.AssignmentStore;
 
@@ -24,15 +28,18 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.logiflow.driver.DriverFixtures.*;
@@ -40,7 +47,7 @@ import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-// Oracle through V7. No live dequeue/commit and no routing provider, one isolated depot, rolled back after every test.
+// Oracle through V9. No live dequeue/commit and no routing provider, one isolated depot, rolled back after every test.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "eureka.client.enabled=false", "logiflow.assignment.enabled=false",
         "routing.openrouteservice.api-key="
@@ -54,6 +61,8 @@ class AssignmentIT {
     @Autowired RouteStore routes;
     @Autowired DepotStore depots;
     @Autowired JdbcTemplate jdbc;
+    @Autowired UnassignedDeliveryStore unassigned;
+    @Autowired TransactionOperations transactions;
 
     private final AssignmentPublisher publisher = mock(AssignmentPublisher.class);
     private final UUID delivery = randomUUID();
@@ -68,8 +77,20 @@ class AssignmentIT {
                 INSERT INTO DEPOTS (CODE, NAME, CITY, LATITUDE, LONGITUDE)
                 VALUES (?, 'Test depot', ?, 34.0209, -6.8416)
                 """, city, city);
-        handler = new DeliveryAssignmentHandler(assignments, selection, publisher,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+        handler = new DeliveryAssignmentHandler(assignments, proposer(NOW), Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private AssignmentProposer proposer(Instant now) {
+        return new AssignmentProposer(assignments, selection, publisher, Clock.fixed(now, ZoneOffset.UTC));
+    }
+
+    private void retryAt(Instant now) {
+        new AssignmentRetry(assignments, proposer(now), transactions,
+                Clock.fixed(now, ZoneOffset.UTC)).retryAll();
+    }
+
+    private Optional<UnassignedDelivery> alertAt(Instant now) {
+        return unassigned.findAll(now).stream().filter(d -> d.deliveryId().equals(delivery)).findFirst();
     }
 
     private UUID driver() {
@@ -247,7 +268,7 @@ class AssignmentIT {
         var earlier = randomUUID();
         assignments.lock(earlier);
         assignments.remember(earlier, correlation, new DeliveryJob(MISSION.reference(), MISSION.pickup(),
-                MISSION.destination(), new DeliveryJob.Load("DOCUMENTS", BigDecimal.ONE, false, BigDecimal.ONE)));
+                MISSION.destination(), new DeliveryJob.Load("DOCUMENTS", BigDecimal.ONE, false, BigDecimal.ONE)), NOW);
         assignments.confirm(earlier, driver, UUID.fromString(routeId), NOW);
         var stops = routes.find(driver, reference).orElseThrow().stops();
         assertEquals(delivery, stops.get(0).deliveryId());
@@ -306,6 +327,48 @@ class AssignmentIT {
         handler.handle(created());
         assertEquals("PENDING", state());
         verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void aWaitingDeliveryIsProposedOnceADriverStartsAShift() {
+        handler.handle(created());
+        assertEquals(new UnassignedDelivery(delivery, MISSION.reference(), city,
+                MISSION.pickup().timeWindow(), NOW, false), alertAt(NOW).orElseThrow());
+        retryAt(NOW.plusSeconds(60));
+        assertEquals("PENDING", state());
+
+        var driver = driver();
+        var later = NOW.plusSeconds(120);
+        retryAt(later);
+        retryAt(later.plusSeconds(60));
+        verify(publisher, times(1)).propose(eq(delivery), eq(correlation), eq(driver), any(), eq(later));
+        assertEquals("PROPOSED", state());
+        // A proposal without an answer becomes an alert again.
+        assertTrue(alertAt(later).isEmpty());
+        assertTrue(alertAt(NOW.plusSeconds(301)).isPresent());
+    }
+
+    @Test
+    void theSystemStopsTryingWhenThePickupWindowCloses() {
+        handler.handle(created());
+        driver();
+        var closed = MISSION.pickup().timeWindow().endAt();
+        retryAt(closed);
+        verifyNoInteractions(publisher);
+        assertTrue(alertAt(closed).orElseThrow().pickupMissed());
+        assertTrue(alertAt(closed.plus(Duration.ofDays(7))).isEmpty());
+        handler.handle(event("DeliveryCancelled", 2, Map.of("reason", "OTHER")));
+        assertTrue(alertAt(closed).isEmpty());
+    }
+
+    // V9 fills the new column of the older requests with this expression.
+    @Test
+    void theMigrationReadsTheSamePickupEnd() {
+        handler.handle(created());
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM ASSIGNMENT_REQUESTS WHERE DELIVERY_ID = ? AND PICKUP_END_AT =
+                    JSON_VALUE(JOB, '$.pickup.timeWindow.endAt' RETURNING TIMESTAMP WITH TIME ZONE)
+                """, Integer.class, delivery.toString()));
     }
 
     @Test

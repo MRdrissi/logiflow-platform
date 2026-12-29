@@ -1,8 +1,7 @@
 package com.logiflow.driver.infrastructure.messaging.consumer;
 
-import com.logiflow.driver.domain.service.assignment.DriverSelection;
-import com.logiflow.driver.infrastructure.messaging.AssignmentPublisher;
 import com.logiflow.driver.infrastructure.messaging.DeliveryEnvelope;
+import com.logiflow.driver.infrastructure.messaging.assignment.AssignmentProposer;
 import com.logiflow.driver.infrastructure.persistence.AssignmentStore;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -17,15 +16,12 @@ import static com.logiflow.driver.infrastructure.messaging.consumer.DeliveryMess
 @ConditionalOnProperty(name = "logiflow.assignment.enabled", havingValue = "true")
 public class DeliveryAssignmentHandler implements MessageHandler {
     private final AssignmentStore store;
-    private final DriverSelection strategy;
-    private final AssignmentPublisher publisher;
+    private final AssignmentProposer proposer;
     private final Clock clock;
 
-    public DeliveryAssignmentHandler(AssignmentStore store, DriverSelection strategy,
-                                     AssignmentPublisher publisher, Clock clock) {
+    public DeliveryAssignmentHandler(AssignmentStore store, AssignmentProposer proposer, Clock clock) {
         this.store = store;
-        this.strategy = strategy;
-        this.publisher = publisher;
+        this.proposer = proposer;
         this.clock = clock;
     }
 
@@ -79,15 +75,10 @@ public class DeliveryAssignmentHandler implements MessageHandler {
 
     private void propose(DeliveryEnvelope event, UUID delivery) {
         var job = DeliveryMessages.job(event);
-        store.remember(delivery, event.correlationId(), job);
-        if (store.hasFuture(delivery)) return;
-
-        var candidates = store.candidates(job);
-        var now = clock.instant();
-        strategy.select(job, candidates, now).ifPresent(driver -> {
-            var route = store.route(driver, job.routeDate(), null);
-            store.reserve(delivery, route.id());
-            publisher.propose(delivery, event.correlationId(), driver, route.id(), now);
-        });
+        store.remember(delivery, event.correlationId(), job, clock.instant());
+        // Without a driver, the delivery stays pending and AssignmentRetry tries again.
+        if (!store.hasFuture(delivery)) {
+            proposer.propose(delivery, event.correlationId(), job);
+        }
     }
 }

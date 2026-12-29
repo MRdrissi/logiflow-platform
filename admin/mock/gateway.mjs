@@ -118,6 +118,21 @@ function listDrivers(params) {
     return paginate(matches, params);
 }
 
+/** The first pending deliveries: one still waiting, one missed. */
+function listUnassignedDeliveries() {
+    return deliveries
+        .filter(({ status }) => status === "REQUESTED")
+        .slice(0, 2)
+        .map(({ id, reference, pickup, createdAt }, index) => ({
+            deliveryId: id,
+            reference,
+            pickupCity: pickup.address.city,
+            pickupWindow: pickup.timeWindow,
+            waitingSince: createdAt,
+            pickupMissed: index === 1,
+        }));
+}
+
 const NOT_FOUND = { status: 404, code: "DELIVERY_NOT_FOUND" };
 
 function history({ id, status, createdAt, updatedAt }) {
@@ -168,6 +183,8 @@ function read(pathname, params) {
             return listDrivers(params);
         case "/api/drivers/depots":
             return depots;
+        case "/api/drivers/unassigned-deliveries":
+            return listUnassignedDeliveries();
         default:
             return pathname.startsWith("/api/drivers/")
                 ? readDriver(pathname)

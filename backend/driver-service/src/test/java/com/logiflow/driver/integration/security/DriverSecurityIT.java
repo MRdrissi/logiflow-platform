@@ -170,6 +170,8 @@ class DriverSecurityIT {
             "/api/drivers, CLIENT",
             "/api/drivers/5d0c4f0e-3f0b-4a53-9d0e-0b8f5a4c7e21, DRIVER",
             "/api/drivers/5d0c4f0e-3f0b-4a53-9d0e-0b8f5a4c7e21, CLIENT",
+            "/api/drivers/unassigned-deliveries, DRIVER",
+            "/api/drivers/unassigned-deliveries, CLIENT",
             "/api/drivers/me, ADMIN",
             "/api/drivers/me, CLIENT",
             "/api/drivers/me/shift/start, ADMIN",
