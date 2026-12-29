@@ -26,7 +26,7 @@ Both scripts are in [tests/e2e/](../../../tests/e2e/README.md) and run in the CI
 | The CI passes | [Run of 29 December 2026](https://github.com/MRdrissi/logiflow-platform/actions/runs/52596215876) | PASS |
 | Real distances of openrouteservice in a quote and in a route | Local platform, 29 December 2026 | PASS |
 | Demonstration played with the screens | | TO BE REPORTED by the operator |
-| Review by the second contributor | | TO DO |
+| Review by the second contributor | Reported by the operator, 29 December 2026 | PASS |
 
 ## 3. Behavior After an Incident
 
