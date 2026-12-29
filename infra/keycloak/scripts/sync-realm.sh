@@ -31,6 +31,11 @@ if [[ ! "${NEXTJS_ADMIN_CLIENT_SECRET:-}" =~ ^[A-Za-z0-9_-]{32,}$ ]]; then
     exit 1
 fi
 
+if [[ ! "${DRIVER_SERVICE_CLIENT_SECRET:-}" =~ ^[A-Za-z0-9_-]{32,}$ ]]; then
+    echo "Missing or invalid variable: DRIVER_SERVICE_CLIENT_SECRET" >&2
+    exit 1
+fi
+
 umask 077
 CONFIG_DIR=$(mktemp -d)
 CONFIG_FILE="${CONFIG_DIR}/kcadm.config"
@@ -58,6 +63,13 @@ echo "Configuring LogiFlow login theme"
 "$KCADM" update "realms/${REALM}" \
     -s displayName=LogiFlow \
     -s loginTheme=logiflow \
+    --config "$CONFIG_FILE"
+
+echo "Configuring invitation emails"
+
+# Local mailbox only: Mailpit never forwards the messages.
+"$KCADM" update "realms/${REALM}" \
+    -s 'smtpServer={"host":"mailpit","port":"1025","from":"no-reply@logiflow.test","fromDisplayName":"LogiFlow","auth":"false","ssl":"false","starttls":"false"}' \
     --config "$CONFIG_FILE"
 
 echo "Synchronizing Flutter Web redirect URIs"
@@ -104,10 +116,54 @@ printf '{"secret":"%s"}\n' "$NEXTJS_ADMIN_CLIENT_SECRET" |
         -f - \
         --config "$CONFIG_FILE"
 
+echo "Synchronizing driver-service service account"
+
+DRIVER_SERVICE_ID=$("$KCADM" get clients \
+    -r "$REALM" \
+    -q clientId=driver-service \
+    --fields id \
+    --format csv \
+    --noquotes \
+    --config "$CONFIG_FILE")
+
+if [[ -z "$DRIVER_SERVICE_ID" || "$DRIVER_SERVICE_ID" == *$'\n'* ]]; then
+    echo "Unable to identify driver-service client" >&2
+    exit 1
+fi
+
+printf '{"secret":"%s"}\n' "$DRIVER_SERVICE_CLIENT_SECRET" |
+    "$KCADM" update "clients/${DRIVER_SERVICE_ID}" \
+        -r "$REALM" \
+        -m \
+        -f - \
+        --config "$CONFIG_FILE"
+
+DRIVER_SERVICE_ACCOUNT_ID=$("$KCADM" get \
+    "clients/${DRIVER_SERVICE_ID}/service-account-user" \
+    -r "$REALM" \
+    --fields id \
+    --format csv \
+    --noquotes \
+    --config "$CONFIG_FILE")
+
+if [[ -z "$DRIVER_SERVICE_ACCOUNT_ID" || "$DRIVER_SERVICE_ACCOUNT_ID" == *$'\n'* ]]; then
+    echo "Unable to identify driver-service service account" >&2
+    exit 1
+fi
+
+# manage-users only: no access to the realm or client configuration.
+"$KCADM" add-roles \
+    -r "$REALM" \
+    --uid "$DRIVER_SERVICE_ACCOUNT_ID" \
+    --cclientid realm-management \
+    --rolename manage-users \
+    --config "$CONFIG_FILE"
+
 # Synchronize the shared API audience client scope.
 echo "Synchronizing API audience client scope"
 
-find_audience_scope() {
+find_client_scope() {
+    local expected="$1"
     local scopes
     local id
     local name
@@ -120,7 +176,7 @@ find_audience_scope() {
         --config "$CONFIG_FILE") || return 1
 
     while IFS=, read -r id name; do
-        if [[ "$name" == "$AUDIENCE_SCOPE" ]]; then
+        if [[ "$name" == "$expected" ]]; then
             printf '%s\n' "$id"
         fi
     done <<< "$scopes"
@@ -128,7 +184,7 @@ find_audience_scope() {
     return 0
 }
 
-scope_id=$(find_audience_scope)
+scope_id=$(find_client_scope "$AUDIENCE_SCOPE")
 
 if [[ -z "$scope_id" ]]; then
     "$KCADM" create client-scopes \
@@ -136,7 +192,7 @@ if [[ -z "$scope_id" ]]; then
         -f "$AUDIENCE_SCOPE_FILE" \
         --config "$CONFIG_FILE"
 
-    scope_id=$(find_audience_scope)
+    scope_id=$(find_client_scope "$AUDIENCE_SCOPE")
 
     echo "Client scope created: ${AUDIENCE_SCOPE}"
 else
@@ -172,6 +228,22 @@ do
 
     echo "Audience scope assigned to: ${client}"
 done
+
+# Keycloak 26.8.2 refuses Admin API tokens without this built-in scope.
+admin_api_scope_id=$(find_client_scope kc-admin-api)
+
+if [[ -z "$admin_api_scope_id" || "$admin_api_scope_id" == *$'\n'* ]]; then
+    echo "Unable to identify kc-admin-api client scope" >&2
+    exit 1
+fi
+
+"$KCADM" update \
+    "clients/${DRIVER_SERVICE_ID}/default-client-scopes/${admin_api_scope_id}" \
+    -r "$REALM" \
+    -n \
+    --config "$CONFIG_FILE"
+
+echo "Admin API scope assigned to: driver-service"
 
 initialize_password() {
     local username="$1"

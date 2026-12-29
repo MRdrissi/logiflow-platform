@@ -1,6 +1,23 @@
 import 'delivery_draft.dart';
 
-enum DeliveryStatus { requested, cancelled }
+enum DeliveryStatus {
+  requested('REQUESTED', 'Pending'),
+  scheduled('SCHEDULED', 'Scheduled'),
+  pickingUp('PICKING_UP', 'Picking up'),
+  cancelled('CANCELLED', 'Cancelled');
+
+  const DeliveryStatus(this.code, this.label);
+  final String code;
+  final String label;
+
+  bool get isActive => this != cancelled;
+
+  /// CLI-05. A driver can be contacted from the assignment.
+  bool get hasDriver => this == scheduled || this == pickingUp;
+
+  /// CLI-07. The departure to the pickup ends the right to cancel.
+  bool get isCancellable => this == requested || this == scheduled;
+}
 
 enum CancellationReason {
   noLongerNeeded('NO_LONGER_NEEDED'),
@@ -39,7 +56,10 @@ String requireId(String id) {
 }
 
 DeliveryStatus _status(String value) =>
-    DeliveryStatus.values.byName(value.toLowerCase());
+    DeliveryStatus.values.firstWhere(
+      (status) => status.code == value,
+      orElse: () => throw const FormatException('Invalid delivery status'),
+    );
 
 DateTime? _instant(String? value) => value == null ? null : parseInstant(value);
 
@@ -82,6 +102,18 @@ class CancellationDetails {
       comment = json['comment'] as String?;
 }
 
+/// Contact of the driver in charge. The server decides when it is visible.
+class AssignedDriver {
+  final String name;
+  final String phoneNumber;
+  final String vehicle;
+
+  AssignedDriver.fromJson(Json json)
+    : name = json['name'] as String,
+      phoneNumber = json['phoneNumber'] as String,
+      vehicle = json['vehicle'] as String;
+}
+
 class Delivery {
   final String id;
   final String reference;
@@ -93,11 +125,12 @@ class Delivery {
   final Parcel? parcel;
   final MadPrice? price;
   final CancellationDetails? cancellation;
+  final AssignedDriver? driver;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
   bool get canCancel =>
-      status == DeliveryStatus.requested && (version ?? 0) > 0;
+      status.isCancellable && (version ?? 0) > 0;
 
   Delivery.fromJson(Json json)
     : id = requireId(json['id'] as String),
@@ -129,6 +162,11 @@ class Delivery {
         json['cancellation'],
         CancellationDetails.fromJson,
         requiredFields: const ['reason'],
+      ),
+      driver = _optional(
+        json['driver'],
+        AssignedDriver.fromJson,
+        requiredFields: const ['name', 'phoneNumber', 'vehicle'],
       ),
       createdAt = _instant(json['createdAt'] as String?),
       updatedAt = _instant(json['updatedAt'] as String?);

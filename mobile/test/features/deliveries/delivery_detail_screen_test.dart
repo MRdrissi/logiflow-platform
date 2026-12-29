@@ -45,8 +45,11 @@ class _Repository extends Fake implements DeliveryRepository {
       'events': [
         if (inconsistent)
           {'type': 'DeliveryCancelled', 'status': 'CANCELLED', 'version': 1}
-        else
+        else ...[
+          if (current.status == DeliveryStatus.scheduled)
+            {'type': 'DeliveryAssigned', 'status': 'SCHEDULED', 'version': 2},
           (v2.history['events'] as List).last,
+        ],
       ],
     });
   }
@@ -124,7 +127,8 @@ void main() {
       expect(find.text(text), findsOneWidget, reason: text);
     }
     expect(find.text('Track delivery'), findsNothing);
-    expect(find.text('Contact driver'), findsNothing);
+    expect(find.byTooltip('Contact driver'), findsNothing);
+    expect(find.text('Not assigned yet'), findsOneWidget);
     expect(find.textContaining(v2.id), findsNothing);
     expect(find.text('Signed documents'), findsNothing);
     await _tap(tester, 'Package information');
@@ -135,6 +139,21 @@ void main() {
     await _tap(tester, 'Pickup information');
     expect(find.text('Sender: Amal Test'), findsNothing);
     expect(repository.reads, hasLength(2));
+  });
+
+  testWidgets('Scheduled allows contact and cancellation, never tracking', (
+    tester,
+  ) async {
+    final repository = _Repository()..current = Delivery.fromJson(v2.scheduled);
+    await _open(tester, repository, onCancel: (_) async => true);
+    expect(find.text('Scheduled'), findsOneWidget);
+    expect(find.text('Youssef A.'), findsOneWidget);
+    expect(find.byTooltip('Contact driver'), findsOneWidget);
+    expect(find.text('Cancel delivery'), findsOneWidget);
+    expect(find.text('Track delivery'), findsNothing);
+    await _tap(tester, 'Delivery timeline');
+    expect(find.text('Driver assigned.'), findsOneWidget);
+    expect(find.text('Delivery request created.'), findsOneWidget);
   });
 
   testWidgets('A pickup crossing midnight shows both local dates', (
@@ -169,6 +188,7 @@ void main() {
     final repository = _Repository()..current = Delivery.fromJson(v2.cancelled);
     await _open(tester, repository, onCancel: (_) async => true);
     expect(find.text('Cancelled'), findsOneWidget);
+    expect(find.text('Assigned driver'), findsNothing);
     expect(find.text('Reason: Other'), findsOneWidget);
     expect(find.text('The recipient is unavailable.'), findsOneWidget);
     expect(find.text('Cancel delivery'), findsNothing);

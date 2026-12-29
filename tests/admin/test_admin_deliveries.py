@@ -311,9 +311,11 @@ def create_deliveries(metadata, run_id):
 
 class Page:
 
+    path = DELIVERIES
+
     def __init__(self, browser, **params):
         query = "?" + urlencode(params, doseq=True) if params else ""
-        self.url, self.source = browser.open(ADMIN + DELIVERIES + query)
+        self.url, self.source = browser.open(ADMIN + self.path + query)
 
         visible = re.sub(
             r"<script\b.*?</script>|<style\b.*?</style>|<!--.*?-->",
@@ -339,7 +341,7 @@ class Page:
 
         target = urlparse(self.url)
 
-        if target.path == DELIVERIES:
+        if target.path == self.path:
             return None
 
         return target.path + (f"?{target.query}" if target.query else "")

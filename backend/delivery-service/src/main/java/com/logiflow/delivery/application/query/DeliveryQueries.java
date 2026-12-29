@@ -1,14 +1,23 @@
 package com.logiflow.delivery.application.query;
 
-import com.logiflow.delivery.domain.exception.DeliveryNotFoundException;
+import com.logiflow.delivery.domain.event.DeliveryAssigned;
+import com.logiflow.delivery.domain.event.DeliveryCancelled;
+import com.logiflow.delivery.domain.event.DeliveryCreated;
+import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
+import com.logiflow.delivery.domain.event.DeliveryReassigned;
+import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
-import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
+import com.logiflow.delivery.dto.AssignedDriver;
 import com.logiflow.delivery.dto.DeliveryView;
+
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +36,14 @@ import java.util.UUID;
 @Service
 public class DeliveryQueries {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    // DRIVER_ID is null in every state where nobody may contact the driver.
+    private static final String COLUMNS =
+            "SELECT d.*, c.FIRST_NAME, c.LAST_NAME, c.PHONE_NUMBER, c.VEHICLE_BRAND, c.VEHICLE_MODEL";
+    private static final String TABLES = """
+             FROM DELIVERY_READ_MODEL d
+            LEFT JOIN DRIVER_CONTACTS c ON c.DRIVER_ID = d.DRIVER_ID
+            """;
+
     private final JdbcTemplate jdbc;
 
     public DeliveryQueries(JdbcTemplate jdbc) {
@@ -46,26 +63,46 @@ public class DeliveryQueries {
     public record History(UUID deliveryId, List<Step> events) {}
 
     public DeliveryView detail(Reader reader, UUID id) {
-        String sql = "SELECT * FROM DELIVERY_READ_MODEL WHERE DELIVERY_ID = ?";
+        String sql = COLUMNS + TABLES + " WHERE d.DELIVERY_ID = ?";
         Object[] args = {id.toString()};
         if (!reader.admin()) {
-            sql += " AND CLIENT_ID = ?";
+            sql += " AND d.CLIENT_ID = ?";
             args = new Object[]{id.toString(), reader.subject()};
         }
-        return jdbc.query(sql, DeliveryQueries::map, args).stream().findFirst()
+        return jdbc.query(sql, (row, index) -> mapWithDriver(row, index, reader.admin()), args)
+                .stream().findFirst()
                 .orElseThrow(() -> new DeliveryNotFoundException(id));
     }
 
     public History history(Reader reader, UUID id) {
-        // EPIC-02 has only two completed steps. No event envelopes leave the store.
-        DeliveryView view = detail(reader, id);
-        Step created = new Step("DeliveryCreated", DeliveryStatus.REQUESTED, 1, view.createdAt());
-        if (view.status() == DeliveryStatus.REQUESTED) {
-            return new History(id, List.of(created));
+        // One read-model query enforces ownership and reads a consistent, newest-first timeline.
+        String sql = """
+                SELECT t.EVENT_TYPE, t.AGGREGATE_VERSION, t.OCCURRED_AT
+                FROM DELIVERY_TIMELINE t
+                JOIN DELIVERY_READ_MODEL d ON d.DELIVERY_ID = t.DELIVERY_ID
+                WHERE d.DELIVERY_ID = ?
+                """;
+        Object[] args = {id.toString()};
+        if (!reader.admin()) {
+            sql += " AND d.CLIENT_ID = ?";
+            args = new Object[]{id.toString(), reader.subject()};
         }
-        Step cancelled = new Step("DeliveryCancelled", DeliveryStatus.CANCELLED,
-                view.version(), view.updatedAt());
-        return new History(id, List.of(cancelled, created));
+        List<Step> steps = jdbc.query(sql + " ORDER BY t.AGGREGATE_VERSION DESC", (row, index) -> {
+            String type = row.getString("EVENT_TYPE");
+            DeliveryStatus status = switch (type) {
+                case DeliveryCreated.TYPE -> DeliveryStatus.REQUESTED;
+                case DeliveryAssigned.TYPE, DeliveryReassigned.TYPE -> DeliveryStatus.SCHEDULED;
+                case DeliveryPickupStarted.TYPE -> DeliveryStatus.PICKING_UP;
+                case DeliveryCancelled.TYPE -> DeliveryStatus.CANCELLED;
+                default -> throw new IllegalStateException("Unknown timeline event");
+            };
+            return new Step(type, status, row.getInt("AGGREGATE_VERSION"),
+                    row.getObject("OCCURRED_AT", OffsetDateTime.class).toInstant());
+        }, args);
+        if (steps.isEmpty()) {
+            throw new DeliveryNotFoundException(id);
+        }
+        return new History(id, List.copyOf(steps));
     }
 
     // Both SQL statements see the same Oracle snapshot even during concurrent cancellations.
@@ -74,15 +111,22 @@ public class DeliveryQueries {
         if (!reader.admin() && filter.clientId() != null) {
             throw new IllegalArgumentException("Only administrators can filter by client");
         }
-        StringBuilder sql = new StringBuilder(" FROM DELIVERY_READ_MODEL WHERE 1=1");
+        if (!reader.admin() && filter.driverId() != null) {
+            throw new IllegalArgumentException("Only administrators can filter by driver");
+        }
+        StringBuilder sql = new StringBuilder(TABLES).append(" WHERE 1=1");
         List<Object> params = new ArrayList<>();
         String client = reader.admin() ? filter.clientId() : reader.subject();
         if (client != null) {
             sql.append(" AND CLIENT_ID = ?");
             params.add(client);
         }
+        if (filter.driverId() != null) {
+            sql.append(" AND d.DRIVER_ID = ?");
+            params.add(filter.driverId().toString());
+        }
         switch (filter.tab()) {
-            case ACTIVE -> sql.append(" AND STATUS = 'REQUESTED'");
+            case ACTIVE -> sql.append(" AND STATUS IN ('REQUESTED', 'SCHEDULED', 'PICKING_UP')");
             case HISTORY -> sql.append(" AND STATUS = 'CANCELLED'");
             case ALL -> { }
         }
@@ -117,14 +161,29 @@ public class DeliveryQueries {
                     .append(", DELIVERY_ID ASC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY");
             params.add(offset);
             params.add(filter.size());
-            rows = jdbc.query("SELECT *" + sql, DeliveryQueries::map, params.toArray());
+            // The list names the driver for an administrator only. A client opens the detail.
+            RowMapper<DeliveryView> mapper = reader.admin()
+                    ? (row, index) -> mapWithDriver(row, index, true) : DeliveryQueries::map;
+            rows = jdbc.query(COLUMNS + sql, mapper, params.toArray());
         }
         return new Page(rows, filter.page(), filter.size(), total,
                 (total + filter.size() - 1) / filter.size());
     }
 
+    private static DeliveryView mapWithDriver(ResultSet row, int index, boolean fullName)
+            throws SQLException {
+        String firstName = row.getString("FIRST_NAME");
+        var view = map(row, index);
+        return firstName == null ? view : view.withDriver(AssignedDriver.of(
+                firstName, row.getString("LAST_NAME"), row.getString("PHONE_NUMBER"),
+                row.getString("VEHICLE_BRAND"), row.getString("VEHICLE_MODEL"), fullName));
+    }
+
     private static DeliveryView map(ResultSet row, int index) throws SQLException {
         String reason = row.getString("CANCEL_REASON");
+        String driver = row.getString("DRIVER_ID");
+        DeliveryAssignment assignment = driver == null ? null : new DeliveryAssignment(
+                UUID.fromString(driver), UUID.fromString(row.getString("ROUTE_ID")));
         return new DeliveryView(UUID.fromString(row.getString("DELIVERY_ID")),
                 row.getString("PUBLIC_REFERENCE"), row.getString("CLIENT_ID"),
                 JSON.readValue(row.getString("PICKUP_JSON"), DeliveryPoint.class),
@@ -136,6 +195,6 @@ public class DeliveryQueries {
                         row.getString("CANCEL_COMMENT")),
                 row.getInt("AGGREGATE_VERSION"),
                 row.getObject("CREATED_AT", OffsetDateTime.class).toInstant(),
-                row.getObject("UPDATED_AT", OffsetDateTime.class).toInstant());
+                row.getObject("UPDATED_AT", OffsetDateTime.class).toInstant(), assignment, null);
     }
 }

@@ -78,12 +78,31 @@ class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
       final refresh = await open(current);
       if (refresh && mounted && model == _controller) {
         await model.refresh();
+        if (mounted && model == _controller) _explainRefusal(model);
       }
     } finally {
       if (mounted && model == _controller) {
         setState(() => _openingCancellation = false);
       }
     }
+  }
+
+  /// The server refused because the driver left first. Only the fresh status
+  /// can prove it: the conflict itself has other causes, such as an assignment.
+  void _explainRefusal(DeliveryDetailController model) {
+    if (model.detailError != null ||
+        model.delivery?.status != DeliveryStatus.pickingUp) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            'The driver has left for the pickup. This delivery can no longer be cancelled.',
+          ),
+        ),
+      );
   }
 
   @override

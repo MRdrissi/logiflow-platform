@@ -1,12 +1,14 @@
 package com.logiflow.delivery.application.query;
 
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
+
 import java.time.Instant;
 import java.util.Set;
+import java.util.UUID;
 
 public record DeliveryFilter(
         int page, int size, Tab tab, String search, Set<DeliveryStatus> statuses,
-        Instant createdFrom, Instant createdTo, String clientId, String sort
+        Instant createdFrom, Instant createdTo, String clientId, UUID driverId, String sort
 ) {
     public enum Tab { ALL, ACTIVE, HISTORY }
 

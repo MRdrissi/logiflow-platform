@@ -1,5 +1,4 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
 
 import { ArrowDown, ArrowUp, Eye } from "lucide-react";
 
@@ -12,10 +11,15 @@ import {
 } from "@/components/deliveries/delivery-status-badge";
 
 import {
+    TableCell,
+} from "@/components/ui/table-cell";
+
+import {
     formatAmount,
-    formatInstant,
     shortClientId,
 } from "@/lib/deliveries/format";
+
+import { formatInstant } from "@/lib/format-instant";
 
 import {
     deliverySearchHref,
@@ -56,7 +60,7 @@ export function DeliveryTable({
                                   max-lg:hidden">
                     <tr className="*:px-3 *:py-3 *:font-semibold
                                    xl:*:px-4">
-                        <th scope="col" className="w-[18%]">
+                        <th scope="col" className="w-[15%]">
                             Reference
                         </th>
                         <th scope="col" className="w-[11%]">
@@ -64,22 +68,23 @@ export function DeliveryTable({
                         </th>
                         <th scope="col">Pickup</th>
                         <th scope="col">Drop-off</th>
+                        <th scope="col" className="w-[12%]">Driver</th>
                         <th scope="col" className="w-[13%]">
                             Status
                         </th>
-                        <th scope="col" className="w-[11%]">
+                        <th scope="col" className="w-[10%]">
                             Price (MAD)
                         </th>
                         <th
                             scope="col"
-                            className="w-[14%]"
+                            className="w-[12%]"
                             aria-sort={
                                 ascending ? "ascending" : "descending"
                             }
                         >
                             <SortLink search={search} />
                         </th>
-                        <th scope="col" className="w-[7%]">
+                        <th scope="col" className="w-[5%]">
                             <span className="sr-only">Details</span>
                         </th>
                     </tr>
@@ -142,7 +147,7 @@ function DeliveryRow({
                 {delivery.reference}
             </th>
 
-            <Cell label="Client">
+            <TableCell label="Client">
                 <Link
                     href={deliverySearchHref(
                         search,
@@ -156,29 +161,34 @@ function DeliveryRow({
 
                     {shortClientId(delivery.clientId)}
                 </Link>
-            </Cell>
+            </TableCell>
 
-            <Cell label="Pickup">
+            <TableCell label="Pickup">
                 {delivery.pickup.address.city}
-            </Cell>
+            </TableCell>
 
-            <Cell label="Drop-off">
+            <TableCell label="Drop-off">
                 {delivery.destination.address.city}
-            </Cell>
+            </TableCell>
 
-            <Cell label="Status">
+            <TableCell label="Driver">
+                {delivery.driver?.name ??
+                    (delivery.assignment ? "Assigned" : "—")}
+            </TableCell>
+
+            <TableCell label="Status">
                 <DeliveryStatusBadge status={delivery.status} />
-            </Cell>
+            </TableCell>
 
-            <Cell label="Price (MAD)">
+            <TableCell label="Price (MAD)">
                 {formatAmount(delivery.price)}
-            </Cell>
+            </TableCell>
 
-            <Cell label="Created">
+            <TableCell label="Created">
                 <time dateTime={delivery.createdAt}>
                     {formatInstant(delivery.createdAt)}
                 </time>
-            </Cell>
+            </TableCell>
 
             <td className="max-lg:col-span-2 lg:px-3 lg:py-4
                            xl:px-4">
@@ -202,25 +212,5 @@ function DeliveryRow({
                 </Link>
             </td>
         </tr>
-    );
-}
-
-function Cell({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-    return (
-        <td className="wrap-anywhere lg:px-3 lg:py-4 xl:px-4">
-            <span
-                className="mb-1 block text-xs text-muted lg:hidden"
-            >
-                {label}
-            </span>
-
-            {children}
-        </td>
     );
 }

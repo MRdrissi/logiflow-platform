@@ -1,0 +1,84 @@
+package com.logiflow.driver.infrastructure.messaging.consumer;
+
+import com.logiflow.driver.infrastructure.messaging.DeliveryEnvelope;
+import com.logiflow.driver.infrastructure.messaging.assignment.AssignmentProposer;
+import com.logiflow.driver.infrastructure.persistence.AssignmentStore;
+
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+import java.time.Clock;
+import java.util.UUID;
+
+import static com.logiflow.driver.infrastructure.messaging.consumer.DeliveryMessages.id;
+
+@Component
+@ConditionalOnProperty(name = "logiflow.assignment.enabled", havingValue = "true")
+public class DeliveryAssignmentHandler implements MessageHandler {
+    private final AssignmentStore store;
+    private final AssignmentProposer proposer;
+    private final Clock clock;
+
+    public DeliveryAssignmentHandler(AssignmentStore store, AssignmentProposer proposer, Clock clock) {
+        this.store = store;
+        this.proposer = proposer;
+        this.clock = clock;
+    }
+
+    @Override
+    public String queue() {
+        return "LOGIFLOW_MESSAGING.DELIVERY_EVENTS_Q";
+    }
+
+    @Override
+    public String subscriber() {
+        return "DRIVER_SERVICE";
+    }
+
+    @Override
+    public void handle(DeliveryEnvelope event) {
+        DeliveryMessages.validate(event);
+        UUID delivery = event.aggregate().id();
+        int last = store.lock(delivery);
+        int version = event.aggregate().version();
+        if (version <= last) return;
+        if (version > last + 1) {
+            store.buffer(event);
+            return;
+        }
+        DeliveryEnvelope current = event;
+        while (current != null) {
+            apply(current);
+            int applied = current.aggregate().version();
+            store.advance(delivery, applied);
+            current = store.buffered(delivery, applied + 1).orElse(null);
+        }
+    }
+
+    private void apply(DeliveryEnvelope event) {
+        UUID delivery = event.aggregate().id();
+        switch (event.type()) {
+            case "DeliveryCreated" -> propose(event, delivery);
+            case "DeliveryCancelled" -> store.cancel(delivery, event.occurredAt());
+            case "DeliveryPickupStarted" -> store.startPickup(delivery,
+                    id(event, "driverId"), id(event, "routeId"), event.occurredAt());
+            case "DeliveryAssigned", "DeliveryReassigned" -> {
+                if ("DeliveryReassigned".equals(event.type())) {
+                    store.reassign(delivery, id(event, "previousDriverId"),
+                            id(event, "previousRouteId"), event.occurredAt());
+                }
+                store.confirm(delivery, id(event, "driverId"), id(event, "routeId"), event.occurredAt());
+            }
+            default -> throw new IllegalArgumentException("Unsupported delivery event");
+        }
+    }
+
+    private void propose(DeliveryEnvelope event, UUID delivery) {
+        var job = DeliveryMessages.job(event);
+        store.remember(delivery, event.correlationId(), job, clock.instant());
+        // Without a driver, the delivery stays pending and AssignmentRetry tries again.
+        if (!store.hasFuture(delivery)) {
+            proposer.propose(delivery, event.correlationId(), job);
+        }
+    }
+}

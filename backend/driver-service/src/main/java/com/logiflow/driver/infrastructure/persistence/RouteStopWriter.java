@@ -1,0 +1,134 @@
+package com.logiflow.driver.infrastructure.persistence;
+
+import com.logiflow.driver.domain.model.route.StopType;
+import com.logiflow.driver.domain.service.planning.PlannedStop;
+import com.logiflow.driver.domain.service.planning.RoutePlanner;
+import com.logiflow.driver.domain.service.planning.RoutePlanner.Plan;
+import com.logiflow.driver.domain.service.planning.TravelEstimator;
+import com.logiflow.driver.domain.service.planning.TravelEstimator.Position;
+import com.logiflow.driver.domain.service.planning.TravelEstimator.Travel;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Date;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+// Keeps ROUTE_STOPS in line with the current missions of a route.
+// The rows of completed stops are never rewritten.
+@Repository
+@Transactional(propagation = Propagation.MANDATORY)
+class RouteStopWriter {
+
+    private static final String SELECT = """
+            SELECT s.MISSION_ID, s.STOP_TYPE, s.COMPLETED_AT, m.PARCEL_WEIGHT_KG, m.PARCEL_VOLUME_M3,
+                CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_STARTED_AT END AS DEPARTED_AT,
+                CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_START_AT ELSE m.DESTINATION_START_AT END AS START_AT,
+                CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_END_AT ELSE m.DESTINATION_END_AT END AS END_AT,
+                CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LATITUDE ELSE m.DESTINATION_LATITUDE END AS LATITUDE,
+                CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LONGITUDE ELSE m.DESTINATION_LONGITUDE END AS LONGITUDE
+            FROM ROUTES r JOIN ROUTE_STOPS s ON s.ROUTE_REFERENCE = r.ROUTE_REFERENCE
+            JOIN MISSIONS m ON m.MISSION_ID = s.MISSION_ID
+            WHERE %s
+            ORDER BY s.STOP_RANK
+            """;
+
+    private final JdbcTemplate jdbc;
+    private final TravelEstimator travelEstimator;
+    private final Clock clock;
+
+    RouteStopWriter(JdbcTemplate jdbc, TravelEstimator travelEstimator, Clock clock) {
+        this.jdbc = jdbc;
+        this.travelEstimator = travelEstimator;
+        this.clock = clock;
+    }
+
+    List<PlannedStop> of(UUID driver, LocalDate day) {
+        return stops("r.DRIVER_ID = ? AND r.ROUTE_DATE = ?", driver.toString(), Date.valueOf(day));
+    }
+
+    // The mission is already confirmed: it takes the best place even if a window is missed.
+    void add(String reference, List<PlannedStop> added) {
+        lock(reference);
+        var stops = stops("r.ROUTE_REFERENCE = ?", reference);
+        var depot = depot(reference);
+        replace(reference, RoutePlanner.insert(
+                depot, stops, added, travel(depot, stops, added), clock.instant()));
+    }
+
+    void remove(String reference, UUID mission) {
+        lock(reference);
+        int removed = jdbc.update("DELETE FROM ROUTE_STOPS WHERE ROUTE_REFERENCE = ? AND MISSION_ID = ?",
+                reference, mission.toString());
+        if (removed > 0) {
+            var stops = stops("r.ROUTE_REFERENCE = ?", reference);
+            var depot = depot(reference);
+            replace(reference, RoutePlanner.schedule(
+                    depot, stops, travel(depot, stops, List.of()), clock.instant()));
+        }
+    }
+
+    private void lock(String reference) {
+        jdbc.queryForObject("SELECT ROUTE_VERSION FROM ROUTES WHERE ROUTE_REFERENCE = ? FOR UPDATE",
+                Integer.class, reference);
+    }
+
+    private Position depot(String reference) {
+        return jdbc.queryForObject("""
+                SELECT p.LATITUDE, p.LONGITUDE FROM ROUTES r
+                JOIN DRIVERS d ON d.DRIVER_ID = r.DRIVER_ID JOIN DEPOTS p ON p.CODE = d.DEPOT_CODE
+                WHERE r.ROUTE_REFERENCE = ?
+                """, (rs, n) -> new Position(rs.getBigDecimal(1), rs.getBigDecimal(2)), reference);
+    }
+
+    private Travel travel(Position depot, List<PlannedStop> stops, List<PlannedStop> added) {
+        var positions = new ArrayList<>(List.of(depot));
+        stops.forEach(stop -> positions.add(stop.position()));
+        added.forEach(stop -> positions.add(stop.position()));
+        return travelEstimator.estimate(positions);
+    }
+
+    private List<PlannedStop> stops(String condition, Object... arguments) {
+        return jdbc.query(SELECT.formatted(condition), (rs, n) -> new PlannedStop(
+                    rs.getString("MISSION_ID"), StopType.valueOf(rs.getString("STOP_TYPE")),
+                    new Position(rs.getBigDecimal("LATITUDE"), rs.getBigDecimal("LONGITUDE")),
+                    instant(rs, "START_AT"), instant(rs, "END_AT"),
+                    rs.getBigDecimal("PARCEL_WEIGHT_KG"), rs.getBigDecimal("PARCEL_VOLUME_M3"),
+                    instant(rs, "DEPARTED_AT"), instant(rs, "COMPLETED_AT")), arguments);
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        var value = rs.getObject(column, OffsetDateTime.class);
+        return value == null ? null : value.toInstant();
+    }
+
+    private void replace(String reference, Plan plan) {
+        jdbc.update("DELETE FROM ROUTE_STOPS WHERE ROUTE_REFERENCE = ? AND COMPLETED_AT IS NULL", reference);
+        int rank = jdbc.queryForObject(
+                "SELECT NVL(MAX(STOP_RANK), 0) FROM ROUTE_STOPS WHERE ROUTE_REFERENCE = ?",
+                Integer.class, reference);
+        for (var visit : plan.visits()) {
+            jdbc.update("""
+                    INSERT INTO ROUTE_STOPS (
+                        ROUTE_REFERENCE, STOP_RANK, STOP_TYPE, MISSION_ID, DISTANCE_KM, ESTIMATED_ARRIVAL_AT
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """, reference, ++rank, visit.stop().type().name(), visit.stop().mission(),
+                    BigDecimal.valueOf(visit.kilometers()).setScale(2, RoundingMode.HALF_UP),
+                    visit.arrivalAt().atOffset(ZoneOffset.UTC));
+        }
+        jdbc.update("UPDATE ROUTES SET ROUTE_VERSION = ROUTE_VERSION + 1 WHERE ROUTE_REFERENCE = ?", reference);
+    }
+}

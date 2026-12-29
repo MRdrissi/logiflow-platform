@@ -99,6 +99,7 @@ void main() {
       );
       await open(tester, initial: initial);
       await tap(tester, find.text('Pending'));
+      await tap(tester, find.text('Scheduled'));
       await tap(tester, find.text('Cancelled'));
       expect(checked(tester, 'All statuses'), isFalse);
       await tap(tester, find.text('Last 7 days'));
@@ -113,6 +114,7 @@ void main() {
       expect(selected.ascending, isTrue);
       expect(selected.statuses, {
         DeliveryStatus.requested,
+        DeliveryStatus.scheduled,
         DeliveryStatus.cancelled,
       });
     },

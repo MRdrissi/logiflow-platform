@@ -1,0 +1,77 @@
+import '../../deliveries/domain/delivery.dart';
+import '../../deliveries/domain/delivery_draft.dart';
+import 'driver.dart';
+
+/// Not the delivery status: a delivery stays Scheduled once acknowledged.
+enum MissionStatus {
+  assigned,
+  acknowledged,
+  cancelled,
+  reassigned;
+
+  bool get isRemoved => this == cancelled || this == reassigned;
+}
+
+/// Pickup or drop-off. The server does not expose contacts or instructions.
+class MissionPoint {
+  final DeliveryAddress address;
+  final TimeWindow timeWindow;
+
+  MissionPoint.fromJson(Json json)
+    : address = DeliveryAddress.fromJson(json['address'] as Json),
+      timeWindow = TimeWindow.fromJson(json['timeWindow'] as Json);
+}
+
+class MissionParcel {
+  final ParcelCategory category;
+  final double weightKg;
+  final bool fragile;
+
+  MissionParcel.fromJson(Json json)
+    : category = ParcelCategory.values.byName(
+        (json['category'] as String).toLowerCase(),
+      ),
+      weightKg = (json['weightKg'] as num).toDouble(),
+      fragile = json['fragile'] as bool;
+}
+
+/// One delivery assigned to the signed-in driver.
+class Mission {
+  final String deliveryId;
+  final String reference;
+  final MissionStatus status;
+  final String routeReference;
+  final DateTime routeDate;
+  final MissionPoint pickup;
+  final MissionPoint destination;
+  final MissionParcel parcel;
+  final DateTime assignedAt;
+
+  /// Kept when the mission is removed.
+  final DateTime? acknowledgedAt;
+  final DateTime? removedAt;
+
+  bool get isRemoved => status.isRemoved;
+  bool get canAcknowledge => status == MissionStatus.assigned;
+
+  Mission.fromJson(Json json)
+    : deliveryId = requireId(json['deliveryId'] as String),
+      reference = json['reference'] as String,
+      status = MissionStatus.values.byName(
+        (json['status'] as String).toLowerCase(),
+      ),
+      routeReference = (json['route'] as Json)['reference'] as String,
+      routeDate = parseLocalDay((json['route'] as Json)['date'] as String),
+      pickup = MissionPoint.fromJson(json['pickup'] as Json),
+      destination = MissionPoint.fromJson(json['destination'] as Json),
+      parcel = MissionParcel.fromJson(json['parcel'] as Json),
+      assignedAt = parseInstant(json['assignedAt'] as String),
+      acknowledgedAt = parseOptionalInstant(json['acknowledgedAt']),
+      removedAt = parseOptionalInstant(json['removedAt']) {
+    if (isRemoved != (removedAt != null) ||
+        (status == MissionStatus.assigned && acknowledgedAt != null) ||
+        (status == MissionStatus.acknowledged && acknowledgedAt == null)) {
+      throw const FormatException('Inconsistent mission status');
+    }
+  }
+}

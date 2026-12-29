@@ -1,7 +1,7 @@
 package com.logiflow.delivery.domain.model.entities;
 
-import com.logiflow.delivery.domain.exception.QuoteInvalidException;
-import com.logiflow.delivery.domain.exception.QuoteMismatchException;
+import com.logiflow.delivery.domain.exception.quote.QuoteInvalidException;
+import com.logiflow.delivery.domain.exception.quote.QuoteMismatchException;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 import com.logiflow.delivery.domain.service.DeliveryPricing;

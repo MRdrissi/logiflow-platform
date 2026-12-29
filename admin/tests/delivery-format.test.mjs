@@ -7,15 +7,25 @@ import {
     deliveryStatusLabel,
     formatAddress,
     formatAmount,
-    formatInstant,
+    formatDay,
     formatParcelSize,
     formatTimeWindow,
     parcelCategoryLabel,
     shortClientId,
 } from "../src/lib/deliveries/format.ts";
 
+import { formatInstant } from "../src/lib/format-instant.ts";
+
 test("labels statuses as in the contract", () => {
     assert.equal(deliveryStatusLabel("REQUESTED"), "Pending");
+    assert.equal(deliveryStatusLabel("SCHEDULED"), "Scheduled");
+    assert.equal(deliveryEventLabel("DeliveryAssigned"), "Driver assigned");
+    assert.equal(deliveryEventLabel("DeliveryReassigned"), "Assignment updated");
+    assert.equal(deliveryStatusLabel("PICKING_UP"), "Picking up");
+    assert.equal(
+        deliveryEventLabel("DeliveryPickupStarted"),
+        "Pickup started"
+    );
     assert.equal(deliveryStatusLabel("CANCELLED"), "Cancelled");
 });
 
@@ -46,6 +56,10 @@ test("formats instants in the time zone of Morocco", () => {
         formatInstant("2026-01-10T23:30:00Z"),
         "11 Jan 26, 00:30"
     );
+});
+
+test("formats a day without a time", () => {
+    assert.equal(formatDay("2027-01-11"), "11 Jan 27");
 });
 
 test("labels events, cancellation reasons and categories", () => {

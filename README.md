@@ -9,7 +9,8 @@ Academic project (PFA).
 
 ## Status
 
-Under development.
+Under development. The current increment covers delivery requests, driver management
+and automatic assignment. The execution of the deliveries comes with EPIC-04.
 
 ## Quick Start
 
@@ -27,6 +28,7 @@ docker compose up -d --build
 | API Gateway | http://localhost:6064 |
 | Keycloak | http://localhost:6061 |
 | Eureka | http://localhost:8761 |
+| Mailpit (driver invitations) | http://localhost:8025 |
 
 ## Documentation
 
@@ -35,3 +37,4 @@ docker compose up -d --build
 - [Conventions](docs/conventions/)
 - [EPIC-01 overview](docs/epics/epic-01/README.md)
 - [EPIC-02 overview](docs/epics/epic-02/README.md)
+- [EPIC-03 overview](docs/epics/epic-03/README.md)

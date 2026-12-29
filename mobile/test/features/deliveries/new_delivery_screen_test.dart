@@ -15,6 +15,7 @@ import 'package:mobile/features/deliveries/presentation/delivery_form.dart';
 import 'package:mobile/features/deliveries/presentation/screens/new_delivery_screen.dart';
 import 'package:mobile/features/driver/presentation/screens/driver_home_screen.dart';
 
+import '../driver/simulated_driver_gateway.dart';
 import 'v2_fixtures.dart' as v2;
 
 void main() {
@@ -93,12 +94,13 @@ void main() {
     },
   );
 
-  testWidgets('Driver home still offers tasks without client creation', (
+  testWidgets('Driver home never offers the creation of a delivery', (
     tester,
   ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: DriverHomeScreen(
+          repository: SimulatedDriverGateway().repository(),
           profileCard: const SizedBox.shrink(),
           refreshCount: 0,
           onRefresh: () {},
@@ -106,8 +108,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Driver Dashboard'), findsOneWidget);
-    expect(find.text('Open tasks'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('Hello, Youssef!'), findsOneWidget);
     expect(find.text('Create delivery'), findsNothing);
   });
 

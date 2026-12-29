@@ -78,6 +78,29 @@ const requested = <String, dynamic>{
   "updatedAt": "2027-01-10T12:00:00Z",
 };
 
+final scheduled = <String, dynamic>{
+  ...requested,
+  "status": "SCHEDULED",
+  "version": 2,
+  "updatedAt": "2027-01-10T12:01:00Z",
+  "assignment": {
+    "driverId": "5d0c4f0e-3f0b-4a53-9d0e-0b8f5a4c7e21",
+    "routeId": "7e0a1c52-0b8d-4f5e-9a41-3c6d2b9f8e10",
+  },
+  "driver": {
+    "name": "Youssef A.",
+    "phoneNumber": "+212600000004",
+    "vehicle": "Renault Kangoo",
+  },
+};
+
+final pickingUp = <String, dynamic>{
+  ...scheduled,
+  "status": "PICKING_UP",
+  "version": 3,
+  "updatedAt": "2027-01-11T09:20:00Z",
+};
+
 const emptyPage = <String, dynamic>{
   "content": [],
   "page": 0,

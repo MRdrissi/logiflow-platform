@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../domain/delivery.dart';
 import '../../domain/delivery_draft.dart';
+import 'assigned_driver_card.dart';
 
 const _missing = 'Not available';
 
@@ -60,6 +61,7 @@ class DeliveryDetailCards extends StatelessWidget {
       children: [
         _Summary(delivery: delivery),
         _Progress(delivery: delivery),
+        if (delivery.status.isActive) AssignedDriverCard(delivery: delivery),
         _Section(
           title: 'Pickup information',
           icon: LucideIcons.locateFixed,
@@ -172,7 +174,7 @@ class _Summary extends StatelessWidget {
                       vertical: 4,
                     ),
                     child: Text(
-                      pending ? 'Pending' : 'Cancelled',
+                      delivery.status.label,
                       style: theme.textTheme.labelLarge?.copyWith(
                         color: pending && theme.brightness == Brightness.light
                             ? const Color(0xFF914000)
@@ -221,7 +223,7 @@ class _Progress extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final pending = delivery.status == DeliveryStatus.requested;
+    final active = delivery.status.isActive;
     final cancellation = delivery.cancellation;
     final comment = cancellation?.comment?.trim() ?? '';
     return Card.outlined(
@@ -238,21 +240,28 @@ class _Progress extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
-                  pending ? Icons.check_circle_outline : Icons.cancel_outlined,
+                  active ? Icons.check_circle_outline : Icons.cancel_outlined,
                   size: 20,
                   color: colors.primary,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    pending
-                        ? 'Request confirmed. Waiting for driver assignment.'
-                        : 'This delivery has been cancelled.',
+                    switch (delivery.status) {
+                      DeliveryStatus.requested =>
+                        'Request confirmed. Waiting for driver assignment.',
+                      DeliveryStatus.scheduled =>
+                        'A driver has been assigned to your delivery.',
+                      DeliveryStatus.pickingUp =>
+                        'The driver is on the way to the pickup.',
+                      DeliveryStatus.cancelled =>
+                        'This delivery has been cancelled.',
+                    },
                   ),
                 ),
               ],
             ),
-            if (!pending && cancellation != null) ...[
+            if (!active && cancellation != null) ...[
               Text('Reason: ${_reason(cancellation.reason)}'),
               if (comment.isNotEmpty) Text(comment),
             ],

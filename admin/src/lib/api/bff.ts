@@ -3,6 +3,7 @@ import "server-only";
 import {
     fetchFromGateway,
     GatewayError,
+    type GatewayChange,
 } from "@/lib/api/gateway-client";
 
 import {
@@ -14,18 +15,28 @@ import {
  * Calls the API Gateway for the current administrator.
  *
  * A rejected access token is renewed once, then the request is retried once.
+ * This is also safe for a change: a request answered with 401 did nothing.
+ *
+ * A null path means an invalid ID: no such resource can exist.
  */
 export async function fetchForAdmin<T>(
-    path: string,
-    parse: (body: unknown) => T | null
+    path: string | null,
+    parse: (body: unknown) => T | null,
+    change?: GatewayChange
 ): Promise<T> {
+    // Check the administrator first, even for an invalid ID.
     const session = await requireAdminSession();
+
+    if (path === null) {
+        throw new GatewayError("not-found");
+    }
 
     try {
         return await fetchFromGateway(
             path,
             session.accessToken,
-            parse
+            parse,
+            change
         );
 
     } catch (error) {
@@ -43,5 +54,10 @@ export async function fetchForAdmin<T>(
         throw new GatewayError("unavailable");
     }
 
-    return fetchFromGateway(path, renewed.accessToken, parse);
+    return fetchFromGateway(
+        path,
+        renewed.accessToken,
+        parse,
+        change
+    );
 }

@@ -51,6 +51,9 @@ class ApiClient {
     return _request(query == null ? uri : uri.replace(queryParameters: query));
   }
 
+  Future<List<dynamic>> getJsonList(String path) =>
+      _request(Uri.parse('${AppConfig.apiBaseUrl}$path'));
+
   Future<Map<String, dynamic>> postJson(
     String path,
     Map<String, dynamic> body, {
@@ -58,13 +61,19 @@ class ApiClient {
     int expectedStatus = 200,
   }) => _request(
     Uri.parse('${AppConfig.apiBaseUrl}$path'),
+    method: 'POST',
     body: jsonEncode(body),
     idempotencyKey: idempotencyKey,
     expectedStatus: expectedStatus,
   );
 
-  Future<Map<String, dynamic>> _request(
+  /// Sends a command that takes no body.
+  Future<Map<String, dynamic>> postEmpty(String path) =>
+      _request(Uri.parse('${AppConfig.apiBaseUrl}$path'), method: 'POST');
+
+  Future<T> _request<T extends Object>(
     Uri uri, {
+    String method = 'GET',
     String? body,
     String? idempotencyKey,
     int expectedStatus = 200,
@@ -78,7 +87,7 @@ class ApiClient {
         'Idempotency-Key': ?idempotencyKey,
       };
       try {
-        final result = body == null
+        final result = method == 'GET'
             ? _client.get(uri, headers: headers)
             : _client.post(uri, headers: headers, body: body);
         return await result.timeout(_timeout);
@@ -108,9 +117,9 @@ class ApiClient {
     }
 
     final json = _decode(response);
-    if (status == expectedStatus && json != null) return json;
+    if (status == expectedStatus && json is T) return json;
     // Keep the machine-readable code only. Never surface raw Gateway output.
-    final code = json?['code'];
+    final code = json is Map<String, dynamic> ? json['code'] : null;
     throw ApiException(
       ApiFailure.unavailable,
       statusCode: status,
@@ -118,14 +127,13 @@ class ApiClient {
     );
   }
 
-  Map<String, dynamic>? _decode(http.Response response) {
+  Object? _decode(http.Response response) {
     try {
-      final body = jsonDecode(utf8.decode(response.bodyBytes));
-      if (body is Map<String, dynamic>) return body;
+      return jsonDecode(utf8.decode(response.bodyBytes));
     } on FormatException {
       // A proxy may also return HTML or an empty body.
+      return null;
     }
-    return null;
   }
 
   void close() => _client.close();

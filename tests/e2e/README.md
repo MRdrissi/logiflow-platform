@@ -1,0 +1,92 @@
+# End-to-End Tests of the Assignment
+
+| Script | Purpose | Platform |
+|---|---|---|
+| `test_assignment_journey.py` | Complete scenario of EPIC-03 | CI, isolated or local |
+| `test_messaging_resilience.py` | Restarts, copies of messages, rebuild | CI or isolated only |
+
+## Assignment journey
+
+Plays the scenario of EPIC-03 with the real services: Keycloak, API Gateway,
+Delivery Service, Driver Service, Oracle TxEventQ and Mailpit. No browser is
+needed.
+
+| Step | Checks |
+|---|---|
+| Driver | Created by the administrator, invited, password chosen from the email |
+| Shift | Account activated, shift started, then ended |
+| Delivery | Quote, creation, repeated creation without effect |
+| Assignment | `Scheduled`, contact for the client, mission, route, administrator view |
+| Security | A client reads no mission, a driver reads no delivery |
+| Acknowledgement | Recorded once, delivery still `Scheduled` |
+| Cancellation | Accepted once, mission `CANCELLED`, stops removed, history |
+
+```text
+ALL TESTS PASSED: 25/25
+```
+
+## Messaging resilience
+
+| Incident | Checks |
+|---|---|
+| Each service stopped in turn | Creation, acknowledgement and cancellation still work, their messages wait |
+| Every waiting message copied twice, with the same ID and with a new ID | One proposal, one assignment, one cancellation |
+| Oracle restarted with waiting messages | No message lost, both services reconnect |
+| `driver-service` killed during a burst of creations | One mission for each delivery |
+| Delivery projection rebuilt | Same list, details and history, no message published |
+| End of the test | Both services agree on every delivery, no message set aside |
+
+```text
+ALL TESTS PASSED: 26/26
+```
+
+The script only stops containers of the project `logiflow-e2e`. It never changes the
+local platform.
+
+## In the CI
+
+The `End-to-end (assignment)` job starts a new platform on each push to `main`
+and `epic/**`, then runs both scripts. `compose.e2e.yaml` gives it its own project, network and volumes, and
+replaces openrouteservice with `routing_provider.py`. No repository secret is needed.
+
+## On an isolated platform
+
+Same platform as the CI, with the passwords of your `.env`. It uses the same ports as
+the local platform, which must be stopped. Build the images first if the code changed.
+
+```powershell
+docker compose stop
+docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml up -d --no-build --wait oracle-db keycloak
+docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml up -d --no-build --wait api-gateway delivery-service driver-service
+python -B .\tests\e2e\test_assignment_journey.py
+python -B .\tests\e2e\test_messaging_resilience.py
+```
+
+Then delete it. Keep `-p logiflow-e2e`: without it, `--volumes` deletes your own data.
+
+```powershell
+docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml down --volumes
+```
+
+## On the local platform
+
+Requires the running services, `LOGIFLOW_ASSIGNMENT_ENABLED=true`,
+`OPENROUTESERVICE_API_KEY`, and the passwords of `client1` and `admin1` in `.env`.
+Flutter can keep running.
+
+```powershell
+python -B .\tests\e2e\test_assignment_journey.py
+```
+
+If a password was changed in Keycloak, set `KEYCLOAK_TEST_ADMIN_PASSWORD` or
+`KEYCLOAK_TEST_CLIENT_PASSWORD` in the terminal: it replaces the value of `.env`.
+
+- The script uses a depot without any driver on shift or waiting delivery, and stops
+  if there is none. Your own data is not changed.
+- Each run adds a driver, with its Keycloak account, and a cancelled delivery. The API
+  does not delete them.
+- After a failure, the script cancels its delivery and ends the shift.
+
+## Not covered
+
+The Flutter and Next.js screens have their own tests. The departure for the pickup belongs to EPIC-04.

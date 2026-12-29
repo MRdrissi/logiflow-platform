@@ -1,0 +1,87 @@
+package com.logiflow.driver.infrastructure.messaging;
+
+import com.logiflow.driver.domain.model.Driver;
+import com.logiflow.driver.domain.service.DriverEvents;
+import com.logiflow.driver.domain.service.MissionEvents;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.UUID;
+
+// The message commits or rolls back with the driver or the mission.
+@Component
+@Transactional(propagation = Propagation.MANDATORY)
+public class DriverEventPublisher implements DriverEvents, MissionEvents {
+
+    // ON_COMMIT keeps the enqueue in the current transaction.
+    // The correlation property identifies the message when inspecting a queue.
+    // Without exception_queue, Oracle never moves a rejected message to the exception queue.
+    static final String ENQUEUE = """
+            DECLARE
+                options DBMS_AQ.ENQUEUE_OPTIONS_T;
+                properties DBMS_AQ.MESSAGE_PROPERTIES_T;
+                queue_message_id RAW(16);
+                content JSON;
+            BEGIN
+                options.visibility := DBMS_AQ.ON_COMMIT;
+                properties.correlation := ?;
+                properties.exception_queue := 'LOGIFLOW_MESSAGING.DRIVER_EVENTS_EQ';
+                content := JSON(?);
+                DBMS_AQ.ENQUEUE(
+                    queue_name => 'LOGIFLOW_MESSAGING.DRIVER_EVENTS_Q',
+                    enqueue_options => options,
+                    message_properties => properties,
+                    payload => content,
+                    msgid => queue_message_id
+                );
+            END;
+            """;
+
+    private final JdbcTemplate jdbcTemplate;
+    private final DriverMessageSerializer serializer;
+
+    DriverEventPublisher(JdbcTemplate jdbcTemplate, DriverMessageSerializer serializer) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.serializer = serializer;
+    }
+
+    @Override
+    public void created(Driver driver, Instant occurredAt) {
+        publish("DriverCreated", driver, occurredAt);
+    }
+
+    @Override
+    public void updated(Driver driver, Instant occurredAt) {
+        publish("DriverUpdated", driver, occurredAt);
+    }
+
+    @Override
+    public void availabilityChanged(Driver driver, Instant occurredAt) {
+        publish("DriverAvailabilityChanged", driver, occurredAt);
+    }
+
+    @Override
+    public void acknowledged(
+            UUID missionId, UUID deliveryId, UUID driverId, Instant acknowledgedAt
+    ) {
+        UUID messageId = UUID.randomUUID();
+
+        enqueue(messageId, serializer.serializeAcknowledgement(
+                messageId, missionId, deliveryId, driverId, acknowledgedAt));
+    }
+
+    private void publish(String type, Driver driver, Instant occurredAt) {
+
+        UUID messageId = UUID.randomUUID();
+
+        enqueue(messageId, serializer.serialize(messageId, type, driver, occurredAt));
+    }
+
+    private void enqueue(UUID messageId, String message) {
+        jdbcTemplate.update(ENQUEUE, messageId.toString(), message);
+    }
+}

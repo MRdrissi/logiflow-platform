@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Suspense } from "react";
 
 import { Package } from "lucide-react";
@@ -6,14 +5,6 @@ import { Package } from "lucide-react";
 import {
     DeliveryDetails,
 } from "@/components/deliveries/delivery-details";
-
-import {
-    DeliveryPagination,
-} from "@/components/deliveries/delivery-pagination";
-
-import {
-    DeliveryPanel,
-} from "@/components/deliveries/delivery-panel";
 
 import {
     DeliveryTable,
@@ -24,12 +15,22 @@ import {
 } from "@/components/deliveries/delivery-toolbar";
 
 import {
+    Pagination,
+} from "@/components/search/pagination";
+
+import {
+    EmptyState,
+} from "@/components/ui/empty-state";
+
+import {
     ErrorState,
 } from "@/components/ui/error-state";
 
 import {
     LoadingState,
 } from "@/components/ui/loading-state";
+
+import { SidePanel } from "@/components/ui/side-panel";
 
 import type {
     DeliveryPage,
@@ -40,6 +41,11 @@ import {
     getDeliveryHistory,
     listDeliveries,
 } from "@/lib/api/delivery-queries";
+
+import {
+    getDriverRoute,
+    listDrivers,
+} from "@/lib/api/driver-queries";
 
 import {
     failureMessages,
@@ -62,8 +68,11 @@ import {
     parseOpenDelivery,
     toDeliveryFilters,
     type DeliverySearch,
-    type PageSearchParams,
 } from "@/lib/deliveries/search-params";
+
+import type {
+    PageSearchParams,
+} from "@/lib/search/list-url";
 
 type DeliveriesProps = {
     searchParams: Promise<PageSearchParams>;
@@ -91,29 +100,13 @@ async function DeliveryList({
 
     if (result.content.length === 0) {
         return (
-            <div className="mt-12 flex flex-col
-                            items-center text-center">
-
-                <Package
-                    size={64}
-                    strokeWidth={2}
-                    className="text-primary"
-                    aria-hidden="true"
-                />
-
-                <p className="mt-4 text-muted">
-                    {emptyMessage(result, search)}
-                </p>
-
-                {result.totalElements > 0 && (
-                    <Link
-                        href={deliverySearchHref(search)}
-                        className="outlined-button mt-6"
-                    >
-                        Go to first page
-                    </Link>
-                )}
-            </div>
+            <EmptyState
+                icon={Package}
+                message={emptyMessage(result, search)}
+                firstPageHref={result.totalElements > 0
+                    ? deliverySearchHref(search)
+                    : undefined}
+            />
         );
     }
 
@@ -124,8 +117,31 @@ async function DeliveryList({
                 search={search}
             />
 
-            <DeliveryPagination result={result} search={search} />
+            <Pagination
+                result={result}
+                items="deliveries"
+                path={DELIVERIES_PAGE}
+                entries={deliverySearchEntries(search)}
+                href={changes => deliverySearchHref(search, changes)}
+            />
         </>
+    );
+}
+
+async function Toolbar({ search }: { search: DeliverySearch }) {
+    // 100 is the largest page of the API.
+    const result = await loadOrFailure(listDrivers({ size: 100 }));
+
+    return (
+        <DeliveryToolbar
+            search={search}
+            drivers={typeof result === "string"
+                ? undefined
+                : result.content.map(({ id, firstName, lastName }) => ({
+                    id,
+                    name: `${firstName} ${lastName}`,
+                }))}
+        />
     );
 }
 
@@ -141,6 +157,12 @@ async function OpenDelivery({
         loadOrFailure(getDeliveryHistory(id)),
     ]);
 
+    const route = typeof delivery !== "string" && delivery.assignment
+        ? await loadOrFailure(
+            getDriverRoute(delivery.assignment.routeId)
+        )
+        : undefined;
+
     return typeof delivery === "string" ? (
         <div className="px-6 pt-12">
             <ErrorState
@@ -154,7 +176,11 @@ async function OpenDelivery({
             />
         </div>
     ) : (
-        <DeliveryDetails delivery={delivery} history={history} />
+        <DeliveryDetails
+            delivery={delivery}
+            route={route}
+            history={history}
+        />
     );
 }
 
@@ -186,7 +212,14 @@ async function DeliveriesContent({
                 Deliveries
             </h1>
 
-            <DeliveryToolbar search={search} />
+            {/* The search stays usable while the drivers are loading. */}
+            <Suspense
+                fallback={
+                    <DeliveryToolbar search={search} drivers={[]} />
+                }
+            >
+                <Toolbar search={search} />
+            </Suspense>
 
             {/*
               * The key shows the loading state for new criteria, except
@@ -202,8 +235,9 @@ async function DeliveriesContent({
             </Suspense>
 
             {openDelivery && (
-                <DeliveryPanel
+                <SidePanel
                     key={openDelivery}
+                    label="Delivery details"
                     closeHref={deliverySearchHref(
                         search,
                         { page: search.page }
@@ -221,7 +255,7 @@ async function DeliveriesContent({
                             search={search}
                         />
                     </Suspense>
-                </DeliveryPanel>
+                </SidePanel>
             )}
         </section>
     );

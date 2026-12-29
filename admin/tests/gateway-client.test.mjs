@@ -15,8 +15,13 @@ function mockFetch(t, respond) {
     return t.mock.method(globalThis, "fetch", respond);
 }
 
-function request(parse = identity) {
-    return fetchFromGateway("/api/me", "fake-access-token", parse);
+function request(parse = identity, change = undefined) {
+    return fetchFromGateway(
+        "/api/me",
+        "fake-access-token",
+        parse,
+        change
+    );
 }
 
 test("calls the Gateway with the Bearer token", async (t) => {
@@ -35,8 +40,55 @@ test("calls the Gateway with the Bearer token", async (t) => {
         options.headers.Authorization,
         "Bearer fake-access-token"
     );
+    assert.equal(options.method, "GET");
+    assert.equal(options.body, undefined);
     assert.equal(options.cache, "no-store");
     assert.ok(options.signal instanceof AbortSignal);
+});
+
+test("sends a change as JSON", async (t) => {
+    const fetchMock = mockFetch(
+        t,
+        async () => Response.json({ ok: true }, { status: 201 })
+    );
+
+    const body = { firstName: "Hélène" };
+
+    assert.deepEqual(
+        await request(identity, { method: "POST", body }),
+        { ok: true }
+    );
+
+    const [, options] = fetchMock.mock.calls[0].arguments;
+
+    assert.equal(options.method, "POST");
+    assert.equal(options.headers["Content-Type"], "application/json");
+    assert.deepEqual(JSON.parse(options.body), body);
+});
+
+test("sends a change without a body", async (t) => {
+    const fetchMock = mockFetch(t, async () => Response.json({}));
+
+    await request(identity, { method: "POST" });
+
+    const [, options] = fetchMock.mock.calls[0].arguments;
+
+    assert.equal(options.method, "POST");
+    assert.equal(options.body, undefined);
+    assert.equal("Content-Type" in options.headers, false);
+});
+
+test("never repeats a failed change", async (t) => {
+    const fetchMock = mockFetch(t, async () => {
+        throw new DOMException("Timed out", "TimeoutError");
+    });
+
+    await assert.rejects(
+        request(identity, { method: "POST", body: {} }),
+        { failure: "network" }
+    );
+
+    assert.equal(fetchMock.mock.callCount(), 1);
 });
 
 test("maps HTTP errors", async (t) => {
@@ -67,6 +119,22 @@ test("maps domain errors from their code", async (t) => {
     const failures = [
         [400, "VALIDATION_ERROR", "invalid"],
         [404, "DELIVERY_NOT_FOUND", "not-found"],
+        [404, "DRIVER_NOT_FOUND", "not-found"],
+        [409, "EMAIL_ALREADY_USED", "email-used"],
+        [
+            409,
+            "REGISTRATION_NUMBER_ALREADY_USED",
+            "registration-used",
+        ],
+        [409, "VERSION_CONFLICT", "version-conflict"],
+        [409, "DRIVER_BUSY", "driver-busy"],
+        [409, "ACCOUNT_ALREADY_ACTIVATED", "account-activated"],
+        [
+            503,
+            "IDENTITY_SERVICE_UNAVAILABLE",
+            "identity-unavailable",
+        ],
+        [409, "UNKNOWN_CODE", "unavailable"],
         [400, undefined, "unavailable"],
         [404, undefined, "unavailable"],
         [404, "VALIDATION_ERROR", "unavailable"],

@@ -1,13 +1,28 @@
 import "server-only";
 
+import {
+    asRecord,
+    isInstant,
+    isNumber,
+    isOneOf,
+    isString,
+    isStringOrNull,
+    isUuid,
+    parseList,
+    parsePage,
+    type Page,
+} from "./parsing.ts";
+
 // Types and field names follow docs/contracts/delivery-service/v2.md.
 
 const DELIVERIES_PATH = "/api/deliveries";
 
-const UUID_PATTERN =
-    /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
-const DELIVERY_STATUSES = ["REQUESTED", "CANCELLED"] as const;
+const DELIVERY_STATUSES = [
+    "REQUESTED",
+    "SCHEDULED",
+    "PICKING_UP",
+    "CANCELLED",
+] as const;
 
 const CANCELLATION_REASONS = [
     "NO_LONGER_NEEDED",
@@ -19,6 +34,9 @@ const CANCELLATION_REASONS = [
 
 const DELIVERY_EVENT_TYPES = [
     "DeliveryCreated",
+    "DeliveryAssigned",
+    "DeliveryReassigned",
+    "DeliveryPickupStarted",
     "DeliveryCancelled",
 ] as const;
 
@@ -72,6 +90,17 @@ export type CancellationDetails = {
     comment: string | null;
 };
 
+export type DeliveryAssignment = {
+    driverId: string;
+    routeId: string;
+};
+
+export type AssignedDriver = {
+    name: string;
+    phoneNumber: string;
+    vehicle: string;
+};
+
 /** Instants are ISO 8601 UTC strings. */
 export type Delivery = {
     id: string;
@@ -86,15 +115,13 @@ export type Delivery = {
     version: number;
     createdAt: string;
     updatedAt: string;
+    /** Only while a driver is assigned. */
+    assignment?: DeliveryAssignment;
+    /** Can be missing for a short time after the assignment. */
+    driver?: AssignedDriver;
 };
 
-export type DeliveryPage = {
-    content: Delivery[];
-    page: number;
-    size: number;
-    totalElements: number;
-    totalPages: number;
-};
+export type DeliveryPage = Page<Delivery>;
 
 export type DeliveryEvent = {
     type: DeliveryEventType;
@@ -115,6 +142,7 @@ export type DeliveryFilters = {
     createdFrom?: string;
     createdTo?: string;
     clientId?: string;
+    driverId?: string;
     page?: number;
     size?: number;
     sort?: DeliverySort;
@@ -130,6 +158,7 @@ export function deliveriesPath(
         createdFrom: filters.createdFrom,
         createdTo: filters.createdTo,
         clientId: filters.clientId,
+        driverId: filters.driverId,
         page: filters.page,
         size: filters.size,
         sort: filters.sort,
@@ -155,7 +184,7 @@ export function deliveriesPath(
  * must not change the requested Gateway path.
  */
 export function deliveryPath(id: string): string | null {
-    return UUID_PATTERN.test(id)
+    return isUuid(id)
         ? `${DELIVERIES_PATH}/${id}`
         : null;
 }
@@ -183,6 +212,15 @@ export function parseDelivery(body: unknown): Delivery | null {
         ? null
         : parseCancellation(delivery.cancellation);
 
+    // The API omits these two objects without an assignment.
+    const assignment = delivery.assignment === undefined
+        ? undefined
+        : parseAssignment(delivery.assignment);
+
+    const driver = delivery.driver === undefined
+        ? undefined
+        : parseDriver(delivery.driver);
+
     if (
         !isString(id) ||
         !isString(reference) ||
@@ -195,6 +233,8 @@ export function parseDelivery(body: unknown): Delivery | null {
         // Cancellation details exist only for a cancelled delivery.
         (status === "CANCELLED") !== (cancellation !== null) ||
         (delivery.cancellation !== null && !cancellation) ||
+        assignment === null ||
+        driver === null ||
         !isNumber(version) ||
         !isInstant(createdAt) ||
         !isInstant(updatedAt)
@@ -205,34 +245,15 @@ export function parseDelivery(body: unknown): Delivery | null {
     return {
         id, reference, clientId, pickup, destination, parcel,
         price, status, cancellation, version, createdAt, updatedAt,
+        ...(assignment && { assignment }),
+        ...(driver && { driver }),
     };
 }
 
 export function parseDeliveryPage(
     body: unknown
 ): DeliveryPage | null {
-    const { content, page, size, totalElements, totalPages } =
-        asRecord(body);
-
-    const deliveries = parseList(content, parseDelivery);
-
-    if (
-        !deliveries ||
-        !isNumber(page) ||
-        !isNumber(size) ||
-        !isNumber(totalElements) ||
-        !isNumber(totalPages)
-    ) {
-        return null;
-    }
-
-    return {
-        content: deliveries,
-        page,
-        size,
-        totalElements,
-        totalPages,
-    };
+    return parsePage(body, parseDelivery);
 }
 
 export function parseDeliveryHistory(
@@ -333,6 +354,22 @@ function parseMoney(body: unknown): Money | null {
         : null;
 }
 
+function parseAssignment(body: unknown): DeliveryAssignment | null {
+    const { driverId, routeId } = asRecord(body);
+
+    return isString(driverId) && isString(routeId)
+        ? { driverId, routeId }
+        : null;
+}
+
+function parseDriver(body: unknown): AssignedDriver | null {
+    const { name, phoneNumber, vehicle } = asRecord(body);
+
+    return isString(name) && isString(phoneNumber) && isString(vehicle)
+        ? { name, phoneNumber, vehicle }
+        : null;
+}
+
 function parseCancellation(
     body: unknown
 ): CancellationDetails | null {
@@ -342,58 +379,4 @@ function parseCancellation(
         isStringOrNull(comment)
         ? { reason, comment }
         : null;
-}
-
-/** Rejects the whole list when one item is invalid. */
-function parseList<T>(
-    body: unknown,
-    parse: (item: unknown) => T | null
-): T[] | null {
-    if (!Array.isArray(body)) {
-        return null;
-    }
-
-    const items: T[] = [];
-
-    for (const value of body) {
-        const item = parse(value);
-
-        if (item === null) {
-            return null;
-        }
-
-        items.push(item);
-    }
-
-    return items;
-}
-
-/** Any other value becomes an empty record, whose fields are then rejected. */
-function asRecord(value: unknown): Record<string, unknown> {
-    return typeof value === "object" && value !== null
-        ? value as Record<string, unknown>
-        : {};
-}
-
-function isString(value: unknown): value is string {
-    return typeof value === "string";
-}
-
-function isStringOrNull(value: unknown): value is string | null {
-    return value === null || isString(value);
-}
-
-function isNumber(value: unknown): value is number {
-    return typeof value === "number";
-}
-
-function isInstant(value: unknown): value is string {
-    return isString(value) && !Number.isNaN(Date.parse(value));
-}
-
-function isOneOf<T extends string>(
-    values: readonly T[],
-    value: unknown
-): value is T {
-    return values.some(candidate => candidate === value);
 }

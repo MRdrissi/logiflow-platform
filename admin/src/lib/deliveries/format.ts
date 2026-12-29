@@ -7,13 +7,20 @@ import type {
     Parcel,
 } from "@/lib/api/deliveries";
 
+import { formatInstant } from "../format-instant.ts";
+
 const STATUS_LABELS: Record<DeliveryStatus, string> = {
     REQUESTED: "Pending",
+    SCHEDULED: "Scheduled",
+    PICKING_UP: "Picking up",
     CANCELLED: "Cancelled",
 };
 
 const EVENT_LABELS: Record<DeliveryEventType, string> = {
     DeliveryCreated: "Delivery created",
+    DeliveryAssigned: "Driver assigned",
+    DeliveryReassigned: "Assignment updated",
+    DeliveryPickupStarted: "Pickup started",
     DeliveryCancelled: "Delivery cancelled",
 };
 
@@ -28,16 +35,6 @@ const REASON_LABELS: Record<CancellationReason, string> = {
 const AMOUNT_FORMAT = new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-});
-
-// The server may run in UTC: always display the local time of Morocco.
-const INSTANT_FORMAT = new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Africa/Casablanca",
 });
 
 export function deliveryStatusLabel(
@@ -69,10 +66,6 @@ export function formatAmount(price: Money): string {
     return AMOUNT_FORMAT.format(price.amount);
 }
 
-export function formatInstant(instant: string): string {
-    return INSTANT_FORMAT.format(new Date(instant));
-}
-
 /** Repeats the day only when the window ends on another one. */
 export function formatTimeWindow(
     { startAt, endAt }: DeliveryPoint["timeWindow"]
@@ -84,6 +77,18 @@ export function formatTimeWindow(
     const [endDay, endTime] = end.split(", ");
 
     return `${start} – ${startDay === endDay ? endTime : end}`;
+}
+
+const DAY_FORMAT = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "2-digit",
+    timeZone: "UTC",
+});
+
+/** A day without a time (YYYY-MM-DD) is the same in every time zone. */
+export function formatDay(day: string): string {
+    return DAY_FORMAT.format(new Date(`${day}T00:00:00Z`));
 }
 
 export function formatAddress(

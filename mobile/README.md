@@ -130,6 +130,17 @@ try {
 }
 ```
 
+The driver test needs a real driver account and the Driver Service. It
+starts then ends the shift when the driver is offline, reads the missions
+and the routes, and never acknowledges a mission. From `mobile/`:
+
+```powershell
+$env:LOGIFLOW_DRIVER_EMAIL = Read-Host "Driver email"
+$env:LOGIFLOW_DRIVER_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host "Password" -AsSecureString)).Password
+flutter test test/integration/driver_gateway_test.dart
+Remove-Item Env:LOGIFLOW_DRIVER_EMAIL, Env:LOGIFLOW_DRIVER_PASSWORD
+```
+
 ## 6. Docker
 
 The multi-stage `Dockerfile` runs the tests, builds Flutter Web

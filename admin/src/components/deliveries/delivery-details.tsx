@@ -1,15 +1,10 @@
-import type { ReactNode } from "react";
-
 import {
     Flag,
     MapPin,
     Package,
+    Truck,
     type LucideIcon,
 } from "lucide-react";
-
-import {
-    CollapsibleSection,
-} from "@/components/deliveries/collapsible-section";
 
 import {
     DeliveryHistorySection,
@@ -19,11 +14,19 @@ import {
     DeliveryStatusBadge,
 } from "@/components/deliveries/delivery-status-badge";
 
+import {
+    CollapsibleSection,
+} from "@/components/ui/collapsible-section";
+
+import { Item, ItemList } from "@/components/ui/item-list";
+
 import type {
     Delivery,
     DeliveryHistory,
     DeliveryPoint,
 } from "@/lib/api/deliveries";
+
+import type { DriverRoute } from "@/lib/api/drivers";
 
 import type {
     GatewayFailure,
@@ -33,17 +36,22 @@ import {
     cancellationReasonLabel,
     formatAddress,
     formatAmount,
-    formatInstant,
+    formatDay,
     formatParcelSize,
     formatTimeWindow,
     parcelCategoryLabel,
 } from "@/lib/deliveries/format";
 
+import { formatInstant } from "@/lib/format-instant";
+
 export function DeliveryDetails({
   delivery,
+  route,
   history,
 }: {
   delivery: Delivery;
+  /** Undefined without an assigned driver. */
+  route: DriverRoute | GatewayFailure | undefined;
   history: DeliveryHistory | GatewayFailure;
 }) {
     const { parcel, cancellation } = delivery;
@@ -123,7 +131,7 @@ export function DeliveryDetails({
                     icon={Package}
                     summary={[category, weight, price].join(", ")}
                 >
-                    <Items>
+                    <ItemList>
                         <Item label="Category">
                             {category}
                             {parcel.fragile && " (fragile)"}
@@ -140,12 +148,60 @@ export function DeliveryDetails({
                         <Item label="Description" wide>
                             {parcel.description}
                         </Item>
-                    </Items>
+                    </ItemList>
                 </CollapsibleSection>
+
+                {route && (
+                    <DriverSection
+                        driver={delivery.driver}
+                        route={route}
+                    />
+                )}
 
                 <DeliveryHistorySection history={history} />
             </div>
         </>
+    );
+}
+
+/** Read only: the system alone assigns a driver. */
+function DriverSection({
+  driver,
+  route,
+}: {
+  driver: Delivery["driver"];
+  route: DriverRoute | GatewayFailure;
+}) {
+    const reference = typeof route === "string"
+        ? "Route unavailable"
+        : route.reference;
+
+    return (
+        <CollapsibleSection
+            title="Assigned driver"
+            icon={Truck}
+            summary={[driver?.name, reference].filter(Boolean).join(", ")}
+        >
+            <ItemList>
+                {driver ? (
+                    <>
+                        <Item label="Name">{driver.name}</Item>
+                        <Item label="Phone">{driver.phoneNumber}</Item>
+                        <Item label="Vehicle">{driver.vehicle}</Item>
+                    </>
+                ) : (
+                    <Item label="Driver" wide>
+                        Contact details not received yet
+                    </Item>
+                )}
+
+                <Item label="Route">
+                    {reference}
+                    {typeof route !== "string" &&
+                        `, ${formatDay(route.date)}`}
+                </Item>
+            </ItemList>
+        </CollapsibleSection>
     );
 }
 
@@ -168,7 +224,7 @@ function Stop({
             icon={icon}
             summary={`${point.address.city}, ${timeWindow}`}
         >
-            <Items>
+            <ItemList>
                 <Item label={contactLabel}>
                     {point.contact.fullName}
                 </Item>
@@ -190,33 +246,7 @@ function Stop({
                         {point.instructions}
                     </Item>
                 )}
-            </Items>
+            </ItemList>
         </CollapsibleSection>
-    );
-}
-
-function Items({ children }: { children: ReactNode }) {
-    return (
-        <dl className="grid grid-cols-2 gap-4 text-sm">
-            {children}
-        </dl>
-    );
-}
-
-function Item({
-  label,
-  wide = false,
-  children,
-}: {
-  label: string;
-  /** Uses the full width of the section. */
-  wide?: boolean;
-  children: ReactNode;
-}) {
-    return (
-        <div className={wide ? "col-span-2" : undefined}>
-            <dt className="text-xs text-muted">{label}</dt>
-            <dd className="mt-1 wrap-anywhere">{children}</dd>
-        </div>
     );
 }

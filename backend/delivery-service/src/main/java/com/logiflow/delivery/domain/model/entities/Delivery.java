@@ -1,19 +1,26 @@
 package com.logiflow.delivery.domain.model.entities;
 
+import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
+import com.logiflow.delivery.domain.command.ReassignDelivery;
+import com.logiflow.delivery.domain.command.StartPickup;
+import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
-import com.logiflow.delivery.domain.event.EventMetadata;
-import com.logiflow.delivery.domain.exception.DeliveryOwnershipException;
-import com.logiflow.delivery.domain.exception.DeliveryVersionConflictException;
-import com.logiflow.delivery.domain.exception.InvalidDeliveryStateException;
+import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
+import com.logiflow.delivery.domain.event.DeliveryReassigned;
+import com.logiflow.delivery.domain.event.metadata.EventMetadata;
+import com.logiflow.delivery.domain.exception.delivery.DeliveryOwnershipException;
+import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
+import com.logiflow.delivery.domain.exception.event.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
-import com.logiflow.delivery.domain.model.valueobjects.DeliveryPoint;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -25,6 +32,9 @@ import java.util.UUID;
 
 public final class Delivery {
 
+    // Internal assignment commands do not accept an actor from the client.
+    private static final String ASSIGNMENT_ACTOR = "assignment-service";
+
     private final UUID id;
     private final String clientId;
     private final String reference;
@@ -34,6 +44,7 @@ public final class Delivery {
     private final UUID quoteId;
     private final Money price;
     private final DeliveryStatus status;
+    private final DeliveryAssignment assignment;
     private final CancellationDetails cancellation;
     private final int version;
     private final Instant createdAt;
@@ -49,6 +60,7 @@ public final class Delivery {
             UUID quoteId,
             Money price,
             DeliveryStatus status,
+            DeliveryAssignment assignment,
             CancellationDetails cancellation,
             int version,
             Instant createdAt,
@@ -63,6 +75,7 @@ public final class Delivery {
         this.quoteId = quoteId;
         this.price = price;
         this.status = status;
+        this.assignment = assignment;
         this.cancellation = cancellation;
         this.version = version;
         this.createdAt = createdAt;
@@ -143,48 +156,104 @@ public final class Delivery {
         );
     }
 
-    public DeliveryCancelled cancel(
-            CancelDelivery command,
-            UUID eventId,
-            Instant occurredAt
-    ) {
-
+    public DeliveryAssigned assign(AssignDelivery command, UUID eventId, Instant occurredAt) {
         Objects.requireNonNull(command, "command");
+        requireTarget(command.deliveryId());
+        requireVersion(command.expectedVersion());
+        requireRequested();
+        return new DeliveryAssigned(
+                nextMetadata(eventId, occurredAt, ASSIGNMENT_ACTOR, command.commandId()),
+                command.assignment()
+        );
+    }
 
-        if (!id.equals(command.deliveryId())) {
-            throw new IllegalArgumentException(
-                    "Command targets another delivery"
-            );
+    public DeliveryReassigned reassign(ReassignDelivery command, UUID eventId, Instant occurredAt) {
+        Objects.requireNonNull(command, "command");
+        requireTarget(command.deliveryId());
+        requireVersion(command.expectedVersion());
+        requireScheduled();
+        if (assignment.equals(command.assignment())) {
+            throw new InvalidDeliveryStateException("The delivery already has this assignment");
         }
+        // The previous driver and route come from the current aggregate, never the caller.
+        return new DeliveryReassigned(
+                nextMetadata(eventId, occurredAt, ASSIGNMENT_ACTOR, command.commandId()),
+                assignment,
+                command.assignment()
+        );
+    }
 
-        if (!clientId.equals(command.actorId())) {
+    // Competes with a cancellation for the same version: the first one saved wins.
+    public DeliveryPickupStarted startPickup(StartPickup command, UUID eventId, Instant occurredAt) {
+        Objects.requireNonNull(command, "command");
+        requireTarget(command.deliveryId());
+        requireVersion(command.expectedVersion());
+        requireAssignedTo(command.assignment());
+        return new DeliveryPickupStarted(
+                nextMetadata(eventId, occurredAt, assignment.driverId().toString(), command.commandId()),
+                assignment
+        );
+    }
+
+    public DeliveryCancelled cancel(CancelDelivery command, UUID eventId, Instant occurredAt) {
+        Objects.requireNonNull(command, "command");
+        requireTarget(command.deliveryId());
+        requireOwner(command.actorId());
+        requireVersion(command.expectedVersion());
+        requireCancellable();
+        return new DeliveryCancelled(
+                nextMetadata(eventId, occurredAt, command.actorId(), command.commandId()),
+                command.cancellation()
+        );
+    }
+
+    private EventMetadata nextMetadata(UUID eventId, Instant occurredAt, String actorId, UUID commandId) {
+        return new EventMetadata(
+                eventId, id, Math.incrementExact(version), EventMetadata.SCHEMA_VERSION,
+                occurredAt, actorId, commandId
+        );
+    }
+
+    private void requireTarget(UUID deliveryId) {
+        if (!id.equals(deliveryId)) {
+            throw new IllegalArgumentException("Command targets another delivery");
+        }
+    }
+
+    private void requireVersion(int expectedVersion) {
+        if (version != expectedVersion) {
+            throw new DeliveryVersionConflictException(expectedVersion, version);
+        }
+    }
+
+    private void requireOwner(String actorId) {
+        if (!clientId.equals(actorId)) {
             throw new DeliveryOwnershipException();
         }
+    }
 
-        if (version != command.expectedVersion()) {
-            throw new DeliveryVersionConflictException(
-                    command.expectedVersion(),
-                    version
-            );
-        }
-
+    private void requireRequested() {
         if (status != DeliveryStatus.REQUESTED) {
-            throw new InvalidDeliveryStateException(
-                    "Only requested deliveries can be cancelled"
-            );
+            throw new InvalidDeliveryStateException("Only requested deliveries can be assigned");
         }
+    }
 
-        EventMetadata metadata = new EventMetadata(
-                eventId,
-                id,
-                version + 1,
-                EventMetadata.SCHEMA_VERSION,
-                occurredAt,
-                command.actorId(),
-                command.commandId()
-        );
+    private void requireScheduled() {
+        if (status != DeliveryStatus.SCHEDULED || assignment == null) {
+            throw new InvalidDeliveryStateException("Only scheduled deliveries can be reassigned");
+        }
+    }
 
-        return new DeliveryCancelled(metadata, command.cancellation());
+    private void requireAssignedTo(DeliveryAssignment expected) {
+        if (status != DeliveryStatus.SCHEDULED || !expected.equals(assignment)) {
+            throw new InvalidDeliveryStateException("Only the assigned driver can start a scheduled pickup");
+        }
+    }
+
+    private void requireCancellable() {
+        if (status != DeliveryStatus.REQUESTED && status != DeliveryStatus.SCHEDULED) {
+            throw new InvalidDeliveryStateException("Only requested or scheduled deliveries can be cancelled");
+        }
     }
 
     // ==================================================
@@ -221,6 +290,7 @@ public final class Delivery {
                 event.price(),
                 DeliveryStatus.REQUESTED,
                 null,
+                null,
                 metadata.aggregateVersion(),
                 metadata.occurredAt(),
                 metadata.occurredAt()
@@ -245,37 +315,53 @@ public final class Delivery {
             );
         }
 
-        if (event instanceof DeliveryCancelled cancelled) {
+        if (event instanceof DeliveryAssigned assigned) {
+            requireRequested();
+            return scheduled(metadata, assigned.assignment());
+        }
 
-            if (status != DeliveryStatus.REQUESTED) {
-                throw new InvalidDeliveryStateException(
-                        "Invalid cancellation event"
-                );
+        if (event instanceof DeliveryReassigned reassigned) {
+            requireScheduled();
+            if (!assignment.equals(reassigned.previousAssignment())) {
+                throw new InvalidDeliveryStateException("Previous assignment does not match delivery history");
             }
+            return scheduled(metadata, reassigned.assignment());
+        }
 
-            if (!clientId.equals(metadata.actorId())) {
-                throw new DeliveryOwnershipException();
+        if (event instanceof DeliveryPickupStarted started) {
+            requireAssignedTo(started.assignment());
+            if (!assignment.driverId().toString().equals(metadata.actorId())) {
+                throw new IllegalArgumentException("Unexpected pickup actor");
             }
-
             return new Delivery(
-                    id,
-                    clientId,
-                    reference,
-                    pickup,
-                    destination,
-                    parcel,
-                    quoteId,
-                    price,
-                    DeliveryStatus.CANCELLED,
-                    cancelled.cancellation(),
-                    metadata.aggregateVersion(),
-                    createdAt,
-                    metadata.occurredAt()
+                    id, clientId, reference, pickup, destination, parcel, quoteId, price,
+                    DeliveryStatus.PICKING_UP, assignment, null,
+                    metadata.aggregateVersion(), createdAt, metadata.occurredAt()
             );
         }
 
-        throw new InvalidDeliveryStateException(
-                "Delivery has already been created"
+        if (event instanceof DeliveryCancelled cancelled) {
+            requireCancellable();
+            requireOwner(metadata.actorId());
+            // The event stream retains prior assignments. A cancelled delivery has no active route.
+            return new Delivery(
+                    id, clientId, reference, pickup, destination, parcel, quoteId, price,
+                    DeliveryStatus.CANCELLED, null, cancelled.cancellation(),
+                    metadata.aggregateVersion(), createdAt, metadata.occurredAt()
+            );
+        }
+
+        throw new InvalidDeliveryStateException("Delivery has already been created");
+    }
+
+    private Delivery scheduled(EventMetadata metadata, DeliveryAssignment nextAssignment) {
+        if (!ASSIGNMENT_ACTOR.equals(metadata.actorId())) {
+            throw new IllegalArgumentException("Unexpected assignment actor");
+        }
+        return new Delivery(
+                id, clientId, reference, pickup, destination, parcel, quoteId, price,
+                DeliveryStatus.SCHEDULED, nextAssignment, null,
+                metadata.aggregateVersion(), createdAt, metadata.occurredAt()
         );
     }
 
@@ -362,6 +448,11 @@ public final class Delivery {
 
     public DeliveryStatus status() {
         return status;
+    }
+
+    // Present only while scheduled or picking up.
+    public DeliveryAssignment assignment() {
+        return assignment;
     }
 
     // Null until the delivery is cancelled.

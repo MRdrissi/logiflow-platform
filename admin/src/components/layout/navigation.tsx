@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
     House,
     Package,
+    Truck,
     UserRound,
 } from "lucide-react";
 
@@ -19,6 +20,11 @@ const destinations = [
         label: "Deliveries",
         href: "/dashboard/deliveries",
         icon: Package,
+    },
+    {
+        label: "Drivers",
+        href: "/dashboard/drivers",
+        icon: Truck,
     },
     {
         label: "Account",
@@ -37,7 +43,7 @@ export function Navigation() {
         >
             <div className="mx-auto grid min-h-20
                             max-w-[var(--workspace-width)]
-                            grid-cols-3">
+                            grid-cols-4">
 
                 {destinations.map((destination) => {
                     const selected =

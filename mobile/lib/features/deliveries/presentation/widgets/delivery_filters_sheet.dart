@@ -200,10 +200,7 @@ class _DeliveryFiltersSheetState extends State<_DeliveryFiltersSheet> {
                     for (final status in DeliveryStatus.values)
                       CheckboxListTile(
                         controlAffinity: ListTileControlAffinity.leading,
-                        title: Text(switch (status) {
-                          DeliveryStatus.requested => 'Pending',
-                          DeliveryStatus.cancelled => 'Cancelled',
-                        }),
+                        title: Text(status.label),
                         value: _statuses.contains(status),
                         onChanged: (checked) => setState(() {
                           if (checked == true) {

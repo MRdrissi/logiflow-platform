@@ -77,9 +77,6 @@ class DeliveryDashboardController extends ChangeNotifier {
   Future<void> _load(DeliveryQuery query, int generation) async {
     final isActive = query.tab == DeliveryTab.active;
     final previous = isActive ? _active : _history;
-    final expected = isActive
-        ? DeliveryStatus.requested
-        : DeliveryStatus.cancelled;
     DashboardSection next;
     try {
       final page = await _repository.list(query);
@@ -91,7 +88,7 @@ class DeliveryDashboardController extends ChangeNotifier {
           total < 0 ||
           page.totalPages != (total + query.size - 1) ~/ query.size ||
           rows.length != total.clamp(0, query.size) ||
-          rows.any((row) => row.status != expected) ||
+          rows.any((row) => row.status.isActive != isActive) ||
           rows.map((row) => row.id).toSet().length != rows.length) {
         throw const DeliveryException(DeliveryFailure.invalidResponse);
       }

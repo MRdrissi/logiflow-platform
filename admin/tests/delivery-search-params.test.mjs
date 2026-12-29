@@ -13,6 +13,7 @@ import {
 } from "../src/lib/deliveries/search-params.ts";
 
 const clientId = "915fdde0-75ed-41d3-8884-bc9fa540312e";
+const driverId = "5b0f1f0e-3f7e-4f0a-9d5c-0d7a4a8f2c11";
 
 const defaults = {
     search: "",
@@ -20,6 +21,7 @@ const defaults = {
     createdFrom: "",
     createdTo: "",
     clientId: "",
+    driverId: "",
     page: 0,
     size: 6,
     sort: "createdAt,desc",
@@ -31,6 +33,7 @@ const complete = {
     createdFrom: "2026-01-10",
     createdTo: "2026-01-11",
     clientId,
+    driverId,
     page: 2,
     size: 12,
     sort: "createdAt,asc",
@@ -88,6 +91,7 @@ test("replaces invalid values with the defaults", () => {
         { createdFrom: "2026-02-30" },
         { createdTo: "2026-13-01" },
         { search: "   " },
+        { driverId: "RT-038" },
     ];
 
     for (const params of invalidParams) {
@@ -141,7 +145,7 @@ test("detects and counts the filters", () => {
         countAdvancedFilters({ ...defaults, search: "Rabat" }),
         0
     );
-    assert.equal(countAdvancedFilters(complete), 4);
+    assert.equal(countAdvancedFilters(complete), 5);
 });
 
 test("omits unused API filters", () => {
@@ -151,6 +155,7 @@ test("omits unused API filters", () => {
         createdFrom: undefined,
         createdTo: undefined,
         clientId: undefined,
+        driverId: undefined,
         page: 0,
         size: 6,
         sort: "createdAt,desc",

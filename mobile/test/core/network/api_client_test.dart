@@ -132,6 +132,26 @@ void main() {
       }
     });
 
+    test('Reads a list and refuses any other body', () async {
+      final list = createClient((_) => http.Response('[1,2]', 200));
+      expect(await list.getJsonList('/api/items'), [1, 2]);
+
+      final object = createClient((_) => http.Response('{}', 200));
+      await expectLater(
+        object.getJsonList('/api/items'),
+        throwsFailure(ApiFailure.unavailable),
+      );
+    });
+
+    test('Sends a command without a body', () async {
+      final client = createClient((_) => http.Response('{"ok":true}', 200));
+
+      expect(await client.postEmpty('/api/command'), {'ok': true});
+      expect(requests.single.method, 'POST');
+      expect(requests.single.body, isEmpty);
+      expect(requests.single.headers.containsKey('Content-Type'), isFalse);
+    });
+
     test('Reports an unreachable Gateway', () async {
       final client = createClient(
         (_) => throw http.ClientException('Connection refused'),

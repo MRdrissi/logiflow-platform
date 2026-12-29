@@ -15,6 +15,10 @@
   --success: #15803D;
   --error: #B91C1C;
   --warning: #B45309;
+  --accent: #6D28D9;
+
+  /* Space between a form field and its ring when selected. */
+  --field-ring-offset: 0px;
 
   --radius: 12px;
   --auth-radius: 20px;
@@ -35,6 +39,7 @@
   --color-success: var(--success);
   --color-error: var(--error);
   --color-warning: var(--warning);
+  --color-accent: var(--accent);
 
   --font-sans: "Inter Variable", Arial, sans-serif;
 }
@@ -63,6 +68,12 @@ button:disabled {
 :focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 4px;
+}
+
+/* Also after a mouse click: some browsers show no ring on a select. */
+.text-input:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: var(--field-ring-offset);
 }
 
 @layer components {

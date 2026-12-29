@@ -6,12 +6,13 @@ import com.logiflow.delivery.application.query.DeliveryFilter;
 import com.logiflow.delivery.application.query.DeliveryQueries;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
-import com.logiflow.delivery.domain.exception.InvalidCancellationReasonException;
+import com.logiflow.delivery.domain.exception.validation.InvalidCancellationReasonException;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
 import com.logiflow.delivery.dto.DeliveryView;
-import com.logiflow.delivery.dto.QuoteRequest;
+import com.logiflow.delivery.dto.quote.QuoteRequest;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
@@ -96,9 +97,10 @@ public class DeliveryController {
             @RequestParam(required = false) Instant createdFrom,
             @RequestParam(required = false) Instant createdTo,
             @RequestParam(required = false) String clientId,
+            @RequestParam(required = false) UUID driverId,
             @RequestParam(defaultValue = "createdAt,desc") String sort) {
         return queries.list(reader(auth), new DeliveryFilter(page, size, tab, search, statuses,
-                createdFrom, createdTo, clientId, sort));
+                createdFrom, createdTo, clientId, driverId, sort));
     }
 
     @GetMapping("/{id}")
