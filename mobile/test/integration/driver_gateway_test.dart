@@ -91,7 +91,8 @@ void main() {
         expect((await repository.endShift()).onShift, isFalse);
       }
 
-      for (final mission in await repository.missions()) {
+      final missions = await repository.missions();
+      for (final mission in missions) {
         final detail = await repository.mission(mission.deliveryId);
         expect(detail.reference, mission.reference);
         final route = await repository.route(mission.routeReference);
@@ -101,7 +102,13 @@ void main() {
           hasLength(mission.isRemoved ? 0 : 2),
         );
       }
-      await repository.currentRoute();
+      final route = await repository.currentRoute();
+      // Evidence of what the account really covered, without personal data.
+      stdout.writeln(
+        '${missions.length} missions checked '
+        '(${missions.map((m) => m.status.name).join(', ')}), '
+        'current route: ${route?.reference ?? 'none'}',
+      );
 
       await expectLater(
         repository.mission(_unknownDelivery),

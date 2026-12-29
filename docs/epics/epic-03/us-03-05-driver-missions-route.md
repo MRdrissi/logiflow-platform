@@ -129,7 +129,7 @@ Remove-Item Env:ORACLE_DELIVERY_PASSWORD, Env:ORACLE_DRIVER_PASSWORD
 | Acknowledgement saved and published once, delivery unchanged | PASS |
 | Removed mission refused | PASS |
 | Only one executable stop | PASS |
-| Missions and route through the Gateway with real assignments | NOT VERIFIED, requires US-03-04 |
+| Missions and route through the Gateway with real assignments | PASS, see [US-03-06](us-03-06-flutter-driver-missions.md#results) |
 | Departure refused without acknowledgement | PASS for the rule, the departure belongs to EPIC-04 |
 
 ## 12. Screenshots
@@ -140,7 +140,7 @@ Remove-Item Env:ORACLE_DELIVERY_PASSWORD, Env:ORACLE_DRIVER_PASSWORD
 
 ## 13. Limitations
 
-- No mission or route exists in practice before US-03-04.
+- Missions and routes require the automatic assignment of US-03-04 to be enabled.
 - The remaining distance does not follow the vehicle: there is no live position before EPIC-05.
 - No service uses `DeliveryAcknowledged` yet.
 - Nothing warns the administrator when a mission is not acknowledged.
