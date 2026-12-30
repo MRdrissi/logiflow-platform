@@ -4,8 +4,8 @@ A driver receives two deliveries. The first parcel is collected with the code
 of the SMS. The client then cancels the second delivery while the driver
 leaves for it: only one of them succeeds.
 
-Only runs on the isolated platform of compose.e2e.yaml: nothing can end a
-delivery in transit yet, and its driver stays on the route.
+Only runs on the isolated platform of compose.e2e.yaml: it leaves a delivery
+in transit, and its driver on the route.
 """
 import re
 import subprocess
@@ -94,16 +94,22 @@ def refused(label, answer, status, code):
     )
 
 
-def sms_code():
-    """Returns the code of the only SMS received by the sender."""
-    def received():
-        return get_json(
-            f"{MAILPIT}/api/v1/search?"
-            + urlencode({"query": f"to:{SENDER_MAILBOX}"})
-        )["messages"]
+def sms_code(delivery, mailbox=SENDER_MAILBOX, count=1):
+    """Returns the latest code received for one delivery."""
+    query = f'to:{mailbox} "{delivery["reference"]}"'
 
-    messages = wait_until("SMS of the sender", 30, received)
-    check("Sender receives one SMS", len(messages) == 1, str(len(messages)))
+    def received():
+        messages = get_json(
+            f"{MAILPIT}/api/v1/search?"
+            + urlencode({"query": query})
+        )["messages"]
+        return messages if len(messages) >= count else None
+
+    messages = wait_until("SMS", 30, received)
+    # The latest message comes first.
+    check(
+        f"SMS received: {count}", len(messages) == count, str(len(messages)),
+    )
 
     text = get_json(f"{MAILPIT}/api/v1/message/{messages[0]['ID']}")["Text"]
     code = re.search(r"\b(\d{6})\b", text)
@@ -141,10 +147,10 @@ def route_summary(account):
 # SCENARIOS
 # ==================================================
 
-def too_late():
+def too_late(last_pickup_minutes=STOPS[-1][0]):
     """A route starts on its own day only, and Morocco uses UTC all year."""
     now = datetime.now(timezone.utc)
-    last_pickup = now + timedelta(minutes=STOPS[-1][0] + 1)
+    last_pickup = now + timedelta(minutes=last_pickup_minutes + 1)
 
     return last_pickup.date() != now.date()
 
@@ -221,7 +227,7 @@ def collection(admin, client, account, delivery):
         status == 200 and repeated["arrivedAt"] == arrived["arrivedAt"],
         f"HTTP {status} {repeated}",
     )
-    code = sms_code()
+    code = sms_code(delivery)
     check("Code is not returned to the driver", code not in str(arrived))
     refused(
         "Another code cannot be asked at once",

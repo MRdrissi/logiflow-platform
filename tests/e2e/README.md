@@ -5,6 +5,7 @@
 | `test_assignment_journey.py` | Complete scenario of EPIC-03 | CI, isolated or local |
 | `test_messaging_resilience.py` | Restarts, copies of messages, rebuild | CI or isolated only |
 | `test_pickup_journey.py` | Departure, code and collection of US-04-01 | CI or isolated only |
+| `test_drop_off_journey.py` | Code of the recipient and handover of US-04-02 | CI or isolated only |
 
 ## Assignment journey
 
@@ -67,10 +68,32 @@ ALL TESTS PASSED: 28/28
 - Both pickups must be on the current day in Morocco. After 23:48 UTC the script stops
   with a warning, without testing the pickup.
 
+## Drop-off journey
+
+One driver, one delivery, from the collection to the end of the route. The code is read in
+Mailpit, as the recipient would.
+
+| Step | Checks |
+|---|---|
+| Departure and arrival | No departure without the parcel, no arrival before the departure, still `In transit` |
+| Security | A client and an administrator cannot confirm |
+| Invalid codes | Code of the sender, wrong code, third error, right code once blocked, replaced code |
+| Failed exchange | Code accepted without a handover: the delivery stays open, the driver keeps the parcel and cannot end the shift |
+| Two confirmations at the same time | Same answer, one event, `Delivered` with the real time |
+| Closing | No driver contact any more, cancellation refused, mission completed, shift ended |
+
+```text
+ALL TESTS PASSED: 37/37
+```
+
+- It takes at least one minute: another code cannot be asked sooner.
+- Its driver is free at the end. The pickup must be on the current day in Morocco: after
+  23:53 UTC the script stops with a warning, without testing the drop-off.
+
 ## In the CI
 
 The `End-to-end (assignment)` job starts a new platform on each push to `main`
-and `epic/**`, then runs the three scripts. `compose.e2e.yaml` gives it its own project, network and volumes, and
+and `epic/**`, then runs the four scripts. `compose.e2e.yaml` gives it its own project, network and volumes, and
 replaces openrouteservice with `routing_provider.py`. No repository secret is needed.
 
 ## On an isolated platform
@@ -83,8 +106,9 @@ docker compose stop
 docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml up -d --no-build --wait oracle-db keycloak
 docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml up -d --no-build --wait api-gateway delivery-service driver-service
 python -B .\tests\e2e\test_assignment_journey.py
-python -B .\tests\e2e\test_messaging_resilience.py
 python -B .\tests\e2e\test_pickup_journey.py
+python -B .\tests\e2e\test_drop_off_journey.py
+python -B .\tests\e2e\test_messaging_resilience.py
 ```
 
 Then delete it. Keep `-p logiflow-e2e`: without it, `--volumes` deletes your own data.
@@ -114,5 +138,5 @@ If a password was changed in Keycloak, set `KEYCLOAK_TEST_ADMIN_PASSWORD` or
 
 ## Not covered
 
-The Flutter and Next.js screens have their own tests. The drop-off
-and the incidents come with the next EPIC-04 tickets.
+The Flutter and Next.js screens have their own tests. The incidents
+come with the next EPIC-04 tickets.

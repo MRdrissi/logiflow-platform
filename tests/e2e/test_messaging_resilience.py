@@ -258,11 +258,13 @@ def inconsistencies():
            OR (SELECT COUNT(*) FROM LOGIFLOW_DRIVER.MISSIONS m
                WHERE m.DELIVERY_ID = d.DELIVERY_ID
                  AND m.REMOVED_AT IS NULL
+                 AND m.COMPLETED_AT IS NULL
                  AND m.DRIVER_ID = d.DRIVER_ID)
               <> CASE WHEN d.STATUS IN ({ACTIVE}) THEN 1 ELSE 0 END
            OR (SELECT COUNT(*) FROM LOGIFLOW_DRIVER.MISSIONS m
                WHERE m.DELIVERY_ID = d.DELIVERY_ID
-                 AND m.REMOVED_AT IS NULL)
+                 AND m.REMOVED_AT IS NULL
+                 AND m.COMPLETED_AT IS NULL)
               <> CASE WHEN d.STATUS IN ({ACTIVE}) THEN 1 ELSE 0 END
     """)
 

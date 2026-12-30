@@ -63,6 +63,24 @@ Deploy `driver-service`, Flutter and the administration before `delivery-service
 
 ### Left for the next tickets
 
-- The end-to-end test stops after the pickup. The drop-off has only been tested service by service: SDA-193.
 - Report a failed exchange as an incident: SDA-194.
 - Notify the client from `DeliveryCompleted`: EPIC-06. Until then, the client sees `Delivered` and its time in the application.
+
+## ST-04-02-04 — Tests and API documentation (SDA-193)
+
+The order of the requests is in the [delivery contract](../../contracts/delivery-service/v2.md#68-drop-off-by-the-driver--drv-05). The new [drop-off journey](../../../tests/e2e/README.md#drop-off-journey) runs in the CI with the real services.
+
+| Subject | Evidence |
+| --- | --- |
+| Nominal handover, real time, end of the contact | `DeliveryCqrsContract`, drop-off journey |
+| Codes: wrong, blocked, replaced, code of the sender | `OneTimeCodeTest`, `OneTimeCodesTest`, `DeliveryCqrsContract`, drop-off journey |
+| Expired code | `OneTimeCodesTest`, `DeliveryCqrsContract` |
+| Failed exchange after an accepted code | Drop-off journey |
+| Repeated or simultaneous confirmations | `DropOffHandlerIT`, `DeliveryCqrsContract`, drop-off journey |
+| Final state | `DeliveryExecutionTest`, `DeliveryCqrsContract`, drop-off journey |
+| Roles, and delivery of another driver | `DeliveryCqrsContract`, drop-off journey |
+| Load, next stop and end of the route | `AssignmentIT`, drop-off journey |
+
+Decision on the open question: if the code is accepted but the exchange fails, the driver does not confirm and keeps the parcel. The delivery stays `IN_TRANSIT` until the incident of SDA-194.
+
+The driver screens are not covered: they come with SDA-209.

@@ -16,7 +16,7 @@ A new push cancels the previous run of the same branch.
 | Admin | Lint, types, tests and production build |
 | Mobile | Static analysis, tests and Web build |
 | Compose | `compose.yaml` and `.env.example` consistency |
-| End-to-end | [Assignment journey](../../../tests/e2e/README.md) on the real services, since EPIC-03 |
+| End-to-end | [Four scripts](../../../tests/e2e/README.md) on the real services: assignment, pickup, drop-off and messaging |
 
 No repository secret is required.
 
