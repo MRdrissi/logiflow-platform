@@ -1,7 +1,9 @@
 package com.logiflow.driver.infrastructure.messaging;
 
 import com.logiflow.driver.domain.model.Driver;
+import com.logiflow.driver.domain.model.incident.Incident;
 import com.logiflow.driver.domain.service.DriverEvents;
+import com.logiflow.driver.domain.service.IncidentEvents;
 import com.logiflow.driver.domain.service.MissionEvents;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -12,10 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.UUID;
 
-// The message commits or rolls back with the driver or the mission.
+// The message commits or rolls back with the driver, the mission or the incident.
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
-public class DriverEventPublisher implements DriverEvents, MissionEvents {
+public class DriverEventPublisher implements DriverEvents, MissionEvents, IncidentEvents {
 
     // ON_COMMIT keeps the enqueue in the current transaction.
     // The correlation property identifies the message when inspecting a queue.
@@ -95,6 +97,13 @@ public class DriverEventPublisher implements DriverEvents, MissionEvents {
 
         enqueue(messageId, serializer.serializeDropOffRequest(
                 messageId, missionId, deliveryId, driverId, routeId, requestedAt));
+    }
+
+    @Override
+    public void reported(Incident incident) {
+        UUID messageId = UUID.randomUUID();
+
+        enqueue(messageId, serializer.serializeIncident(messageId, incident));
     }
 
     private void publish(String type, Driver driver, Instant occurredAt) {

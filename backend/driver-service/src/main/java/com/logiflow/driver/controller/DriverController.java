@@ -26,26 +26,17 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import tools.jackson.core.JacksonException;
-import tools.jackson.core.StreamReadFeature;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
 import java.util.List;
-import java.util.UUID;
+
+import static com.logiflow.driver.controller.RequestBodies.decode;
+import static com.logiflow.driver.controller.RequestBodies.uuid;
 
 // SecurityConfig reserves /me for DRIVER and every other operation for ADMIN.
 @RestController
 @RequestMapping("/api/drivers")
 public class DriverController {
-
-    // Server-owned fields such as capacities and statuses are refused.
-    private static final JsonMapper COMMANDS = JsonMapper.builder()
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-            .build();
 
     private final DepotStore depots;
     private final CreateDriverHandler create;
@@ -96,6 +87,7 @@ public class DriverController {
         return DriverView.from(queries.detail(uuid(id)));
     }
 
+    // Server-owned fields such as capacities and statuses are refused.
     @PostMapping(consumes = "application/json")
     public ResponseEntity<DriverView> create(@RequestBody byte[] body) {
 
@@ -113,24 +105,5 @@ public class DriverController {
     @PostMapping("/{id}/invitation")
     public DriverView sendInvitation(@PathVariable String id) {
         return DriverView.from(invite.handle(uuid(id)));
-    }
-
-    private static UUID uuid(String value) {
-        if (!value.matches("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) {
-            throw new IllegalArgumentException("A canonical UUID is required");
-        }
-        return UUID.fromString(value);
-    }
-
-    private static <T> T decode(byte[] body, Class<T> type) {
-        try {
-            T request = COMMANDS.readValue(body, type);
-            if (request != null) {
-                return request;
-            }
-        } catch (JacksonException malformed) {
-            throw new IllegalArgumentException("Invalid driver request", malformed);
-        }
-        throw new IllegalArgumentException("Missing driver request");
     }
 }

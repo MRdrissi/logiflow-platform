@@ -63,7 +63,7 @@ Deploy `driver-service`, Flutter and the administration before `delivery-service
 
 ### Left for the next tickets
 
-- Report a failed exchange as an incident: SDA-194.
+- Report a failed exchange as an incident: done in [SDA-194](us-04-03-incidents-returns.md).
 - Notify the client from `DeliveryCompleted`: EPIC-06. Until then, the client sees `Delivered` and its time in the application.
 
 ## ST-04-02-04 — Tests and API documentation (SDA-193)

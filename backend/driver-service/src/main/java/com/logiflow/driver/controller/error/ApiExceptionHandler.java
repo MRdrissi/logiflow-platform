@@ -5,6 +5,9 @@ import com.logiflow.driver.domain.exception.account.EmailAlreadyUsedException;
 import com.logiflow.driver.domain.exception.account.IdentityServiceUnavailableException;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.driver.RegistrationNumberAlreadyUsedException;
+import com.logiflow.driver.domain.exception.incident.IdempotencyConflictException;
+import com.logiflow.driver.domain.exception.incident.IncidentNotFoundException;
+import com.logiflow.driver.domain.exception.mission.MissionCompletedException;
 import com.logiflow.driver.domain.exception.mission.MissionNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
@@ -24,6 +27,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -62,6 +66,14 @@ public class ApiExceptionHandler {
                 "A request parameter is invalid.", request);
     }
 
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ResponseEntity<ApiError> missingHeader(
+            MissingRequestHeaderException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                "The header " + exception.getHeaderName() + " is required.", request);
+    }
+
     @ExceptionHandler(DriverNotFoundException.class)
     public ResponseEntity<ApiError> notFound(
             DriverNotFoundException exception, HttpServletRequest request
@@ -83,6 +95,30 @@ public class ApiExceptionHandler {
             RouteNotFoundException exception, HttpServletRequest request
     ) {
         return error(HttpStatus.NOT_FOUND, "ROUTE_NOT_FOUND",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(IncidentNotFoundException.class)
+    public ResponseEntity<ApiError> incidentNotFound(
+            IncidentNotFoundException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.NOT_FOUND, "INCIDENT_NOT_FOUND",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ResponseEntity<ApiError> idempotencyConflict(
+            IdempotencyConflictException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(MissionCompletedException.class)
+    public ResponseEntity<ApiError> missionCompleted(
+            MissionCompletedException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "MISSION_COMPLETED",
                 exception.getMessage(), request);
     }
 

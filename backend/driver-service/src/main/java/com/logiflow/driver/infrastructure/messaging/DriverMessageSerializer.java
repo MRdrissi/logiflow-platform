@@ -5,6 +5,9 @@ import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.Vehicle;
 import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
+import com.logiflow.driver.domain.model.incident.Incident;
+import com.logiflow.driver.domain.model.incident.IncidentReason;
+import com.logiflow.driver.domain.model.incident.IncidentScope;
 
 import org.springframework.stereotype.Component;
 
@@ -12,15 +15,17 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
-// Published format of the driver and mission events (messaging contract v1, section 4).
+// Published format of the driver, mission and incident events (messaging contract v1, section 4).
 @Component
 class DriverMessageSerializer {
 
     private static final int SCHEMA_VERSION = 1;
     private static final String AGGREGATE_TYPE = "Driver";
     private static final String MISSION_TYPE = "Mission";
+    private static final String INCIDENT_TYPE = "Incident";
 
     // Version 1 is the assignment.
     private static final int ACKNOWLEDGED_VERSION = 2;
@@ -88,6 +93,31 @@ class DriverMessageSerializer {
                 messageId,
                 payload
         ));
+    }
+
+    // The description and the position stay in this service: they may be personal data.
+    String serializeIncident(UUID messageId, Incident incident) {
+        return jsonMapper.writeValueAsString(new MessageEnvelope(
+                messageId,
+                "IncidentReported",
+                SCHEMA_VERSION,
+                new MessageEnvelope.Aggregate(INCIDENT_TYPE, incident.id(), 1),
+                incident.reportedAt(),
+                messageId,
+                new IncidentPayload(incident.reference(), incident.scope(), incident.reason(),
+                        incident.reportedBy().driverId(), incident.route().id(),
+                        incident.operations().stream().map(operation -> new IncidentDelivery(
+                                operation.deliveryId(), operation.parcelOnBoard())).toList())
+        ));
+    }
+
+    private record IncidentPayload(
+            String reference, IncidentScope scope, IncidentReason reason,
+            UUID driverId, UUID routeId, List<IncidentDelivery> deliveries
+    ) {
+    }
+
+    private record IncidentDelivery(UUID deliveryId, boolean parcelOnBoard) {
     }
 
     private record DeparturePayload(UUID deliveryId, UUID driverId, UUID routeId) {

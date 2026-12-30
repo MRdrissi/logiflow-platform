@@ -75,6 +75,11 @@ public class AssignmentProposalHandler implements MessageHandler {
             startDropOff(event);
             return;
         }
+        if ("IncidentReported".equals(event.type())) {
+            if (!"Incident".equals(aggregate.type()) || aggregate.version() != 1) throw invalid();
+            checkIncident(event);
+            return;
+        }
         if (PROFILES.contains(event.type()) && "Driver".equals(aggregate.type())) {
             // Only the contact and the account are kept, never the rest of the profile.
             var body = event.payload();
@@ -131,6 +136,22 @@ public class AssignmentProposalHandler implements MessageHandler {
         store.append(delivery.startDropOff(command, UUID.randomUUID(), clock.instant()));
     }
 
+    // A report changes no delivery by itself: its consequences are decided by the system.
+    private static void checkIncident(MessageEnvelope event) {
+        var body = event.payload();
+        text(body, "reference");
+        text(body, "scope");
+        text(body, "reason");
+        id(body, "driverId");
+        id(body, "routeId");
+        var deliveries = body.path("deliveries");
+        if (!deliveries.isArray() || deliveries.isEmpty()) throw invalid();
+        for (var delivery : deliveries) {
+            id(delivery, "deliveryId");
+            if (!delivery.path("parcelOnBoard").isBoolean()) throw invalid();
+        }
+    }
+
     private static String text(JsonNode body, String field) {
         var value = body.path(field);
         if (!value.isString() || value.stringValue().isBlank()) throw invalid();
@@ -138,7 +159,11 @@ public class AssignmentProposalHandler implements MessageHandler {
     }
 
     private static UUID id(MessageEnvelope message, String field) {
-        var value = message.payload().path(field);
+        return id(message.payload(), field);
+    }
+
+    private static UUID id(JsonNode body, String field) {
+        var value = body.path(field);
         if (!value.isString() || value.stringValue().length() != 36) throw invalid();
         try {
             return UUID.fromString(value.stringValue());

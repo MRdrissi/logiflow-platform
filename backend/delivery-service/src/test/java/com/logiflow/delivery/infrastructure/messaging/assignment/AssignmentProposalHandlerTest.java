@@ -24,6 +24,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -175,6 +176,27 @@ class AssignmentProposalHandlerTest {
         verify(store, times(1)).append(any());
         assertThrows(IllegalArgumentException.class,
                 () -> handler.handle(departure("DeliveryDropOffRequested", 3)));
+    }
+
+    private MessageEnvelope incident(int version, Object deliveries) {
+        return new MessageEnvelope(randomUUID(), "IncidentReported", 1,
+                new MessageEnvelope.Aggregate("Incident", randomUUID(), version), now, correlation,
+                JsonMapper.builder().build().valueToTree(Map.of("reference", "INC-014",
+                        "scope", "ROUTE", "reason", "VEHICLE_BREAKDOWN",
+                        "driverId", driver, "routeId", route, "deliveries", deliveries)));
+    }
+
+    @Test
+    void anIncidentIsCheckedAndChangesNoDelivery() {
+        handler.handle(incident(1, List.of(Map.of("deliveryId", id, "parcelOnBoard", true))));
+
+        for (var invalid : List.of(
+                incident(2, List.of(Map.of("deliveryId", id, "parcelOnBoard", true))),
+                incident(1, List.of()), incident(1, List.of(Map.of("deliveryId", id))),
+                incident(1, List.of(Map.of("deliveryId", "DLV-00123", "parcelOnBoard", true))))) {
+            assertThrows(IllegalArgumentException.class, () -> handler.handle(invalid));
+        }
+        verifyNoInteractions(store, contacts);
     }
 
     private MessageEnvelope profile(Map<String, Object> vehicle) {
