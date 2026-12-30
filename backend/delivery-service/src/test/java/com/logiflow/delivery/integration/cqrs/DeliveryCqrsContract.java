@@ -172,6 +172,10 @@ abstract class DeliveryCqrsContract {
     @Test
     void filtersIntersectBeforeCountingAndPaging() throws Exception {
         var first = createOrder();
+        // Two orders of the same instant are sorted by their random ID.
+        while (!Instant.now().isAfter(Instant.parse(first.get("createdAt").asString()))) {
+            Thread.onSpinWait();
+        }
         var second = createOrder();
         write(BASE, stranger, UUID.randomUUID(), order(other)).andExpect(status().isCreated());
         String firstPath = BASE + "/" + first.get("id").asString();
