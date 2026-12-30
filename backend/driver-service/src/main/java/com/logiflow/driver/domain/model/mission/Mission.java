@@ -30,6 +30,8 @@ public record Mission(
         Instant dropOffRequestedAt,
         Instant dropOffStartedAt,
         Instant dropOffReachedAt,
+        // The handover to the recipient.
+        Instant completedAt,
         Instant removedAt
 ) {
 
@@ -38,12 +40,13 @@ public record Mission(
         return removedAt != null;
     }
 
-    // The shift and the rank in the route are checked with the command.
+    // The shift and the rank in the route are checked with the command. A completed mission
+    // passes: its departures were already requested, so the command only repeats them.
     public void requireReadyForDeparture() {
         if (removed()) {
             throw new MissionRemovedException();
         }
-        if (status != MissionStatus.ACKNOWLEDGED) {
+        if (status == MissionStatus.ASSIGNED) {
             throw new MissionNotAcknowledgedException();
         }
     }

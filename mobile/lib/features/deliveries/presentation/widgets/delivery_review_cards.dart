@@ -45,10 +45,10 @@ class DeliveryReviewCards extends StatelessWidget {
           label: 'Package',
           onEdit: edit(ReviewSection.package),
           title:
-          '${category[0].toUpperCase()}${category.substring(1)} · '
+              '${category[0].toUpperCase()}${category.substring(1)} · '
               '${_number(parcel.weightKg)} kg',
           summary:
-          '$dimensions cm · ${parcel.fragile ? "Fragile" : "Not fragile"}',
+              '$dimensions cm · ${parcel.fragile ? "Fragile" : "Not fragile"}',
           details: [Text(parcel.description)],
         ),
         _PriceCard(quote),
@@ -57,11 +57,11 @@ class DeliveryReviewCards extends StatelessWidget {
   }
 
   Widget _stop(
-      BuildContext context,
-      DeliveryPoint point,
-      bool pickup,
-      VoidCallback? onEdit,
-      ) {
+    BuildContext context,
+    DeliveryPoint point,
+    bool pickup,
+    VoidCallback? onEdit,
+  ) {
     final local = MaterialLocalizations.of(context);
     final start = point.timeWindow.startAt.toLocal();
     final end = point.timeWindow.endAt.toLocal();

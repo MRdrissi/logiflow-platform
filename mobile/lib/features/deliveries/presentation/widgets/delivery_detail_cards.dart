@@ -223,7 +223,7 @@ class _Progress extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final active = delivery.status.isActive;
+    final cancelled = delivery.status == DeliveryStatus.cancelled;
     final cancellation = delivery.cancellation;
     final comment = cancellation?.comment?.trim() ?? '';
     return Card.outlined(
@@ -240,30 +240,32 @@ class _Progress extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
-                  active ? Icons.check_circle_outline : Icons.cancel_outlined,
+                  cancelled
+                      ? Icons.cancel_outlined
+                      : Icons.check_circle_outline,
                   size: 20,
                   color: colors.primary,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    switch (delivery.status) {
-                      DeliveryStatus.requested =>
-                        'Request confirmed. Waiting for driver assignment.',
-                      DeliveryStatus.scheduled =>
-                        'A driver has been assigned to your delivery.',
-                      DeliveryStatus.pickingUp =>
-                        'The driver is on the way to the pickup.',
-                      DeliveryStatus.inTransit =>
-                        'The parcel is on its way to the recipient.',
-                      DeliveryStatus.cancelled =>
-                        'This delivery has been cancelled.',
-                    },
-                  ),
+                  child: Text(switch (delivery.status) {
+                    DeliveryStatus.requested =>
+                      'Request confirmed. Waiting for driver assignment.',
+                    DeliveryStatus.scheduled =>
+                      'A driver has been assigned to your delivery.',
+                    DeliveryStatus.pickingUp =>
+                      'The driver is on the way to the pickup.',
+                    DeliveryStatus.inTransit =>
+                      'The parcel is on its way to the recipient.',
+                    DeliveryStatus.delivered =>
+                      'The parcel was handed over to the recipient.',
+                    DeliveryStatus.cancelled =>
+                      'This delivery has been cancelled.',
+                  }),
                 ),
               ],
             ),
-            if (!active && cancellation != null) ...[
+            if (cancelled && cancellation != null) ...[
               Text('Reason: ${_reason(cancellation.reason)}'),
               if (comment.isNotEmpty) Text(comment),
             ],

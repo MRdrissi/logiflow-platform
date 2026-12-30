@@ -108,6 +108,16 @@ final inTransit = <String, dynamic>{
   "updatedAt": "2027-01-11T10:08:00Z",
 };
 
+/// The assignment and the contact end with the handover.
+final delivered = <String, dynamic>{
+  ...inTransit,
+  "status": "DELIVERED",
+  "version": 9,
+  "updatedAt": "2027-01-11T11:02:00Z",
+  "assignment": null,
+  "driver": null,
+};
+
 const emptyPage = <String, dynamic>{
   "content": [],
   "page": 0,

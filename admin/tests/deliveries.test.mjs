@@ -224,6 +224,7 @@ test("parses a scheduled delivery and its assignment history", () => {
     const steps = {
         deliveryId: requested.id,
         events: [
+            ["DeliveryCompleted", "DELIVERED"],
             ["DeliveryRecipientVerified", "IN_TRANSIT"],
             ["DeliveryDropOffReached", "IN_TRANSIT"],
             ["DeliveryDropOffStarted", "IN_TRANSIT"],
@@ -233,15 +234,18 @@ test("parses a scheduled delivery and its assignment history", () => {
             ["DeliveryReassigned", "SCHEDULED"],
             ["DeliveryAssigned", "SCHEDULED"],
         ].map(([type, status], index) => ({
-            type, status, version: 9 - index,
+            type, status, version: 10 - index,
             occurredAt: requested.updatedAt,
         })),
     };
     assert.deepEqual(parseDeliveryHistory(steps), steps);
 });
 
-test("parses requested and cancelled deliveries", () => {
+test("parses deliveries without a driver", () => {
     assert.deepEqual(parseDelivery(requested), requested);
+    // The driver leaves the delivery with the handover.
+    const delivered = { ...requested, status: "DELIVERED", version: 9 };
+    assert.deepEqual(parseDelivery(delivered), delivered);
     assert.deepEqual(parseDelivery(cancelled), cancelled);
 });
 

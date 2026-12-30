@@ -1,6 +1,7 @@
 package com.logiflow.delivery.domain.model.entities;
 
 import com.logiflow.delivery.domain.command.CancelDelivery;
+import com.logiflow.delivery.domain.command.CompleteDelivery;
 import com.logiflow.delivery.domain.command.CollectParcel;
 import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.ReachPickup;
@@ -197,6 +198,28 @@ class DeliveryExecutionTest {
                     new VerifyRecipient(randomUUID(), id, other.version(), assignment.driverId()),
                     randomUUID(), NOW));
         }
+    }
+
+    @Test
+    void onlyAVerifiedRecipientReceivesTheParcel() {
+        Delivery verified = after("start", "reach", "collect", "leave", "arrive", "verify");
+        var event = verified.complete(
+                new CompleteDelivery(randomUUID(), id, 8, assignment.driverId()), randomUUID(), NOW);
+        Delivery delivered = verified.apply(event);
+        assertEquals(DELIVERED, delivered.status());
+        assertNull(delivered.assignment());
+        assertEquals(NOW, event.metadata().occurredAt());
+
+        assertThrows(InvalidDeliveryStateException.class, () -> verified.complete(
+                new CompleteDelivery(randomUUID(), id, 8, randomUUID()), randomUUID(), NOW));
+        for (Delivery other : List.of(after("start", "reach", "collect", "leave", "arrive"), delivered,
+                after("start", "reach", "collect", "leave", "arrive", "verify", "interrupt"))) {
+            assertThrows(InvalidDeliveryStateException.class, () -> other.complete(
+                    new CompleteDelivery(randomUUID(), id, other.version(), assignment.driverId()),
+                    randomUUID(), NOW));
+        }
+        assertThrows(InvalidDeliveryStateException.class, () -> delivered.cancel(
+                new CancelDelivery(randomUUID(), id, OWNER, 9, CANCELLATION), randomUUID(), NOW));
     }
 
     @Test

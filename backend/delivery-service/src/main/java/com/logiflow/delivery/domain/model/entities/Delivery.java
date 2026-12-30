@@ -3,6 +3,7 @@ package com.logiflow.delivery.domain.model.entities;
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CollectParcel;
+import com.logiflow.delivery.domain.command.CompleteDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
 import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.ReachPickup;
@@ -274,6 +275,18 @@ public final class Delivery {
         requireStep(ExecutionStep.DROP_OFF_REACHED);
         requireDriver(command.driverId());
         return new DeliveryRecipientVerified(
+                nextMetadata(eventId, occurredAt, assignment.driverId().toString(), command.commandId()),
+                assignment
+        );
+    }
+
+    public DeliveryCompleted complete(CompleteDelivery command, UUID eventId, Instant occurredAt) {
+        Objects.requireNonNull(command, "command");
+        requireTarget(command.deliveryId());
+        requireVersion(command.expectedVersion());
+        requireStep(ExecutionStep.RECIPIENT_VERIFIED);
+        requireDriver(command.driverId());
+        return new DeliveryCompleted(
                 nextMetadata(eventId, occurredAt, assignment.driverId().toString(), command.commandId()),
                 assignment
         );

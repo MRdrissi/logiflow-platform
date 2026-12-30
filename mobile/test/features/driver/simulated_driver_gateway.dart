@@ -68,6 +68,13 @@ class SimulatedDriverGateway {
     routeVersion++;
   }
 
+  /// The parcel was handed over to the recipient.
+  void completeMission(String deliveryId) {
+    final mission = _find(deliveryId)!;
+    mission['status'] = 'COMPLETED';
+    mission['completedAt'] = _instant(now);
+  }
+
   http.Response answer(http.Request request) {
     final path = request.url.path;
     if (!(request.headers['Authorization'] ?? '').startsWith('Bearer ')) {

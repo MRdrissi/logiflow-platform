@@ -161,6 +161,16 @@ function history({ id, status, version, createdAt, updatedAt }) {
             ["DeliveryPickupReached", "PICKING_UP"],
             ["DeliveryCollected", "IN_TRANSIT"],
         ],
+        DELIVERED: [
+            ["DeliveryAssigned", "SCHEDULED"],
+            ["DeliveryPickupStarted", "PICKING_UP"],
+            ["DeliveryPickupReached", "PICKING_UP"],
+            ["DeliveryCollected", "IN_TRANSIT"],
+            ["DeliveryDropOffStarted", "IN_TRANSIT"],
+            ["DeliveryDropOffReached", "IN_TRANSIT"],
+            ["DeliveryRecipientVerified", "IN_TRANSIT"],
+            ["DeliveryCompleted", "DELIVERED"],
+        ],
     }[status];
 
     if (steps) {

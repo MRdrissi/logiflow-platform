@@ -6,6 +6,9 @@ import 'driver.dart';
 enum MissionStatus {
   assigned,
   acknowledged,
+
+  /// The parcel was handed over.
+  completed,
   cancelled,
   reassigned;
 
@@ -49,9 +52,11 @@ class Mission {
 
   /// Kept when the mission is removed.
   final DateTime? acknowledgedAt;
+  final DateTime? completedAt;
   final DateTime? removedAt;
 
   bool get isRemoved => status.isRemoved;
+  bool get isCompleted => status == MissionStatus.completed;
   bool get canAcknowledge => status == MissionStatus.assigned;
 
   Mission.fromJson(Json json)
@@ -67,8 +72,10 @@ class Mission {
       parcel = MissionParcel.fromJson(json['parcel'] as Json),
       assignedAt = parseInstant(json['assignedAt'] as String),
       acknowledgedAt = parseOptionalInstant(json['acknowledgedAt']),
+      completedAt = parseOptionalInstant(json['completedAt']),
       removedAt = parseOptionalInstant(json['removedAt']) {
     if (isRemoved != (removedAt != null) ||
+        isCompleted != (completedAt != null) ||
         (status == MissionStatus.assigned && acknowledgedAt != null) ||
         (status == MissionStatus.acknowledged && acknowledgedAt == null)) {
       throw const FormatException('Inconsistent mission status');

@@ -70,6 +70,7 @@ void main() {
       tester,
       events: [
         for (final type in [
+          'DeliveryCompleted',
           'DeliveryRecipientVerified',
           'DeliveryDropOffReached',
           'DeliveryDropOffStarted',
@@ -100,6 +101,7 @@ void main() {
     expect(find.text('Driver on the way to the recipient.'), findsOneWidget);
     expect(find.text('Driver arrived at drop-off.'), findsOneWidget);
     expect(find.text('Recipient code verified.'), findsOneWidget);
+    expect(find.text('Parcel handed over.'), findsOneWidget);
   });
 
   testWidgets('Starts collapsed and toggles without another read', (

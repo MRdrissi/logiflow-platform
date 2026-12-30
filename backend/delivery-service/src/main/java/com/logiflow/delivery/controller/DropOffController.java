@@ -45,4 +45,9 @@ public class DropOffController {
                               JwtAuthenticationToken authentication) {
         return dropOff.verify(authentication.getToken().getSubject(), id, body.code());
     }
+
+    @PostMapping("/confirmation")
+    public DropOffView confirm(@PathVariable UUID id, JwtAuthenticationToken authentication) {
+        return dropOff.confirm(authentication.getToken().getSubject(), id);
+    }
 }

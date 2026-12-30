@@ -81,6 +81,9 @@ class DeliveryMessagesTest {
         assertDoesNotThrow(() -> DeliveryMessages.validate(pickup("DeliveryRecipientVerified", 8, payload)));
         assertThrows(IllegalArgumentException.class, () ->
                 DeliveryMessages.validate(pickup("DeliveryRecipientVerified", 7, payload)));
+        assertDoesNotThrow(() -> DeliveryMessages.validate(pickup("DeliveryCompleted", 9, payload)));
+        assertThrows(IllegalArgumentException.class, () ->
+                DeliveryMessages.validate(pickup("DeliveryCompleted", 8, payload)));
         assertThrows(IllegalArgumentException.class, () ->
                 DeliveryMessages.validate(pickup("DeliveryDropOffStarted", 5, payload)));
         assertThrows(IllegalArgumentException.class, () ->

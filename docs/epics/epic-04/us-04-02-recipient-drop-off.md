@@ -41,7 +41,28 @@ Driver → POST /api/deliveries/{id}/drop-off/verification → delivery-service 
 
 No migration. Deploy `driver-service`, Flutter and the administration before `delivery-service`: they reject an unknown event type.
 
+## ST-04-02-03 — Handover and closing (SDA-192)
+
+```text
+Driver → POST /api/deliveries/{id}/drop-off/confirmation → delivery-service closes the delivery
+       → DeliveryCompleted → driver-service completes the stop and the mission
+       → after the last stop, the route ends and the driver is AVAILABLE
+```
+
+| Choice | Reason |
+| --- | --- |
+| The confirmation has no body | The code was already checked. The driver only confirms that the recipient has the parcel. |
+| A repeated confirmation returns the same result | The response can be lost. The driver is then read from `DeliveryCompleted`, because the delivery has no assignment any more. |
+| New mission status `COMPLETED` | The mission leaves the current ones, but the driver still sees it until the end of the day. |
+| A route also ends when a cancellation removes its last stops | Otherwise the driver would stay `BUSY` and could not end the shift. |
+| The code is accepted but the parcel is not handed over | The driver does not confirm, keeps the parcel, and the delivery stays open. The incident report comes with SDA-194. |
+
+Migration V13 of `driver-service` adds `MISSIONS.COMPLETED_AT` and the status `COMPLETED`.
+
+Deploy `driver-service`, Flutter and the administration before `delivery-service`. An older application refuses the whole list when it meets `DELIVERED`, and an older Flutter does the same with a `COMPLETED` mission.
+
 ### Left for the next tickets
 
-- Hand over the parcel, complete the stop and end the route after the last one: SDA-192.
-- The end-to-end test stops after the pickup. The drop-off has only been tested service by service.
+- The end-to-end test stops after the pickup. The drop-off has only been tested service by service: SDA-193.
+- Report a failed exchange as an incident: SDA-194.
+- Notify the client from `DeliveryCompleted`: EPIC-06. Until then, the client sees `Delivered` and its time in the application.

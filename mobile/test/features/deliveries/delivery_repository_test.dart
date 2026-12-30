@@ -181,6 +181,7 @@ void main() {
           'SCHEDULED',
           'PICKING_UP',
           'IN_TRANSIT',
+          'DELIVERED',
           'CANCELLED',
         ],
         'search': ['Salé + A&B'],

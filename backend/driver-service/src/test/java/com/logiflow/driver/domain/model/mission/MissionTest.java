@@ -16,6 +16,9 @@ class MissionTest {
                 MISSION::requireReadyForDeparture);
         assertDoesNotThrow(() -> mission(MissionStatus.ACKNOWLEDGED, NOW, null)
                 .requireReadyForDeparture());
+        // A departure repeated after the handover.
+        assertDoesNotThrow(() -> mission(MissionStatus.COMPLETED, NOW, null)
+                .requireReadyForDeparture());
     }
 
     @Test

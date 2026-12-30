@@ -200,6 +200,29 @@ void main() {
     expectNoAction();
   });
 
+  testWidgets('A completed mission shows the handover and no action', (
+    tester,
+  ) async {
+    await openMission(tester);
+    await tap(tester, find.text('Acknowledge'));
+    gateway.completeMission(id);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Delivered '), findsOneWidget);
+    expect(
+      find.text('The parcel was handed over to the recipient.'),
+      findsOneWidget,
+    );
+    expect(find.text('Delivered'), findsOneWidget);
+    expect(find.text('Scheduled'), findsNothing);
+    expect(find.textContaining('Report an incident'), findsNothing);
+
+    // Nothing is left to check.
+    final reads = gateway.requests.length;
+    await tester.pump(const Duration(seconds: 90));
+    expect(gateway.requests, hasLength(reads));
+  });
+
   testWidgets('A mission removed while it is open updates the view', (
     tester,
   ) async {

@@ -41,7 +41,7 @@ public class JdbcMissionStore implements MissionStore {
             """;
 
     private static final String SELECT_CURRENT = SELECT_LATEST + """
-              AND (REMOVED_AT IS NULL OR ROUTE_DATE >= ?)
+              AND (STATUS IN ('ASSIGNED', 'ACKNOWLEDGED') OR ROUTE_DATE >= ?)
             ORDER BY PICKUP_START_AT, DELIVERY_REFERENCE
             """;
 
@@ -157,6 +157,7 @@ public class JdbcMissionStore implements MissionStore {
                 instant(resultSet, "DROP_OFF_REQUESTED_AT"),
                 instant(resultSet, "DROP_OFF_STARTED_AT"),
                 instant(resultSet, "DROP_OFF_REACHED_AT"),
+                instant(resultSet, "COMPLETED_AT"),
                 instant(resultSet, "REMOVED_AT"));
     }
 

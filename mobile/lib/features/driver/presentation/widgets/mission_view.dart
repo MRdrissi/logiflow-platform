@@ -79,7 +79,8 @@ class _MissionViewState extends State<MissionView> {
         final failure = _controller.failure;
         final title = switch (mission?.status) {
           MissionStatus.assigned => 'New assignment',
-          MissionStatus.acknowledged => 'Assignment details',
+          MissionStatus.acknowledged ||
+          MissionStatus.completed => 'Assignment details',
           MissionStatus.cancelled ||
           MissionStatus.reassigned => 'Assignment removed',
           null => 'Assignment',
@@ -164,11 +165,12 @@ class _MissionViewState extends State<MissionView> {
         ),
       const SizedBox(height: 8),
       // DRV-06 belongs to EPIC-04, which will activate this link.
-      TextButton.icon(
-        onPressed: null,
-        icon: const Icon(LucideIcons.triangleAlert, size: 20),
-        label: const Text('Report an incident (coming soon)'),
-      ),
+      if (!mission.isCompleted)
+        TextButton.icon(
+          onPressed: null,
+          icon: const Icon(LucideIcons.triangleAlert, size: 20),
+          label: const Text('Report an incident (coming soon)'),
+        ),
     ];
   }
 }
@@ -194,6 +196,13 @@ class _Notice extends StatelessWidget {
         LucideIcons.check,
         'Acknowledged ${momentLabel(mission.acknowledgedAt!)}',
         'Pickup has not started.',
+        AppTheme.success,
+        AppTheme.successContainer,
+      ),
+      MissionStatus.completed => (
+        LucideIcons.packageCheck,
+        'Delivered ${momentLabel(mission.completedAt!)}',
+        'The parcel was handed over to the recipient.',
         AppTheme.success,
         AppTheme.successContainer,
       ),
@@ -276,7 +285,7 @@ class _MissionCard extends StatelessWidget {
                 ),
                 // Status of the delivery: an acknowledgement keeps it Scheduled.
                 StatusChip(
-                  'Scheduled',
+                  mission.isCompleted ? 'Delivered' : 'Scheduled',
                   color: colors.onPrimaryContainer,
                   background: colors.primaryContainer,
                 ),

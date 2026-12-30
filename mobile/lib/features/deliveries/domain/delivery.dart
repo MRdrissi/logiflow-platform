@@ -5,13 +5,14 @@ enum DeliveryStatus {
   scheduled('SCHEDULED', 'Scheduled'),
   pickingUp('PICKING_UP', 'Picking up'),
   inTransit('IN_TRANSIT', 'In transit'),
+  delivered('DELIVERED', 'Delivered'),
   cancelled('CANCELLED', 'Cancelled');
 
   const DeliveryStatus(this.code, this.label);
   final String code;
   final String label;
 
-  bool get isActive => this != cancelled;
+  bool get isActive => this != delivered && this != cancelled;
 
   /// CLI-05. A driver can be contacted from the assignment.
   bool get hasDriver =>
@@ -57,11 +58,10 @@ String requireId(String id) {
   return id;
 }
 
-DeliveryStatus _status(String value) =>
-    DeliveryStatus.values.firstWhere(
-      (status) => status.code == value,
-      orElse: () => throw const FormatException('Invalid delivery status'),
-    );
+DeliveryStatus _status(String value) => DeliveryStatus.values.firstWhere(
+  (status) => status.code == value,
+  orElse: () => throw const FormatException('Invalid delivery status'),
+);
 
 DateTime? _instant(String? value) => value == null ? null : parseInstant(value);
 
@@ -131,8 +131,7 @@ class Delivery {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
-  bool get canCancel =>
-      status.isCancellable && (version ?? 0) > 0;
+  bool get canCancel => status.isCancellable && (version ?? 0) > 0;
 
   Delivery.fromJson(Json json)
     : id = requireId(json['id'] as String),

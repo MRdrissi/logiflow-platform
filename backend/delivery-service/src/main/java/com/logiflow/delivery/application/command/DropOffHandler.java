@@ -3,8 +3,10 @@ package com.logiflow.delivery.application.command;
 import com.logiflow.delivery.application.code.CodeStatus;
 import com.logiflow.delivery.application.code.OneTimeCodes;
 import com.logiflow.delivery.application.command.DriverDeliveries.Execution;
+import com.logiflow.delivery.domain.command.CompleteDelivery;
 import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.VerifyRecipient;
+import com.logiflow.delivery.domain.event.DeliveryCompleted;
 import com.logiflow.delivery.domain.event.DeliveryDropOffReached;
 import com.logiflow.delivery.domain.event.DeliveryDropOffStarted;
 import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
@@ -69,7 +71,7 @@ public class DropOffHandler {
         store.append(event);
 
         return view(new DropOff(delivery.apply(event), dropOff.startedAt(),
-                event.metadata().occurredAt(), null), codes.send(delivery, CodePurpose.DROP_OFF));
+                event.metadata().occurredAt(), null, null), codes.send(delivery, CodePurpose.DROP_OFF));
     }
 
     public DropOffView resendCode(String accountId, UUID deliveryId) {
@@ -112,24 +114,52 @@ public class DropOffHandler {
         store.append(event);
 
         return view(new DropOff(delivery.apply(event), dropOff.startedAt(), dropOff.arrivedAt(),
-                event.metadata().occurredAt()), null);
+                event.metadata().occurredAt(), null), null);
+    }
+
+    // The parcel changes hands: the delivery is closed and the driver leaves its charge.
+    // Without this confirmation, it stays open and the driver keeps the parcel.
+    public DropOffView confirm(String accountId, UUID deliveryId) {
+
+        // Locks the code before the delivery is read: the second of two simultaneous
+        // confirmations then sees the handover of the first one.
+        codes.status(deliveryId, CodePurpose.DROP_OFF);
+
+        DropOff dropOff = load(accountId, deliveryId);
+        Delivery delivery = dropOff.delivery();
+
+        if (dropOff.deliveredAt() != null) {
+            return current(dropOff);
+        }
+
+        DeliveryCompleted event = delivery.complete(
+                new CompleteDelivery(UUID.randomUUID(), deliveryId, delivery.version(),
+                        delivery.assignment().driverId()),
+                UUID.randomUUID(), clock.instant());
+
+        store.append(event);
+
+        return view(new DropOff(delivery.apply(event), dropOff.startedAt(), dropOff.arrivedAt(),
+                dropOff.verifiedAt(), event.metadata().occurredAt()), null);
     }
 
     private record DropOff(Delivery delivery, Instant startedAt, Instant arrivedAt,
-                           Instant verifiedAt) {
+                           Instant verifiedAt, Instant deliveredAt) {
     }
 
     private DropOff load(String accountId, UUID deliveryId) {
 
-        Execution execution = deliveries.load(accountId, deliveryId);
+        Execution execution = deliveries.loadOrDelivered(accountId, deliveryId);
+        DeliveryStatus status = execution.delivery().status();
 
-        if (execution.delivery().status() != DeliveryStatus.IN_TRANSIT) {
+        if (status != DeliveryStatus.IN_TRANSIT && status != DeliveryStatus.DELIVERED) {
             throw new InvalidDeliveryStateException("The driver does not have the parcel");
         }
 
         return new DropOff(execution.delivery(), execution.timeOf(DeliveryDropOffStarted.class),
                 execution.timeOf(DeliveryDropOffReached.class),
-                execution.timeOf(DeliveryRecipientVerified.class));
+                execution.timeOf(DeliveryRecipientVerified.class),
+                execution.timeOf(DeliveryCompleted.class));
     }
 
     private DropOffView current(DropOff dropOff) {
@@ -141,6 +171,6 @@ public class DropOffHandler {
         Delivery delivery = dropOff.delivery();
         return new DropOffView(delivery.id(), delivery.reference(), delivery.status(),
                 dropOff.startedAt(), dropOff.arrivedAt(), dropOff.verifiedAt(),
-                delivery.parcel(), code);
+                dropOff.deliveredAt(), delivery.parcel(), code);
     }
 }

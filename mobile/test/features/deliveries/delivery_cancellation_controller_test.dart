@@ -85,25 +85,28 @@ void main() {
     expect(repository.calls, isEmpty);
   });
 
-  test('Started, cancelled and unversioned deliveries never accept a command', () async {
-    for (final body in [
-      v2.pickingUp,
-      v2.cancelled,
-      {...v2.requested, 'version': null},
-      {...v2.requested, 'version': 0},
-    ]) {
-      final blocked = DeliveryCancellationController(
-        repository,
-        Delivery.fromJson(body),
-      );
-      addTearDown(blocked.dispose);
-      blocked.selectReason(CancellationReason.changeOfPlans);
-      expect(blocked.canEdit, isFalse);
-      expect(blocked.beginReview(), isFalse);
-      expect(await blocked.confirm(), isNull);
-    }
-    expect(repository.calls, isEmpty);
-  });
+  test(
+    'Started, cancelled and unversioned deliveries never accept a command',
+    () async {
+      for (final body in [
+        v2.pickingUp,
+        v2.cancelled,
+        {...v2.requested, 'version': null},
+        {...v2.requested, 'version': 0},
+      ]) {
+        final blocked = DeliveryCancellationController(
+          repository,
+          Delivery.fromJson(body),
+        );
+        addTearDown(blocked.dispose);
+        blocked.selectReason(CancellationReason.changeOfPlans);
+        expect(blocked.canEdit, isFalse);
+        expect(blocked.beginReview(), isFalse);
+        expect(await blocked.confirm(), isNull);
+      }
+      expect(repository.calls, isEmpty);
+    },
+  );
 
   test(
     'Keep delivery preserves input without sending the reviewed command',

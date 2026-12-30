@@ -106,8 +106,7 @@ class DeliveryQuery {
       'size': size.toString(),
       'tab': tab.name.toUpperCase(),
       if (term.isNotEmpty) 'search': term,
-      if (statuses.isNotEmpty)
-        'statuses': statuses.map((s) => s.code).toList(),
+      if (statuses.isNotEmpty) 'statuses': statuses.map((s) => s.code).toList(),
       if (from != null) 'createdFrom': utcInstant(from),
       if (to != null) 'createdTo': utcInstant(to),
       'sort': ascending ? 'createdAt,asc' : 'createdAt,desc',

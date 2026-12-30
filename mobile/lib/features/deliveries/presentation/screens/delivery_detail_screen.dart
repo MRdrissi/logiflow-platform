@@ -92,7 +92,8 @@ class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
   void _explainRefusal(DeliveryDetailController model) {
     if (model.detailError != null ||
         (model.delivery?.status != DeliveryStatus.pickingUp &&
-            model.delivery?.status != DeliveryStatus.inTransit)) {
+            model.delivery?.status != DeliveryStatus.inTransit &&
+            model.delivery?.status != DeliveryStatus.delivered)) {
       return;
     }
     ScaffoldMessenger.of(context)

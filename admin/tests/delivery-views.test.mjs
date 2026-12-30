@@ -83,8 +83,9 @@ const { content } = JSON.parse(readFileSync(
 
 const search = parseDeliverySearch({});
 
-const [pending, scheduled, pickingUp, inTransit, cancelled] = [
-    "REQUESTED", "SCHEDULED", "PICKING_UP", "IN_TRANSIT", "CANCELLED",
+const [pending, scheduled, pickingUp, inTransit, delivered, cancelled] = [
+    "REQUESTED", "SCHEDULED", "PICKING_UP", "IN_TRANSIT", "DELIVERED",
+    "CANCELLED",
 ].map(status => content.find(delivery => delivery.status === status));
 
 function render(component, props) {
@@ -129,6 +130,7 @@ test("the list names the driver of assigned deliveries only", () => {
 
     assert.match(row(pending).text, /— Status Pending/);
     assert.match(row(cancelled).text, /— Status Cancelled/);
+    assert.match(row(delivered).text, /— Status Delivered/);
     assert.match(
         row(scheduled).text,
         new RegExp(`${scheduled.driver.name} Status Scheduled`)
@@ -191,7 +193,7 @@ test("pending and cancelled deliveries have no driver section", () => {
 
 test("the administrator can only read, in every status", () => {
     const deliveries = [
-        pending, scheduled, pickingUp, inTransit, cancelled,
+        pending, scheduled, pickingUp, inTransit, delivered, cancelled,
     ];
 
     assertReadOnly(render(DeliveryTable, { deliveries, search }));

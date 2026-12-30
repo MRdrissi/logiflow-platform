@@ -83,14 +83,25 @@ class RouteStopWriter {
         }
     }
 
-    void completePickup(String reference, UUID mission, Instant at) {
+    void complete(String reference, UUID mission, StopType type, Instant at) {
         lock(reference);
         int completed = jdbc.update("""
                 UPDATE ROUTE_STOPS SET COMPLETED_AT = ?
-                WHERE ROUTE_REFERENCE = ? AND MISSION_ID = ? AND STOP_TYPE = 'PICKUP' AND COMPLETED_AT IS NULL
-                """, at.atOffset(ZoneOffset.UTC), reference, mission.toString());
-        if (completed != 1) throw new IllegalStateException("The pickup is not waiting in the route");
+                WHERE ROUTE_REFERENCE = ? AND MISSION_ID = ? AND STOP_TYPE = ? AND COMPLETED_AT IS NULL
+                """, at.atOffset(ZoneOffset.UTC), reference, mission.toString(), type.name());
+        if (completed != 1) throw new IllegalStateException("The stop is not waiting in the route");
         increaseVersion(reference);
+    }
+
+    // The route was started and none of its stops remains.
+    boolean ended(String reference) {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM ROUTES r WHERE r.ROUTE_REFERENCE = ?
+                  AND EXISTS (SELECT 1 FROM ROUTE_STOPS s
+                      WHERE s.ROUTE_REFERENCE = r.ROUTE_REFERENCE AND s.COMPLETED_AT IS NOT NULL)
+                  AND NOT EXISTS (SELECT 1 FROM ROUTE_STOPS s
+                      WHERE s.ROUTE_REFERENCE = r.ROUTE_REFERENCE AND s.COMPLETED_AT IS NULL)
+                """, Integer.class, reference) > 0;
     }
 
     private void increaseVersion(String reference) {

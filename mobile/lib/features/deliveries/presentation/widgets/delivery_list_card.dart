@@ -34,6 +34,7 @@ class DeliveryListCard extends StatelessWidget {
       DeliveryStatus.scheduled => ('Scheduled', colors.primary),
       DeliveryStatus.pickingUp => ('Picking up', colors.primary),
       DeliveryStatus.inTransit => ('In transit', colors.primary),
+      DeliveryStatus.delivered => ('Delivered', colors.onSurfaceVariant),
       DeliveryStatus.cancelled => ('Cancelled', colors.onSurfaceVariant),
     };
     final view = onViewDelivery;

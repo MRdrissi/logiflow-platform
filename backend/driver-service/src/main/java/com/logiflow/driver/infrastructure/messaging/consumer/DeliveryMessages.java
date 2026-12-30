@@ -40,14 +40,16 @@ final class DeliveryMessages {
                 }
             }
             case "DeliveryPickupStarted", "DeliveryPickupReached", "DeliveryCollected",
-                 "DeliveryDropOffStarted", "DeliveryDropOffReached", "DeliveryRecipientVerified" -> {
+                 "DeliveryDropOffStarted", "DeliveryDropOffReached", "DeliveryRecipientVerified",
+                 "DeliveryCompleted" -> {
                 int first = switch (event.type()) {
                     case "DeliveryPickupStarted" -> 3;
                     case "DeliveryPickupReached" -> 4;
                     case "DeliveryCollected" -> 5;
                     case "DeliveryDropOffStarted" -> 6;
                     case "DeliveryDropOffReached" -> 7;
-                    default -> 8;
+                    case "DeliveryRecipientVerified" -> 8;
+                    default -> 9;
                 };
                 if (version < first) throw invalid();
                 id(event, "driverId");

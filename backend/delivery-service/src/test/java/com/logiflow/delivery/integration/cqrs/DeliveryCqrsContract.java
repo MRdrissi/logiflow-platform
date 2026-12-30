@@ -797,6 +797,55 @@ abstract class DeliveryCqrsContract {
 
     @Test
     @Transactional
+    void theHandoverClosesTheDeliveryOnce() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id;
+        String confirmation = path + "/drop-off/confirmation";
+        arriveAtTheDropOff(id);
+
+        // No handover before the verification.
+        mvc.perform(post(confirmation).with(driver)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_DELIVERY_STATE"));
+        verify(id, driver, "654321").andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveredAt").isEmpty());
+        for (var forbidden : new RequestPostProcessor[]{client, admin}) {
+            mvc.perform(post(confirmation).with(forbidden)).andExpect(status().isForbidden());
+        }
+        contacts.save(new DriverContact(UUID.randomUUID(), 1, "Sara", "Amrani",
+                "+212600000005", "Dacia", "Dokker", "another-driver"));
+        var another = user("another-driver", "DRIVER");
+        mvc.perform(post(confirmation).with(another)).andExpect(status().isNotFound());
+        mvc.perform(get(path).with(client)).andExpect(jsonPath("$.driver.name").value("Youssef A."));
+
+        var delivered = body(mvc.perform(post(confirmation).with(driver)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DELIVERED"))
+                .andExpect(jsonPath("$.deliveredAt").isNotEmpty())
+                .andExpect(jsonPath("$.code").isEmpty()));
+
+        // A lost response, then each action that came before.
+        assertEquals(delivered, body(mvc.perform(post(confirmation).with(driver)).andExpect(status().isOk())));
+        assertEquals(delivered, body(mvc.perform(get(path + "/drop-off").with(driver))));
+        assertEquals(delivered, body(mvc.perform(post(path + "/drop-off/arrival").with(driver))));
+        assertEquals(delivered, body(verify(id, driver, "654321")));
+        mvc.perform(post(path + "/drop-off/code").with(driver)).andExpect(status().isConflict());
+        mvc.perform(get(path + "/pickup").with(driver)).andExpect(status().isNotFound());
+        mvc.perform(post(path + "/pickup/arrival").with(driver)).andExpect(status().isNotFound());
+        mvc.perform(post(confirmation).with(another)).andExpect(status().isNotFound());
+        assertEquals(9, store.loadEvents(id).size());
+
+        // The client reads the real time and can no longer contact the driver or cancel.
+        mvc.perform(get(path).with(client)).andExpect(jsonPath("$.status").value("DELIVERED"))
+                .andExpect(jsonPath("$.driver").doesNotExist())
+                .andExpect(jsonPath("$.assignment").doesNotExist());
+        mvc.perform(get(path + "/history").with(client))
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryCompleted"))
+                .andExpect(jsonPath("$.events[0].occurredAt").value(delivered.get("deliveredAt").asString()));
+        write(path + "/cancel", client, UUID.randomUUID(), CANCEL.replace(":1", ":9"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    @Transactional
     void anExpiredOrBlockedCodeOfTheRecipientIsReplaced() throws Exception {
         UUID id = UUID.fromString(createOrder().get("id").asString());
         String path = BASE + "/" + id + "/drop-off/code";

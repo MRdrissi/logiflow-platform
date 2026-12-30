@@ -72,6 +72,7 @@ const mission = <String, dynamic>{
   "parcel": {"category": "DOCUMENTS", "weightKg": 0.5, "fragile": false},
   "assignedAt": "2027-01-10T12:01:00Z",
   "acknowledgedAt": null,
+  "completedAt": null,
   "removedAt": null,
 };
 

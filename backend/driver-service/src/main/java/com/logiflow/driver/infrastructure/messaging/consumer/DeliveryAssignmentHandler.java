@@ -78,6 +78,9 @@ public class DeliveryAssignmentHandler implements MessageHandler {
                     id(event, "driverId"), id(event, "routeId"), event.occurredAt());
             // The parcel stays on board until the handover: only the version advances.
             case "DeliveryRecipientVerified" -> { }
+            case "DeliveryCompleted" -> store.complete(delivery,
+                            id(event, "driverId"), id(event, "routeId"), event.occurredAt())
+                    .ifPresent(activity::routeEnded);
             case "DeliveryAssigned", "DeliveryReassigned" -> {
                 if ("DeliveryReassigned".equals(event.type())) {
                     store.reassign(delivery, id(event, "previousDriverId"),

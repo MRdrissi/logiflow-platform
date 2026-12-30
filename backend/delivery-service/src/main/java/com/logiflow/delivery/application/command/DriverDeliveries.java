@@ -1,8 +1,10 @@
 package com.logiflow.delivery.application.command;
 
+import com.logiflow.delivery.domain.event.DeliveryCompleted;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.domain.repository.DriverContactStore;
 
@@ -37,6 +39,19 @@ class DriverDeliveries {
     // A delivery of another driver stays unknown to the caller.
     Execution load(String accountId, UUID deliveryId) {
 
+        Execution execution = loadOrDelivered(accountId, deliveryId);
+
+        if (execution.delivery().assignment() == null) {
+            throw new DeliveryNotFoundException(deliveryId);
+        }
+
+        return execution;
+    }
+
+    // The handover clears the assignment: only its event still names the driver, who may
+    // repeat the confirmation after a lost response.
+    Execution loadOrDelivered(String accountId, UUID deliveryId) {
+
         UUID driverId = drivers.findDriverId(accountId)
                 .orElseThrow(() -> new DeliveryNotFoundException(deliveryId));
         List<DeliveryEvent> events = store.loadEvents(deliveryId);
@@ -47,7 +62,10 @@ class DriverDeliveries {
 
         Delivery delivery = Delivery.rehydrate(events);
 
-        if (delivery.assignment() == null || !delivery.assignment().driverId().equals(driverId)) {
+        DeliveryAssignment assignment = events.get(events.size() - 1) instanceof DeliveryCompleted completed
+                ? completed.assignment() : delivery.assignment();
+
+        if (assignment == null || !assignment.driverId().equals(driverId)) {
             throw new DeliveryNotFoundException(deliveryId);
         }
 

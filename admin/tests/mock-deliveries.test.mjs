@@ -24,6 +24,6 @@ test("mock deliveries cover several clients and every status", () => {
     assert.ok(clients.size > 1);
     assert.deepEqual(
         [...statuses].sort(),
-        ["CANCELLED", "IN_TRANSIT", "PICKING_UP", "REQUESTED", "SCHEDULED"]
+        ["CANCELLED", "DELIVERED", "IN_TRANSIT", "PICKING_UP", "REQUESTED", "SCHEDULED"]
     );
 });

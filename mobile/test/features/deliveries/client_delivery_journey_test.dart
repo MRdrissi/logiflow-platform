@@ -38,6 +38,12 @@ const _collected = {
   'version': 5,
   'occurredAt': '2027-01-11T10:08:00Z',
 };
+const _completed = {
+  'type': 'DeliveryCompleted',
+  'status': 'DELIVERED',
+  'version': 9,
+  'occurredAt': '2027-01-11T11:02:00Z',
+};
 const _cancelled = {
   'type': 'DeliveryCancelled',
   'status': 'CANCELLED',
@@ -66,7 +72,7 @@ class _Server {
     if (path == '/api/deliveries/${v2.id}') return _json(delivery);
     expect(path, '/api/deliveries');
     final tab = request.url.queryParameters['tab'];
-    final closed = delivery['status'] == 'CANCELLED';
+    final closed = ['DELIVERED', 'CANCELLED'].contains(delivery['status']);
     final matches = tab == 'ALL' || (tab == 'HISTORY' ? closed : !closed);
     return _json({
       'content': [
@@ -138,6 +144,13 @@ void main() {
       [_collected, _pickupStarted, _assigned, _created],
       'In transit',
       true,
+      false,
+    ),
+    (
+      v2.delivered,
+      [_completed, _collected, _pickupStarted, _assigned, _created],
+      'Delivered',
+      false,
       false,
     ),
     (

@@ -43,8 +43,8 @@ Migration V10 of `driver-service` adds `MISSIONS.PICKUP_REQUESTED_AT`.
 
 ### Left for the next tickets
 
-- Close the stops when they are completed, and end the route after the last one. Until then, a driver who has left stays `BUSY` and cannot end the shift.
-- End the route too when a cancellation removes the last stops of a route already started.
+- Close the stops when they are completed, and end the route after the last one: done with SDA-188 and SDA-192.
+- End the route too when a cancellation removes the last stops of a route already started: done with SDA-192.
 
 ## ST-04-01-03 — One-time codes and SMS (SDA-186)
 
@@ -128,7 +128,7 @@ Flutter and the administration now accept `IN_TRANSIT` and `DeliveryCollected`. 
 
 - The estimated arrivals are not recalculated when a stop is completed, only when the stops of the route change.
 - Leave for the drop-off: SDA-190.
-- Close the drop-off and end the route after the last stop: until then the driver stays `BUSY`.
+- Close the drop-off and end the route after the last stop: SDA-192.
 
 ## ST-04-01-06 — Tests and API documentation (SDA-189)
 

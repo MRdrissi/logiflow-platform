@@ -15,9 +15,9 @@ void main() {
   });
 
   Future<void> show(
-      WidgetTester tester, {
-        ValueChanged<ReviewSection>? onEdit,
-      }) async {
+    WidgetTester tester, {
+    ValueChanged<ReviewSection>? onEdit,
+  }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 640);
     addTearDown(tester.view.resetPhysicalSize);
@@ -43,8 +43,8 @@ void main() {
   }
 
   testWidgets('Shows quoted data and exact MAD price on a narrow screen', (
-      tester,
-      ) async {
+    tester,
+  ) async {
     await show(tester);
     expect(find.text('Avenue Mohammed V, Rabat'), findsOneWidget);
     expect(find.text('Amal Test'), findsOneWidget);
@@ -73,7 +73,7 @@ void main() {
 
   testWidgets(
     'Expands details and disables edits when no callback is supplied',
-        (tester) async {
+    (tester) async {
       await show(tester);
       expect(find.text('Sami Test'), findsNothing);
       await tap(tester, find.byTooltip('Expand drop-off'));

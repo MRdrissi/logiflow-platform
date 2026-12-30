@@ -6,6 +6,7 @@ import com.logiflow.delivery.domain.command.CollectParcel;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
+import com.logiflow.delivery.domain.event.DeliveryCompleted;
 import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
 import com.logiflow.delivery.domain.exception.code.CodeRefusedException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
@@ -147,5 +148,24 @@ class DropOffHandlerIT {
 
         assertNotNull(second.get(30, TimeUnit.SECONDS).verifiedAt());
         assertEquals(8, store.loadEvents(id).size());
+    }
+
+    @Test
+    void shouldHandOverOnceForTwoSimultaneousRequests() throws Exception {
+
+        dropOff.verify(account, id, arrive());
+
+        Future<DropOffView> second = new TransactionTemplate(transactionManager).execute(status -> {
+            assertEquals(DeliveryStatus.DELIVERED, dropOff.confirm(account, id).status());
+            Future<DropOffView> submitted = executor.submit(() -> dropOff.confirm(account, id));
+            assertThrows(TimeoutException.class, () -> submitted.get(1, TimeUnit.SECONDS));
+            return submitted;
+        });
+
+        DropOffView delivered = second.get(30, TimeUnit.SECONDS);
+        assertEquals(DeliveryStatus.DELIVERED, delivered.status());
+        assertEquals(delivered, dropOff.find(account, id));
+        assertEquals(9, store.loadEvents(id).size());
+        verify(publisher).publish(any(DeliveryCompleted.class));
     }
 }

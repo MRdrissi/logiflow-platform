@@ -27,13 +27,14 @@ class MissionController extends ChangeNotifier {
 
   Future<void> refresh() => _acknowledging ? Future.value() : _refresh();
 
-  /// Detects a removal while the mission is open. A temporary failure stays
+  /// Detects a change until the mission is closed. A temporary failure stays
   /// silent: the next check comes soon.
   Future<void> check() async {
     if (_disposed ||
         _loading ||
         _acknowledging ||
-        _mission?.isRemoved != false) {
+        _mission?.isRemoved != false ||
+        _mission?.isCompleted != false) {
       return;
     }
     final generation = _generation;

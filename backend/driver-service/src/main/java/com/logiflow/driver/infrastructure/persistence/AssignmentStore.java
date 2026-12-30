@@ -1,6 +1,7 @@
 package com.logiflow.driver.infrastructure.persistence;
 
 import com.logiflow.driver.domain.model.Driver;
+import com.logiflow.driver.domain.model.route.StopType;
 import com.logiflow.driver.domain.service.assignment.DeliveryJob;
 import com.logiflow.driver.domain.service.assignment.DriverSelection.Candidate;
 import com.logiflow.driver.domain.service.assignment.DriverSelection.Slot;
@@ -157,7 +158,7 @@ public class AssignmentStore {
         List<DeliveryJob> reserved = new ArrayList<>();
         List<Slot> otherDays = new ArrayList<>(jdbc.query("""
                 SELECT PICKUP_START_AT, DESTINATION_END_AT FROM MISSIONS
-                WHERE DRIVER_ID = ? AND REMOVED_AT IS NULL AND ROUTE_DATE <> ?
+                WHERE DRIVER_ID = ? AND REMOVED_AT IS NULL AND COMPLETED_AT IS NULL AND ROUTE_DATE <> ?
                   AND PICKUP_START_AT < ? AND DESTINATION_END_AT > ?
                 """, (rs, n) -> new Slot(rs.getObject(1, OffsetDateTime.class).toInstant(),
                         rs.getObject(2, OffsetDateTime.class).toInstant()),
@@ -238,7 +239,7 @@ public class AssignmentStore {
                 """, delivery.toString());
     }
 
-    // Like cancel, returns the driver whose route had only started with this departure.
+    // Like cancel, returns the driver whose route ends with this change.
     public Optional<UUID> reassign(UUID delivery, UUID previousDriver, UUID previousRoute, Instant at) {
         return withdraw(currentMission(delivery, previousDriver, previousRoute), "REASSIGNED", at);
     }
@@ -269,7 +270,18 @@ public class AssignmentStore {
         var mission = currentMission(delivery, driver, route);
         // Same lock as an assignment or a departure, which read the completed stops.
         drivers.lock(driver).orElseThrow();
-        stops.completePickup(mission.reference(), mission.id(), at);
+        stops.complete(mission.reference(), mission.id(), StopType.PICKUP, at);
+    }
+
+    // The parcel leaves the load and the mission is closed. Returns the driver when it was
+    // the last stop of the route.
+    public Optional<UUID> complete(UUID delivery, UUID driver, UUID route, Instant at) {
+        var mission = currentMission(delivery, driver, route);
+        drivers.lock(driver).orElseThrow();
+        jdbc.update("UPDATE MISSIONS SET STATUS = 'COMPLETED', COMPLETED_AT = ? WHERE MISSION_ID = ?",
+                utc(at), mission.id().toString());
+        stops.complete(mission.reference(), mission.id(), StopType.DROP_OFF, at);
+        return stops.ended(mission.reference()) ? Optional.of(driver) : Optional.empty();
     }
 
     public Optional<UUID> cancel(UUID delivery, Instant at) {
@@ -293,7 +305,7 @@ public class AssignmentStore {
         return jdbc.query("""
                 SELECT m.MISSION_ID, m.DRIVER_ID, r.ROUTE_ID, r.ROUTE_REFERENCE
                 FROM MISSIONS m JOIN ROUTES r ON r.ROUTE_REFERENCE = m.ROUTE_REFERENCE
-                WHERE m.DELIVERY_ID = ? AND m.REMOVED_AT IS NULL
+                WHERE m.DELIVERY_ID = ? AND m.STATUS IN ('ASSIGNED', 'ACKNOWLEDGED')
                 """, (rs, n) -> new CurrentMission(UUID.fromString(rs.getString(1)),
                         UUID.fromString(rs.getString(2)), UUID.fromString(rs.getString(3)), rs.getString(4)),
                 delivery.toString()).stream().findFirst();
@@ -306,6 +318,10 @@ public class AssignmentStore {
         jdbc.update("UPDATE MISSIONS SET STATUS = ?, REMOVED_AT = ? WHERE MISSION_ID = ?",
                 status, utc(at), mission.id().toString());
         stops.remove(mission.reference(), mission.id());
+        if (stops.ended(mission.reference())) {
+            return Optional.of(mission.driver());
+        }
+        // The route had only started with this departure.
         return jdbc.query("""
                 SELECT m.DRIVER_ID FROM MISSIONS m
                 WHERE m.MISSION_ID = ? AND m.PICKUP_REQUESTED_AT IS NOT NULL AND m.PICKUP_STARTED_AT IS NULL

@@ -419,11 +419,76 @@ class AssignmentIT {
     }
 
     @Test
-    void aCancellationDoesNotEndARouteAlreadyStarted() {
+    void theHandoverUnloadsTheParcelAndTheLastOneEndsTheRoute() {
+        var driver = driver();
+        assign(delivery, driver, Duration.ZERO);
+        var last = randomUUID();
+        assign(last, driver, Duration.ofHours(3));
+        var reference = missions.find(driver, delivery).orElseThrow().route().reference();
+        var assignment = assignment(driver, reference);
+
+        executeUntilTheVerification(driver, delivery, assignment);
+        var before = routes.find(driver, reference).orElseThrow();
+        assertThrows(IllegalStateException.class, () -> handler.handle(event("DeliveryCompleted", 9,
+                Map.of("driverId", randomUUID(), "routeId", assignment.get("routeId")))));
+        var completed = event("DeliveryCompleted", 9, assignment);
+        handler.handle(completed);
+        handler.handle(completed);
+
+        var mission = missions.find(driver, delivery).orElseThrow();
+        assertEquals(MissionStatus.COMPLETED, mission.status());
+        assertEquals(NOW.plusSeconds(8), mission.completedAt());
+        assertNull(mission.removedAt());
+        var route = routes.find(driver, reference).orElseThrow();
+        assertEquals(before.version() + 1, route.version());
+        assertEquals(2, route.completedStops());
+        assertEquals(NOW.plusSeconds(8), route.stops().get(1).completedAt());
+        assertEquals(List.of(), route.parcelsOnBoard());
+        assertTrue(route.nextIsPickupOf(last));
+        assertEquals(Availability.BUSY, availability(driver));
+        // Readable on its route day only, then by its identifier.
+        assertEquals(2, missions.findCurrent(driver, MISSION.route().date()).size());
+        assertEquals(List.of(last), missions.findCurrent(driver, MISSION.route().date().plusDays(1))
+                .stream().map(m -> m.deliveryId()).toList());
+
+        executeUntilTheVerification(driver, last, assignment);
+        handler.handle(event(last, "DeliveryCompleted", 9, assignment));
+        assertEquals(Availability.AVAILABLE, availability(driver));
+        assertTrue(routes.findCurrent(driver, MISSION.route().date()).isEmpty());
+
+        // A delivery assigned later the same day starts the route again.
+        var added = confirmEarlier(driver, assignment.get("routeId").toString());
+        missions.acknowledge(driver, added, NOW);
+        leave(driver, added);
+        assertEquals(Availability.BUSY, availability(driver));
+    }
+
+    private Map<String, Object> assignment(UUID driver, String reference) {
+        return Map.of("driverId", driver, "routeId", jdbc.queryForObject(
+                "SELECT ROUTE_ID FROM ROUTES WHERE ROUTE_REFERENCE = ?", String.class, reference));
+    }
+
+    private void executeUntilTheVerification(UUID driver, UUID id, Map<String, Object> assignment) {
+        missions.acknowledge(driver, id, NOW);
+        leave(driver, id);
+        handler.handle(event(id, "DeliveryPickupStarted", 3, assignment));
+        handler.handle(event(id, "DeliveryPickupReached", 4, assignment));
+        handler.handle(event(id, "DeliveryCollected", 5, assignment));
+        new StartDropOffHandler(drivers, missions, routes, activity, events, transactions,
+                Clock.fixed(ROUTE_DAY, ZoneOffset.UTC)).handle(driver.toString(), id);
+        handler.handle(event(id, "DeliveryDropOffStarted", 6, assignment));
+        handler.handle(event(id, "DeliveryDropOffReached", 7, assignment));
+        handler.handle(event(id, "DeliveryRecipientVerified", 8, assignment));
+    }
+
+    @Test
+    void aCancellationEndsAStartedRouteOnlyWithoutOtherStops() {
         var driver = driver();
         assign(delivery, driver, Duration.ofHours(3));
         var started = randomUUID();
         assign(started, driver, Duration.ZERO);
+        var last = randomUUID();
+        assign(last, driver, Duration.ofHours(6));
         var reference = missions.find(driver, delivery).orElseThrow().route().reference();
         jdbc.update("UPDATE ROUTE_STOPS SET COMPLETED_AT = ? WHERE ROUTE_REFERENCE = ? AND STOP_RANK < 3",
                 NOW.atOffset(ZoneOffset.UTC), reference);
@@ -431,6 +496,8 @@ class AssignmentIT {
         leave(driver, delivery);
         handler.handle(event("DeliveryCancelled", 3, Map.of("reason", "OTHER")));
         assertEquals(Availability.BUSY, availability(driver));
+        handler.handle(event(last, "DeliveryCancelled", 3, Map.of("reason", "OTHER")));
+        assertEquals(Availability.AVAILABLE, availability(driver));
     }
 
     @Test
