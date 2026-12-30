@@ -98,6 +98,20 @@ void main() {
       repository.startShift(),
       fails(DriverFailure.accountSuspended),
     );
+    gateway.intercept = (_) async =>
+        http.Response('{"code":"PARCELS_AWAITING_TRANSFER"}', 409);
+    await expectLater(
+      repository.startShift(),
+      fails(DriverFailure.parcelsAwaitingTransfer),
+    );
+  });
+
+  test('Reads a parcel to receive from another driver', () async {
+    gateway.missions.single['status'] = 'INCOMING';
+    final mission = await repository.mission(id);
+    expect(mission.status, MissionStatus.incoming);
+    expect(mission.canAcknowledge, isFalse);
+    expect(mission.isRemoved, isFalse);
   });
 
   test('Reads the missions with their windows, route and parcel', () async {

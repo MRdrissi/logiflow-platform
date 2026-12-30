@@ -195,9 +195,20 @@ void main() {
     gateway.removeMission(id, status: 'REASSIGNED');
     await openMission(tester);
     expect(find.text('Reassigned to another driver'), findsOneWidget);
+    expect(find.text('You no longer have this delivery.'), findsOneWidget);
     expect(find.text('Reassigned'), findsOneWidget);
     expect(find.text('View updated route'), findsOneWidget);
     expectNoAction();
+  });
+
+  testWidgets('A parcel to receive from another driver has no action yet', (
+    tester,
+  ) async {
+    gateway.missions.single['status'] = 'INCOMING';
+    await openMission(tester);
+    expect(find.text('Transfer from another driver'), findsOneWidget);
+    expect(find.text('Acknowledge'), findsNothing);
+    expect(find.text('View route'), findsOneWidget);
   });
 
   testWidgets('A completed mission shows the handover and no action', (

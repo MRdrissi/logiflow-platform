@@ -81,15 +81,25 @@ public class DeliveryAssignmentHandler implements MessageHandler {
             case "DeliveryCompleted" -> store.complete(delivery,
                             id(event, "driverId"), id(event, "routeId"), event.occurredAt())
                     .ifPresent(activity::routeEnded);
+            case "DeliveryInterrupted" -> interrupt(event, delivery);
             case "DeliveryAssigned", "DeliveryReassigned" -> {
                 if ("DeliveryReassigned".equals(event.type())) {
                     store.reassign(delivery, id(event, "previousDriverId"),
-                            id(event, "previousRouteId"), event.occurredAt())
+                            id(event, "previousRouteId"), id(event, "driverId"), event.occurredAt())
                             .ifPresent(activity::routeEnded);
                 }
                 store.confirm(delivery, id(event, "driverId"), id(event, "routeId"), event.occurredAt());
             }
             default -> throw new IllegalArgumentException("Unsupported delivery event");
+        }
+    }
+
+    private void interrupt(DeliveryEnvelope event, UUID delivery) {
+        store.interrupt(delivery, id(event, "driverId"), id(event, "routeId"), event.occurredAt());
+        // Without another driver, the delivery stays interrupted and AssignmentRetry tries again.
+        if (!store.hasFuture(delivery)) {
+            store.pending(delivery).ifPresent(
+                    waiting -> proposer.propose(delivery, waiting.correlation(), waiting.job()));
         }
     }
 

@@ -57,17 +57,29 @@ public class OneTimeCodes {
         this.random = random;
     }
 
+    // The code of an arrival. After a breakdown, the code sent for the previous driver is
+    // replaced and its resends and errors are forgotten.
+    public CodeStatus start(Delivery delivery, CodePurpose purpose) {
+        return send(delivery, purpose, true);
+    }
+
     // The first code, or a new one that replaces the previous code.
     public CodeStatus send(Delivery delivery, CodePurpose purpose) {
+        return send(delivery, purpose, false);
+    }
+
+    private CodeStatus send(Delivery delivery, CodePurpose purpose, boolean restart) {
 
         Instant now = clock.instant();
         List<OneTimeCode> codes = store.lock(delivery.id());
         Optional<OneTimeCode> current = find(codes, purpose);
-        current.ifPresent(code -> code.requireResendable(now));
+        if (!restart) {
+            current.ifPresent(code -> code.requireResendable(now));
+        }
 
         String value = newValue(codes);
         String hash = encoder.encode(value);
-        OneTimeCode code = current.map(previous -> previous.replace(hash, now))
+        OneTimeCode code = current.filter(previous -> !restart).map(previous -> previous.replace(hash, now))
                 .orElseGet(() -> OneTimeCode.first(delivery.id(), purpose, hash, now));
 
         if (current.isPresent()) {

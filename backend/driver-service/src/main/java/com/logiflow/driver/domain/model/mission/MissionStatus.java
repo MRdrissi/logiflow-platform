@@ -6,6 +6,9 @@ public enum MissionStatus {
     ASSIGNED,
     // The driver has read it: required before the pickup.
     ACKNOWLEDGED,
+    // The parcel is with another driver, whose vehicle broke down. The driver will receive
+    // it at the pickup of this mission.
+    INCOMING,
     // The parcel was handed over to the recipient.
     COMPLETED,
     // Cancelled by the client before the pickup.

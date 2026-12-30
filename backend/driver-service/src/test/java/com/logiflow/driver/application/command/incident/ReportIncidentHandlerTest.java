@@ -1,5 +1,6 @@
 package com.logiflow.driver.application.command.incident;
 
+import com.logiflow.driver.application.command.shift.DriverActivityHandler;
 import com.logiflow.driver.domain.command.ReportIncident;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.incident.IdempotencyConflictException;
@@ -54,9 +55,10 @@ class ReportIncidentHandlerTest {
     private final RouteStore routes = mock(RouteStore.class);
     private final IncidentStore incidents = mock(IncidentStore.class);
     private final IncidentEvents events = mock(IncidentEvents.class);
+    private final DriverActivityHandler activity = mock(DriverActivityHandler.class);
 
     private final ReportIncidentHandler handler = new ReportIncidentHandler(
-            drivers, missions, routes, incidents, events,
+            drivers, missions, routes, incidents, events, activity,
             TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final ReportIncident breakdown = new ReportIncident(
@@ -93,7 +95,7 @@ class ReportIncidentHandlerTest {
 
     private void assertNothingSaved() {
         verify(incidents, never()).insert(any(), any(), any(), any(), any(), any());
-        verifyNoInteractions(events);
+        verifyNoInteractions(events, activity);
     }
 
     @Test
@@ -106,6 +108,7 @@ class ReportIncidentHandlerTest {
 
         assertEquals(incident, handler.handle("account-1", breakdown));
         verify(events).reported(incident);
+        verify(activity).becameUnavailable(DRIVER_ID);
     }
 
     @Test
@@ -120,6 +123,7 @@ class ReportIncidentHandlerTest {
 
         assertEquals(incident, handler.handle("account-1", refusal));
         verify(events).reported(incident);
+        verifyNoInteractions(activity);
     }
 
     @Test

@@ -7,7 +7,9 @@ import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryDropOffStarted;
+import com.logiflow.delivery.domain.event.DeliveryInterrupted;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
+import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
@@ -179,16 +181,85 @@ class AssignmentProposalHandlerTest {
     }
 
     private MessageEnvelope incident(int version, Object deliveries) {
+        return incident("VEHICLE_BREAKDOWN", version, deliveries);
+    }
+
+    private MessageEnvelope incident(String reason, int version, Object deliveries) {
         return new MessageEnvelope(randomUUID(), "IncidentReported", 1,
                 new MessageEnvelope.Aggregate("Incident", randomUUID(), version), now, correlation,
                 JsonMapper.builder().build().valueToTree(Map.of("reference", "INC-014",
-                        "scope", "ROUTE", "reason", "VEHICLE_BREAKDOWN",
+                        "scope", "ROUTE", "reason", reason,
                         "driverId", driver, "routeId", route, "deliveries", deliveries)));
     }
 
+    private Delivery started(UUID assignedDriver) {
+        var scheduled = scheduled(assignedDriver);
+        return scheduled.apply(scheduled.startPickup(new StartPickup(randomUUID(), id, 2,
+                new DeliveryAssignment(assignedDriver, route)), randomUUID(), now));
+    }
+
+    private MessageEnvelope breakdown() {
+        return incident(1, List.of(Map.of("deliveryId", id, "parcelOnBoard", false)));
+    }
+
     @Test
-    void anIncidentIsCheckedAndChangesNoDelivery() {
-        handler.handle(incident(1, List.of(Map.of("deliveryId", id, "parcelOnBoard", true))));
+    void aBreakdownInterruptsTheDeliveriesInProgressOnce() {
+        var started = started(driver);
+        when(store.load(id)).thenReturn(Optional.of(started));
+        handler.handle(breakdown());
+        var captured = ArgumentCaptor.forClass(DeliveryInterrupted.class);
+        verify(store).append(captured.capture());
+        assertEquals(new DeliveryAssignment(driver, route), captured.getValue().assignment());
+        assertEquals(correlation, captured.getValue().metadata().commandId());
+
+        when(store.load(id)).thenReturn(Optional.of(started.apply(captured.getValue())));
+        handler.handle(breakdown());
+        // Not started, or already given to another driver.
+        when(store.load(id)).thenReturn(Optional.of(scheduled(driver)));
+        handler.handle(breakdown());
+        when(store.load(id)).thenReturn(Optional.of(started(randomUUID())));
+        handler.handle(breakdown());
+        verify(store, times(1)).append(any());
+    }
+
+    private MessageEnvelope replacement(UUID previous, UUID next, int version) {
+        return new MessageEnvelope(randomUUID(), "DeliveryReassignmentProposed", 1,
+                new MessageEnvelope.Aggregate("Delivery", id, version), now, correlation,
+                JsonMapper.builder().build().valueToTree(Map.of("previousDriverId", previous,
+                        "previousRouteId", route, "driverId", next, "routeId", randomUUID())));
+    }
+
+    @Test
+    void aReplacementIsAcceptedUntilTheCollection() {
+        var next = randomUUID();
+        for (var delivery : List.of(scheduled(driver), started(driver))) {
+            clearInvocations(store);
+            when(store.load(id)).thenReturn(Optional.of(delivery));
+            handler.handle(replacement(driver, next, 2));
+            var captured = ArgumentCaptor.forClass(DeliveryReassigned.class);
+            verify(store).append(captured.capture());
+            assertEquals(next, captured.getValue().assignment().driverId());
+            assertEquals(delivery.status(), delivery.apply(captured.getValue()).status());
+
+            when(store.load(id)).thenReturn(Optional.of(delivery.apply(captured.getValue())));
+            handler.handle(replacement(driver, randomUUID(), 2));
+            verify(store, times(1)).append(any());
+        }
+
+        clearInvocations(store);
+        var reached = started(driver).apply(started(driver).reachPickup(
+                new ReachPickup(randomUUID(), id, 3, driver), randomUUID(), now));
+        when(store.load(id)).thenReturn(Optional.of(reached.apply(reached.collect(
+                new CollectParcel(randomUUID(), id, 4, driver), randomUUID(), now))));
+        handler.handle(replacement(driver, next, 2));
+        verify(store, never()).append(any());
+        assertThrows(IllegalArgumentException.class, () -> handler.handle(replacement(driver, next, 1)));
+        assertThrows(IllegalArgumentException.class, () -> handler.handle(replacement(driver, driver, 2)));
+    }
+
+    @Test
+    void anIncidentIsCheckedAndOnlyABreakdownChangesDeliveries() {
+        handler.handle(incident("PARCEL_REFUSED", 1, List.of(Map.of("deliveryId", id, "parcelOnBoard", true))));
 
         for (var invalid : List.of(
                 incident(2, List.of(Map.of("deliveryId", id, "parcelOnBoard", true))),

@@ -22,6 +22,9 @@ enum DriverFailure {
 
   /// The shift cannot start.
   accountSuspended,
+
+  /// The shift cannot start again: the vehicle broke down with parcels on board.
+  parcelsAwaitingTransfer,
   validation,
   unavailable,
   invalidResponse,
@@ -47,6 +50,8 @@ class DriverException implements Exception {
         (409, 'MISSION_REMOVED') => DriverFailure.missionRemoved,
         (409, 'DRIVER_BUSY') => DriverFailure.driverBusy,
         (409, 'ACCOUNT_SUSPENDED') => DriverFailure.accountSuspended,
+        (409, 'PARCELS_AWAITING_TRANSFER') =>
+          DriverFailure.parcelsAwaitingTransfer,
         (int status, _) when status >= 200 && status < 300 =>
           DriverFailure.invalidResponse,
         _ => DriverFailure.unavailable,

@@ -1,12 +1,14 @@
 package com.logiflow.delivery.domain.model.entities;
 
 import com.logiflow.delivery.domain.command.CancelDelivery;
-import com.logiflow.delivery.domain.command.CompleteDelivery;
 import com.logiflow.delivery.domain.command.CollectParcel;
+import com.logiflow.delivery.domain.command.CompleteDelivery;
+import com.logiflow.delivery.domain.command.InterruptDelivery;
 import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
 import com.logiflow.delivery.domain.command.StartDropOff;
+import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.command.VerifyRecipient;
 import com.logiflow.delivery.domain.event.*;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
@@ -266,15 +268,73 @@ class DeliveryExecutionTest {
     }
 
     @Test
-    void theClientCannotCancelAndTheAssignmentCannotChangeOnceStarted() {
+    void theClientCannotCancelOnceStarted() {
         for (String[] steps : new String[][]{{"start"}, {"start", "reach", "collect"},
                 {"start", "interrupt"}, {"start", "fail"}}) {
             Delivery delivery = after(steps);
             var cancel = new CancelDelivery(randomUUID(), id, OWNER, delivery.version(), CANCELLATION);
-            var reassign = new ReassignDelivery(randomUUID(), id, delivery.version(),
-                    new DeliveryAssignment(randomUUID(), randomUUID()));
             assertThrows(InvalidDeliveryStateException.class, () -> delivery.cancel(cancel, randomUUID(), NOW));
-            assertThrows(InvalidDeliveryStateException.class, () -> delivery.reassign(reassign, randomUUID(), NOW));
         }
+    }
+
+    private ReassignDelivery reassignment(Delivery delivery) {
+        return new ReassignDelivery(randomUUID(), id, delivery.version(),
+                new DeliveryAssignment(randomUUID(), randomUUID()));
+    }
+
+    @Test
+    void anotherDriverStartsAnEngagedPickupAgain() {
+        for (String[] steps : new String[][]{{"start"}, {"start", "reach"}, {"start", "reach", "interrupt"}}) {
+            Delivery delivery = after(steps);
+            var command = reassignment(delivery);
+            Delivery taken = delivery.apply(delivery.reassign(command, randomUUID(), NOW));
+            // Still engaged for the client, who cannot cancel, but not started by the new driver.
+            assertEquals(PICKING_UP, taken.status());
+            assertEquals(command.assignment(), taken.assignment());
+            assertTrue(taken.awaitsDeparture());
+            assertFalse(taken.interrupted());
+            assertThrows(InvalidDeliveryStateException.class, () -> taken.cancel(
+                    new CancelDelivery(randomUUID(), id, OWNER, taken.version(), CANCELLATION), randomUUID(), NOW));
+            assertThrows(InvalidDeliveryStateException.class, () -> taken.collect(
+                    new CollectParcel(randomUUID(), id, taken.version(), command.assignment().driverId()),
+                    randomUUID(), NOW));
+            assertThrows(InvalidDeliveryStateException.class, () -> taken.startPickup(
+                    new StartPickup(randomUUID(), id, taken.version(), assignment), randomUUID(), NOW));
+
+            Delivery started = taken.apply(taken.startPickup(new StartPickup(
+                    randomUUID(), id, taken.version(), command.assignment()), randomUUID(), NOW));
+            assertEquals(PICKING_UP, started.status());
+            assertFalse(started.awaitsDeparture());
+        }
+    }
+
+    @Test
+    void theAssignmentCannotChangeAfterTheCollectionOrTheEnd() {
+        for (String[] steps : new String[][]{{"start", "reach", "collect"},
+                {"start", "reach", "collect", "interrupt"}, {"start", "fail"}}) {
+            Delivery delivery = after(steps);
+            assertThrows(InvalidDeliveryStateException.class,
+                    () -> delivery.reassign(reassignment(delivery), randomUUID(), NOW));
+        }
+    }
+
+    @Test
+    void theSystemInterruptsADeliveryInProgressOnce() {
+        for (String[] steps : new String[][]{{"start"}, {"start", "reach", "collect", "leave"}}) {
+            Delivery delivery = after(steps);
+            var event = delivery.interrupt(new InterruptDelivery(
+                    randomUUID(), id, delivery.version(), assignment), randomUUID(), NOW);
+            assertEquals(SYSTEM, event.metadata().actorId());
+            Delivery interrupted = delivery.apply(event);
+            assertTrue(interrupted.interrupted());
+            assertEquals(delivery.status(), interrupted.status());
+            assertEquals(assignment, interrupted.assignment());
+            assertThrows(InvalidDeliveryStateException.class, () -> interrupted.interrupt(new InterruptDelivery(
+                    randomUUID(), id, interrupted.version(), assignment), randomUUID(), NOW));
+            assertThrows(InvalidDeliveryStateException.class, () -> delivery.interrupt(new InterruptDelivery(
+                    randomUUID(), id, delivery.version(), reassignment(delivery).assignment()), randomUUID(), NOW));
+        }
+        assertThrows(InvalidDeliveryStateException.class, () -> after().interrupt(new InterruptDelivery(
+                randomUUID(), id, 2, assignment), randomUUID(), NOW));
     }
 }

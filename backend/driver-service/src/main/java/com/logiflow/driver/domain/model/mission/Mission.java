@@ -2,6 +2,7 @@ package com.logiflow.driver.domain.model.mission;
 
 import com.logiflow.driver.domain.exception.mission.MissionNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
+import com.logiflow.driver.domain.exception.route.StopNotNextException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -45,6 +46,10 @@ public record Mission(
     public void requireReadyForDeparture() {
         if (removed()) {
             throw new MissionRemovedException();
+        }
+        // Neither the pickup nor the drop-off is possible before the transfer.
+        if (status == MissionStatus.INCOMING) {
+            throw new StopNotNextException();
         }
         if (status == MissionStatus.ASSIGNED) {
             throw new MissionNotAcknowledgedException();

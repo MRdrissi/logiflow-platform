@@ -93,6 +93,13 @@ class RouteStopWriter {
         increaseVersion(reference);
     }
 
+    boolean isCompleted(UUID mission, StopType type) {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM ROUTE_STOPS
+                WHERE MISSION_ID = ? AND STOP_TYPE = ? AND COMPLETED_AT IS NOT NULL
+                """, Integer.class, mission.toString(), type.name()) > 0;
+    }
+
     // The route was started and none of its stops remains.
     boolean ended(String reference) {
         return jdbc.queryForObject("""

@@ -44,6 +44,7 @@ const DELIVERY_EVENT_TYPES = [
     "DeliveryDropOffStarted",
     "DeliveryDropOffReached",
     "DeliveryRecipientVerified",
+    "DeliveryInterrupted",
     "DeliveryCompleted",
     "DeliveryCancelled",
 ] as const;

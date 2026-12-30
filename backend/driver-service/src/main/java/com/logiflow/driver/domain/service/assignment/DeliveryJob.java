@@ -2,11 +2,14 @@ package com.logiflow.driver.domain.service.assignment;
 
 import com.logiflow.driver.domain.model.mission.Mission.Address;
 import com.logiflow.driver.domain.model.mission.Mission.Stop;
+import com.logiflow.driver.domain.model.mission.Mission.TimeWindow;
 import com.logiflow.driver.domain.model.route.StopType;
 import com.logiflow.driver.domain.service.planning.PlannedStop;
 import com.logiflow.driver.domain.service.planning.TravelEstimator.Position;
 
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -26,6 +29,30 @@ public record DeliveryJob(String reference, Stop pickup, Stop destination, Load 
 
     public LocalDate routeDate() {
         return pickup.timeWindow().startAt().atZone(ROUTE_ZONE).toLocalDate();
+    }
+
+    // The parcel is taken from another driver, now, instead of its sender.
+    public DeliveryJob from(Address meetingPoint, Instant now) {
+        var window = destination.timeWindow();
+        return new DeliveryJob(reference,
+                new Stop(meetingPoint, new TimeWindow(now, later(window.endAt(), now))),
+                new Stop(destination.address(), new TimeWindow(window.startAt(), later(window.endAt(), now))),
+                parcel);
+    }
+
+    // Accepts a late arrival, counted from now when a window is already closed.
+    public DeliveryJob lateBy(Duration delay, Instant now) {
+        return new DeliveryJob(reference, lateBy(pickup, delay, now), lateBy(destination, delay, now), parcel);
+    }
+
+    private static Stop lateBy(Stop stop, Duration delay, Instant now) {
+        var window = stop.timeWindow();
+        return new Stop(stop.address(),
+                new TimeWindow(window.startAt(), later(window.endAt(), now).plus(delay)));
+    }
+
+    private static Instant later(Instant a, Instant b) {
+        return a.isBefore(b) ? b : a;
     }
 
     // The pickup, then the drop-off.

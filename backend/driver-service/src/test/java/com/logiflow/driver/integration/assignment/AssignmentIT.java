@@ -27,6 +27,7 @@ import com.logiflow.driver.infrastructure.messaging.assignment.AssignmentPropose
 import com.logiflow.driver.infrastructure.messaging.assignment.AssignmentRetry;
 import com.logiflow.driver.infrastructure.messaging.consumer.DeliveryAssignmentHandler;
 import com.logiflow.driver.infrastructure.persistence.AssignmentStore;
+import com.logiflow.driver.infrastructure.persistence.BreakdownStore;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +63,7 @@ import static org.mockito.Mockito.*;
 @Transactional
 class AssignmentIT {
     @Autowired AssignmentStore assignments;
+    @Autowired BreakdownStore breakdowns;
     @Autowired DriverSelection selection;
     @Autowired DriverStore drivers;
     @Autowired MissionStore missions;
@@ -97,7 +99,7 @@ class AssignmentIT {
     }
 
     private void retryAt(Instant now) {
-        new AssignmentRetry(assignments, proposer(now), transactions,
+        new AssignmentRetry(assignments, breakdowns, proposer(now), transactions,
                 Clock.fixed(now, ZoneOffset.UTC)).retryAll();
     }
 

@@ -133,6 +133,7 @@ class _DeliveryTimelineState extends State<DeliveryTimeline> {
               event.type == 'DeliveryDropOffStarted' ||
               event.type == 'DeliveryDropOffReached' ||
               event.type == 'DeliveryRecipientVerified' ||
+              event.type == 'DeliveryInterrupted' ||
               event.type == 'DeliveryCompleted' ||
               event.type == 'DeliveryCancelled',
         )
@@ -198,6 +199,10 @@ class _EventRow extends StatelessWidget {
       'DeliveryRecipientVerified' => (
         'Code verified',
         'Recipient code verified.',
+      ),
+      'DeliveryInterrupted' => (
+        'Interrupted',
+        'Your driver had a problem. The delivery is on hold.',
       ),
       'DeliveryCompleted' => ('Delivered', 'Parcel handed over.'),
       'DeliveryCancelled' => ('Cancelled', 'Delivery request cancelled.'),

@@ -9,6 +9,7 @@ import java.util.UUID;
 public record UnassignedDelivery(
         UUID deliveryId, String reference, String pickupCity, TimeWindow pickupWindow,
         Instant waitingSince,
-        // The pickup window is closed: the system no longer looks for a driver.
+        // The system no longer looks for a driver: the pickup window is closed, or the day of
+        // the route has ended after a breakdown.
         boolean pickupMissed
 ) {}

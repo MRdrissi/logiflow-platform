@@ -100,12 +100,12 @@ public class DeliveryQueries {
             String type = row.getString("EVENT_TYPE");
             DeliveryStatus status = switch (type) {
                 case DeliveryCreated.TYPE -> DeliveryStatus.REQUESTED;
-                case DeliveryAssigned.TYPE, DeliveryReassigned.TYPE -> DeliveryStatus.SCHEDULED;
+                case DeliveryAssigned.TYPE -> DeliveryStatus.SCHEDULED;
                 case DeliveryPickupStarted.TYPE, DeliveryPickupReached.TYPE -> DeliveryStatus.PICKING_UP;
                 case DeliveryCollected.TYPE, DeliveryDropOffStarted.TYPE, DeliveryDropOffReached.TYPE,
                      DeliveryRecipientVerified.TYPE -> DeliveryStatus.IN_TRANSIT;
-                // An interruption keeps the status of the step before it.
-                case DeliveryInterrupted.TYPE -> steps.get(steps.size() - 1).status();
+                // Both keep the status of the step before them.
+                case DeliveryReassigned.TYPE, DeliveryInterrupted.TYPE -> steps.get(steps.size() - 1).status();
                 case DeliveryCompleted.TYPE -> DeliveryStatus.DELIVERED;
                 case DeliveryFailed.TYPE -> DeliveryStatus.FAILED;
                 case DeliveryCancelled.TYPE -> DeliveryStatus.CANCELLED;

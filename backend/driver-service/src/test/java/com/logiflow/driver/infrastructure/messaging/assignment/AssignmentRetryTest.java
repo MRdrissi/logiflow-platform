@@ -4,6 +4,7 @@ import com.logiflow.driver.config.AssignmentConfig;
 import com.logiflow.driver.domain.service.assignment.DeliveryJob;
 import com.logiflow.driver.domain.service.planning.TravelEstimator;
 import com.logiflow.driver.infrastructure.persistence.AssignmentStore;
+import com.logiflow.driver.infrastructure.persistence.BreakdownStore;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -25,8 +26,9 @@ import static org.mockito.Mockito.*;
 class AssignmentRetryTest {
 
     private final AssignmentStore store = mock(AssignmentStore.class);
+    private final BreakdownStore breakdowns = mock(BreakdownStore.class);
     private final AssignmentProposer proposer = mock(AssignmentProposer.class);
-    private final AssignmentRetry retry = new AssignmentRetry(store, proposer,
+    private final AssignmentRetry retry = new AssignmentRetry(store, breakdowns, proposer,
             TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC));
     private final DeliveryJob job = new DeliveryJob(MISSION.reference(), MISSION.pickup(),
             MISSION.destination(), new DeliveryJob.Load("DOCUMENTS", BigDecimal.ONE, false, BigDecimal.ONE));
@@ -62,6 +64,17 @@ class AssignmentRetryTest {
     }
 
     @Test
+    void theDeliveriesLeftByABreakdownAreReleasedBeforeTheSearch() {
+        when(breakdowns.abandoned()).thenReturn(List.of(first, second));
+        doThrow(new IllegalStateException()).when(store).release(first, NOW);
+        waiting(second);
+        retry.retryAll();
+        var order = inOrder(store, proposer);
+        order.verify(store).release(second, NOW);
+        order.verify(proposer).propose(second, correlation, job);
+    }
+
+    @Test
     void aBufferedEventIsAppliedFirst() {
         waiting(first);
         when(store.hasFuture(first)).thenReturn(true);
@@ -74,6 +87,7 @@ class AssignmentRetryTest {
         var runner = new ApplicationContextRunner()
                 .withUserConfiguration(AssignmentConfig.class, AssignmentRetry.class)
                 .withBean(AssignmentStore.class, () -> store)
+                .withBean(BreakdownStore.class, () -> breakdowns)
                 .withBean(AssignmentProposer.class, () -> proposer)
                 .withBean(TransactionOperations.class, TransactionOperations::withoutTransaction)
                 .withBean(Clock.class, () -> Clock.fixed(NOW, ZoneOffset.UTC))

@@ -1,11 +1,13 @@
 package com.logiflow.driver.application.command.shift;
 
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
+import com.logiflow.driver.domain.exception.shift.ParcelsAwaitingTransferException;
 import com.logiflow.driver.domain.exception.update.DriverBusyException;
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
 import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.repository.DriverStore;
+import com.logiflow.driver.domain.repository.incident.IncidentStore;
 import com.logiflow.driver.domain.service.DriverEvents;
 
 import org.junit.jupiter.api.Test;
@@ -24,9 +26,11 @@ class ShiftHandlerTest {
 
     private final DriverStore drivers = mock(DriverStore.class);
 
+    private final IncidentStore incidents = mock(IncidentStore.class);
+
     private final DriverEvents events = mock(DriverEvents.class);
 
-    private final ShiftHandler handler = new ShiftHandler(drivers,
+    private final ShiftHandler handler = new ShiftHandler(drivers, incidents,
             new AvailabilityChange(drivers, events, Clock.fixed(NOW, ZoneOffset.UTC)),
             TransactionOperations.withoutTransaction());
 
@@ -51,6 +55,17 @@ class ShiftHandlerTest {
         assertEquals(Availability.OFFLINE, ended.availability());
         verify(drivers).update(ended);
         verify(events).availabilityChanged(ended, NOW);
+    }
+
+    @Test
+    void aDriverWithParcelsToTransferCannotStartAgain() {
+
+        stored(driver(AccountStatus.ACTIVE));
+        when(incidents.holdsParcelsToTransfer(DRIVER_ID)).thenReturn(true);
+
+        assertThrows(ParcelsAwaitingTransferException.class, () -> handler.start("account-1"));
+        verify(drivers, never()).update(any());
+        verifyNoInteractions(events);
     }
 
     @Test

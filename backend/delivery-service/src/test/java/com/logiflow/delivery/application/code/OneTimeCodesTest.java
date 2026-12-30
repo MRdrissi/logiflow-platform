@@ -154,6 +154,19 @@ class OneTimeCodesTest {
         assertEquals(Result.BLOCKED, verify(CodePurpose.PICKUP, "001234"));
     }
 
+    // Another driver arrives after a breakdown.
+    @Test
+    void aNewArrivalReplacesTheCodeOfThePreviousDriver() {
+        codes.start(delivery, CodePurpose.PICKUP);
+        for (int error = 0; error < 3; error++) {
+            codes.verify(delivery.id(), CodePurpose.PICKUP, "000000");
+        }
+        CodeStatus status = codes.start(delivery, CodePurpose.PICKUP);
+        assertEquals(new CodeStatus(NOW.plusSeconds(600), 3, 3, NOW.plusSeconds(60)), status);
+        assertEquals(Result.WRONG, verify(CodePurpose.PICKUP, "001234"));
+        assertEquals(Result.ACCEPTED, verify(CodePurpose.PICKUP, "987654"));
+    }
+
     @Test
     void anExpiredCodeIsRefused() {
         codes.send(delivery, CodePurpose.PICKUP);

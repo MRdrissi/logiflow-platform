@@ -12,7 +12,6 @@ import com.logiflow.delivery.domain.exception.code.CodeRefusedException.Reason;
 import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.CodePurpose;
-import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.enums.ExecutionStep;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.dto.PickupView;
@@ -68,7 +67,7 @@ public class PickupHandler {
         store.append(event);
 
         return view(new Pickup(delivery.apply(event), event.metadata().occurredAt(), null),
-                codes.send(delivery, CodePurpose.PICKUP));
+                codes.start(delivery, CodePurpose.PICKUP));
     }
 
     public PickupView resendCode(String accountId, UUID deliveryId) {
@@ -122,7 +121,7 @@ public class PickupHandler {
 
         Execution execution = deliveries.load(accountId, deliveryId);
 
-        if (execution.delivery().status() == DeliveryStatus.SCHEDULED) {
+        if (execution.delivery().awaitsDeparture()) {
             throw new InvalidDeliveryStateException("The driver has not left for the pickup");
         }
 

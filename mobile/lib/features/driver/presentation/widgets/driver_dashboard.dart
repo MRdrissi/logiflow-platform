@@ -426,6 +426,11 @@ class _MissionCard extends StatelessWidget {
           color: AppTheme.success,
           background: AppTheme.successContainer,
         ),
+        MissionStatus.incoming => const StatusChip(
+          'Transfer',
+          color: AppTheme.warning,
+          background: AppTheme.warningContainer,
+        ),
         MissionStatus.completed => StatusChip(
           'Delivered',
           color: colors.onSurfaceVariant,

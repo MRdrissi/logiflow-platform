@@ -41,10 +41,10 @@ final class DeliveryMessages {
             }
             case "DeliveryPickupStarted", "DeliveryPickupReached", "DeliveryCollected",
                  "DeliveryDropOffStarted", "DeliveryDropOffReached", "DeliveryRecipientVerified",
-                 "DeliveryCompleted" -> {
+                 "DeliveryCompleted", "DeliveryInterrupted" -> {
                 int first = switch (event.type()) {
                     case "DeliveryPickupStarted" -> 3;
-                    case "DeliveryPickupReached" -> 4;
+                    case "DeliveryPickupReached", "DeliveryInterrupted" -> 4;
                     case "DeliveryCollected" -> 5;
                     case "DeliveryDropOffStarted" -> 6;
                     case "DeliveryDropOffReached" -> 7;

@@ -18,6 +18,9 @@ public interface IncidentStore {
 
     long count(IncidentFilter filter);
 
+    // Parcels on board of a vehicle that broke down.
+    boolean holdsParcelsToTransfer(UUID driverId);
+
     // The caller holds the lock of the driver and has checked that the deliveries are
     // current missions of the route.
     Incident insert(ReportIncident command, UUID driverId, String routeReference,

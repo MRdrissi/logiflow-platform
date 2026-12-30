@@ -256,7 +256,7 @@ class DeliverySchedulingTest {
     }
 
     @Test
-    void aStartedPickupCanNoLongerBeCancelledOrReassigned() {
+    void aStartedPickupCanNoLongerBeCancelledOrStartedAgain() {
         Delivery scheduled = requested.apply(firstEvent());
         var command = start(2, first);
         DeliveryPickupStarted event = scheduled.startPickup(command, randomUUID(), NOW.plusSeconds(2));
@@ -273,8 +273,6 @@ class DeliverySchedulingTest {
                 pickingUp.cancel(cancel(2), randomUUID(), NOW.plusSeconds(3)));
         assertThrows(InvalidDeliveryStateException.class, () ->
                 pickingUp.cancel(cancel(3), randomUUID(), NOW.plusSeconds(3)));
-        assertThrows(InvalidDeliveryStateException.class, () ->
-                pickingUp.reassign(change(3), randomUUID(), NOW.plusSeconds(3)));
         assertThrows(InvalidDeliveryStateException.class, () ->
                 pickingUp.startPickup(start(3, first), randomUUID(), NOW.plusSeconds(3)));
     }

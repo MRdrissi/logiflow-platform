@@ -7,6 +7,9 @@ enum MissionStatus {
   assigned,
   acknowledged,
 
+  /// The driver will receive the parcel from a driver whose vehicle broke down.
+  incoming,
+
   /// The parcel was handed over.
   completed,
   cancelled,
@@ -76,7 +79,9 @@ class Mission {
       removedAt = parseOptionalInstant(json['removedAt']) {
     if (isRemoved != (removedAt != null) ||
         isCompleted != (completedAt != null) ||
-        (status == MissionStatus.assigned && acknowledgedAt != null) ||
+        ((status == MissionStatus.assigned ||
+                status == MissionStatus.incoming) &&
+            acknowledgedAt != null) ||
         (status == MissionStatus.acknowledged && acknowledgedAt == null)) {
       throw const FormatException('Inconsistent mission status');
     }

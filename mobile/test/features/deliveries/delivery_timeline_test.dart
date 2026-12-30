@@ -65,6 +65,25 @@ void main() {
     expect(find.text('Cancelled'), findsNothing);
   });
 
+  testWidgets('Shows an interruption without a new status', (tester) async {
+    await _show(
+      tester,
+      events: [
+        DeliveryEvent.fromJson({
+          'type': 'DeliveryInterrupted',
+          'status': 'IN_TRANSIT',
+        }),
+        _history.last,
+      ],
+    );
+    await _toggle(tester);
+    expect(find.text('Interrupted'), findsOneWidget);
+    expect(
+      find.text('Your driver had a problem. The delivery is on hold.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Shows each step of the pickup and the drop-off', (tester) async {
     await _show(
       tester,

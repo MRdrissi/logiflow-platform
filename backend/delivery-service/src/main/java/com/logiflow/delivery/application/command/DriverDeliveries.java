@@ -2,6 +2,7 @@ package com.logiflow.delivery.application.command;
 
 import com.logiflow.delivery.domain.event.DeliveryCompleted;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
+import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
@@ -28,11 +29,18 @@ class DriverDeliveries {
 
     record Execution(Delivery delivery, List<DeliveryEvent> events) {
 
-        // Null when the step is not recorded.
+        // Null when the driver in charge has not recorded the step. The steps of a
+        // previous driver do not count.
         Instant timeOf(Class<? extends DeliveryEvent> type) {
-            return events.stream().filter(type::isInstance)
-                    .map(event -> event.metadata().occurredAt())
-                    .findFirst().orElse(null);
+            Instant found = null;
+            for (DeliveryEvent event : events) {
+                if (event instanceof DeliveryReassigned) {
+                    found = null;
+                } else if (type.isInstance(event)) {
+                    found = event.metadata().occurredAt();
+                }
+            }
+            return found;
         }
     }
 

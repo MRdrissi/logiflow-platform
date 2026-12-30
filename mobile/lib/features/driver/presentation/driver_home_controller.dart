@@ -82,7 +82,8 @@ class DriverHomeController extends ChangeNotifier {
     notifyListeners();
     // A refusal means that the displayed state is out of date.
     if (_shiftFailure == DriverFailure.driverBusy ||
-        _shiftFailure == DriverFailure.accountSuspended) {
+        _shiftFailure == DriverFailure.accountSuspended ||
+        _shiftFailure == DriverFailure.parcelsAwaitingTransfer) {
       await _refresh();
     }
   }

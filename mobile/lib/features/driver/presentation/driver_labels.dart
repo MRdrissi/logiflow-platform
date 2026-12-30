@@ -55,6 +55,8 @@ String driverFailureMessage(DriverFailure failure) => switch (failure) {
   DriverFailure.driverBusy => 'Complete your route before ending your shift.',
   DriverFailure.accountSuspended =>
     'Your account is suspended. You cannot start a shift.',
+  DriverFailure.parcelsAwaitingTransfer =>
+    'Your parcels are still waiting for another driver.',
   DriverFailure.validation ||
   DriverFailure.unavailable ||
   DriverFailure.invalidResponse =>

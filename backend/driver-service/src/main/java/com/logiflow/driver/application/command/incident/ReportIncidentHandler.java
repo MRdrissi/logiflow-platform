@@ -1,5 +1,6 @@
 package com.logiflow.driver.application.command.incident;
 
+import com.logiflow.driver.application.command.shift.DriverActivityHandler;
 import com.logiflow.driver.application.query.MissionQueries;
 import com.logiflow.driver.domain.command.ReportIncident;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
@@ -9,6 +10,7 @@ import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
 import com.logiflow.driver.domain.exception.route.RouteNotFoundException;
 import com.logiflow.driver.domain.model.incident.Incident;
+import com.logiflow.driver.domain.model.incident.IncidentReason;
 import com.logiflow.driver.domain.model.incident.IncidentScope;
 import com.logiflow.driver.domain.model.mission.Mission;
 import com.logiflow.driver.domain.model.route.Route;
@@ -30,8 +32,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-// Records the report only. The system decides its consequences: a driver can neither
-// close a delivery nor leave it with this command.
+// The system decides the consequences of a report: a driver can neither close a delivery
+// nor leave it with this command.
 @Service
 public class ReportIncidentHandler {
 
@@ -40,12 +42,13 @@ public class ReportIncidentHandler {
     private final RouteStore routes;
     private final IncidentStore incidents;
     private final IncidentEvents events;
+    private final DriverActivityHandler activity;
     private final TransactionOperations transactions;
     private final Clock clock;
 
     public ReportIncidentHandler(
             DriverStore drivers, MissionStore missions, RouteStore routes,
-            IncidentStore incidents, IncidentEvents events,
+            IncidentStore incidents, IncidentEvents events, DriverActivityHandler activity,
             TransactionOperations transactions, Clock clock
     ) {
         this.drivers = drivers;
@@ -53,6 +56,7 @@ public class ReportIncidentHandler {
         this.routes = routes;
         this.incidents = incidents;
         this.events = events;
+        this.activity = activity;
         this.transactions = transactions;
         this.clock = clock;
     }
@@ -87,6 +91,12 @@ public class ReportIncidentHandler {
             Incident incident = incidents.insert(command, driverId, route.reference(),
                     deliveries, deliveries(route.parcelsOnBoard()), now);
             events.reported(incident);
+
+            // The delivery service interrupts the deliveries in progress, then the system
+            // looks for other drivers. This driver keeps the parcels on board.
+            if (command.reason() == IncidentReason.VEHICLE_BREAKDOWN) {
+                activity.becameUnavailable(driverId);
+            }
 
             return incident;
         });

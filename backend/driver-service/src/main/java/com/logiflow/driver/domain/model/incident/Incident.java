@@ -31,7 +31,12 @@ public record Incident(
     public record Operation(UUID deliveryId, String deliveryReference, boolean parcelOnBoard) {
     }
 
-    public record Step(IncidentStepType type, Instant occurredAt) {
+    // The delivery and the driver are null for the report itself.
+    public record Step(IncidentStepType type, Instant occurredAt, UUID deliveryId, StepDriver driver) {
+    }
+
+    // The driver who takes over the delivery.
+    public record StepDriver(UUID driverId, String firstName, String lastName) {
     }
 
     // Rounded like the stored value, so that a repeated report is recognized.

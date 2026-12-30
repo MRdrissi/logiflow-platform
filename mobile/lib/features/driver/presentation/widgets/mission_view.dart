@@ -80,6 +80,7 @@ class _MissionViewState extends State<MissionView> {
         final title = switch (mission?.status) {
           MissionStatus.assigned => 'New assignment',
           MissionStatus.acknowledged ||
+          MissionStatus.incoming ||
           MissionStatus.completed => 'Assignment details',
           MissionStatus.cancelled ||
           MissionStatus.reassigned => 'Assignment removed',
@@ -199,6 +200,13 @@ class _Notice extends StatelessWidget {
         AppTheme.success,
         AppTheme.successContainer,
       ),
+      MissionStatus.incoming => (
+        LucideIcons.packagePlus,
+        'Transfer from another driver',
+        'Meet the driver at the pickup point to receive the parcel.',
+        AppTheme.warning,
+        AppTheme.warningContainer,
+      ),
       MissionStatus.completed => (
         LucideIcons.packageCheck,
         'Delivered ${momentLabel(mission.completedAt!)}',
@@ -212,7 +220,9 @@ class _Notice extends StatelessWidget {
         mission.status == MissionStatus.cancelled
             ? 'Cancelled by the client'
             : 'Reassigned to another driver',
-        'The pickup had not started.',
+        mission.status == MissionStatus.cancelled
+            ? 'The pickup had not started.'
+            : 'You no longer have this delivery.',
         AppTheme.warning,
         AppTheme.warningContainer,
       ),

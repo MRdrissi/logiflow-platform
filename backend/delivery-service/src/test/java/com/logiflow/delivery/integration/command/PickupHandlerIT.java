@@ -2,9 +2,12 @@ package com.logiflow.delivery.integration.command;
 
 import com.logiflow.delivery.application.command.PickupHandler;
 import com.logiflow.delivery.domain.command.AssignDelivery;
+import com.logiflow.delivery.domain.command.ReassignDelivery;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.DeliveryCollected;
 import com.logiflow.delivery.domain.exception.code.CodeRefusedException;
+import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
+import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
 import com.logiflow.delivery.domain.exception.event.DeliveryVersionConflictException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
@@ -41,7 +44,9 @@ import java.util.regex.Pattern;
 import static com.logiflow.delivery.DeliveryFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 // The transactions are really committed, so the test deletes its rows.
@@ -123,6 +128,36 @@ class PickupHandlerIT {
         assertEquals(DeliveryStatus.IN_TRANSIT, collected.status());
         assertEquals(collected, pickup.confirm(account, id, value));
         verify(publisher).publish(any(DeliveryCollected.class));
+    }
+
+    @Test
+    void shouldLetAnotherDriverStartThePickupAgain() {
+
+        arrive();
+        UUID otherDriver = UUID.randomUUID();
+        String otherAccount = UUID.randomUUID().toString();
+        var replacement = new DeliveryAssignment(otherDriver, UUID.randomUUID());
+        drivers.save(new DriverContact(otherDriver, 1, "Sara", "Amrani",
+                "+212600000005", "Renault", "Kangoo", otherAccount));
+        try {
+            store.append(store.load(id).orElseThrow().reassign(new ReassignDelivery(
+                    UUID.randomUUID(), id, 4, replacement), UUID.randomUUID(), Instant.now()));
+
+            // The arrival of the first driver no longer counts.
+            assertThrows(DeliveryNotFoundException.class, () -> pickup.find(account, id));
+            assertThrows(InvalidDeliveryStateException.class, () -> pickup.find(otherAccount, id));
+            store.append(store.load(id).orElseThrow().startPickup(
+                    new StartPickup(UUID.randomUUID(), id, 5, replacement), UUID.randomUUID(), Instant.now()));
+            assertNull(pickup.find(otherAccount, id).arrivedAt());
+
+            // Less than a minute after the first code.
+            PickupView arrived = pickup.arrive(otherAccount, id);
+            assertNotNull(arrived.arrivedAt());
+            assertEquals(3, arrived.code().resendsLeft());
+            verify(sms, times(2)).send(eq(PICKUP.contact().phoneNumber()), anyString());
+        } finally {
+            jdbcTemplate.update("DELETE FROM DRIVER_CONTACTS WHERE DRIVER_ID = ?", otherDriver.toString());
+        }
     }
 
     @Test

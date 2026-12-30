@@ -231,10 +231,12 @@ test("parses a scheduled delivery and its assignment history", () => {
             ["DeliveryCollected", "IN_TRANSIT"],
             ["DeliveryPickupReached", "PICKING_UP"],
             ["DeliveryPickupStarted", "PICKING_UP"],
+            ["DeliveryReassigned", "PICKING_UP"],
+            ["DeliveryInterrupted", "PICKING_UP"],
             ["DeliveryReassigned", "SCHEDULED"],
             ["DeliveryAssigned", "SCHEDULED"],
         ].map(([type, status], index) => ({
-            type, status, version: 10 - index,
+            type, status, version: 12 - index,
             occurredAt: requested.updatedAt,
         })),
     };

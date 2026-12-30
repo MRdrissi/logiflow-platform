@@ -16,6 +16,7 @@ import com.logiflow.driver.domain.exception.route.RouteNotStartedException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.exception.shift.AccountSuspendedException;
 import com.logiflow.driver.domain.exception.shift.DriverOfflineException;
+import com.logiflow.driver.domain.exception.shift.ParcelsAwaitingTransferException;
 import com.logiflow.driver.domain.exception.update.DriverBusyException;
 import com.logiflow.driver.domain.exception.update.DriverVersionConflictException;
 import com.logiflow.driver.dto.ApiError;
@@ -199,6 +200,14 @@ public class ApiExceptionHandler {
             DriverBusyException exception, HttpServletRequest request
     ) {
         return error(HttpStatus.CONFLICT, "DRIVER_BUSY",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(ParcelsAwaitingTransferException.class)
+    public ResponseEntity<ApiError> parcelsAwaitingTransfer(
+            ParcelsAwaitingTransferException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "PARCELS_AWAITING_TRANSFER",
                 exception.getMessage(), request);
     }
 

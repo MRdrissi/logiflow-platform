@@ -5,6 +5,7 @@ import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CollectParcel;
 import com.logiflow.delivery.domain.command.CompleteDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
+import com.logiflow.delivery.domain.command.InterruptDelivery;
 import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
@@ -195,7 +196,7 @@ public final class Delivery {
         Objects.requireNonNull(command, "command");
         requireTarget(command.deliveryId());
         requireVersion(command.expectedVersion());
-        requireScheduled();
+        requireReassignable();
         if (assignment.equals(command.assignment())) {
             throw new InvalidDeliveryStateException("The delivery already has this assignment");
         }
@@ -292,6 +293,21 @@ public final class Delivery {
         );
     }
 
+    // The driver keeps the delivery, and the parcel once collected, until another one takes over.
+    public DeliveryInterrupted interrupt(InterruptDelivery command, UUID eventId, Instant occurredAt) {
+        Objects.requireNonNull(command, "command");
+        requireTarget(command.deliveryId());
+        requireVersion(command.expectedVersion());
+        requireStarted();
+        if (!command.assignment().equals(assignment)) {
+            throw new InvalidDeliveryStateException("The delivery does not have this assignment");
+        }
+        return new DeliveryInterrupted(
+                nextMetadata(eventId, occurredAt, EXECUTION_ACTOR, command.commandId()),
+                assignment
+        );
+    }
+
     public DeliveryCancelled cancel(CancelDelivery command, UUID eventId, Instant occurredAt) {
         Objects.requireNonNull(command, "command");
         requireTarget(command.deliveryId());
@@ -335,9 +351,16 @@ public final class Delivery {
         }
     }
 
-    private void requireScheduled() {
-        if (status != DeliveryStatus.SCHEDULED || assignment == null) {
-            throw new InvalidDeliveryStateException("Only scheduled deliveries can be reassigned");
+    // Once collected, the parcel must first change hands (US-04-04).
+    private void requireReassignable() {
+        if (status != DeliveryStatus.SCHEDULED && status != DeliveryStatus.PICKING_UP) {
+            throw new InvalidDeliveryStateException("Only deliveries not collected yet can be reassigned");
+        }
+    }
+
+    private void requireStarted() {
+        if (step == null || interrupted) {
+            throw new InvalidDeliveryStateException("Only a delivery in progress can be interrupted");
         }
     }
 
@@ -347,9 +370,10 @@ public final class Delivery {
         }
     }
 
+    // A pickup taken over by another driver stays PICKING_UP, without any step yet.
     private void requireAssignedTo(DeliveryAssignment expected) {
-        if (status != DeliveryStatus.SCHEDULED || !expected.equals(assignment)) {
-            throw new InvalidDeliveryStateException("Only the assigned driver can start a scheduled pickup");
+        if (!awaitsDeparture() || !expected.equals(assignment)) {
+            throw new InvalidDeliveryStateException("Only the assigned driver can start a waiting pickup");
         }
     }
 
@@ -422,15 +446,16 @@ public final class Delivery {
 
         if (event instanceof DeliveryAssigned assigned) {
             requireRequested();
-            return scheduled(metadata, assigned.assignment());
+            return assigned(metadata, DeliveryStatus.SCHEDULED, assigned.assignment());
         }
 
         if (event instanceof DeliveryReassigned reassigned) {
-            requireScheduled();
+            requireReassignable();
             if (!assignment.equals(reassigned.previousAssignment())) {
                 throw new InvalidDeliveryStateException("Previous assignment does not match delivery history");
             }
-            return scheduled(metadata, reassigned.assignment());
+            // A pickup already engaged stays PICKING_UP: the client cannot cancel again.
+            return assigned(metadata, status, reassigned.assignment());
         }
 
         if (event instanceof DeliveryExecutionEvent execution) {
@@ -447,11 +472,13 @@ public final class Delivery {
         throw new InvalidDeliveryStateException("Delivery has already been created");
     }
 
-    private Delivery scheduled(EventMetadata metadata, DeliveryAssignment nextAssignment) {
+    private Delivery assigned(
+            EventMetadata metadata, DeliveryStatus nextStatus, DeliveryAssignment nextAssignment
+    ) {
         if (!ASSIGNMENT_ACTOR.equals(metadata.actorId())) {
             throw new IllegalArgumentException("Unexpected assignment actor");
         }
-        return next(metadata, DeliveryStatus.SCHEDULED, nextAssignment, null, null, false);
+        return next(metadata, nextStatus, nextAssignment, null, null, false);
     }
 
     // Each step accepts only the step before it, so none can be skipped or repeated.
@@ -495,7 +522,7 @@ public final class Delivery {
             return next(metadata, DeliveryStatus.DELIVERED, null, null, null, false);
         }
         if (event instanceof DeliveryInterrupted) {
-            requireStep(step);
+            requireStarted();
             // The status and the driver in charge stay the same during the interruption.
             return next(metadata, status, assignment, null, step, true);
         }
@@ -622,9 +649,14 @@ public final class Delivery {
         return cancellation;
     }
 
-    // Null before the departure and once the delivery has ended.
+    // Null before the departure of the driver in charge and once the delivery has ended.
     public ExecutionStep step() {
         return step;
+    }
+
+    // The driver in charge has not left for the pickup.
+    public boolean awaitsDeparture() {
+        return assignment != null && step == null;
     }
 
     public boolean interrupted() {

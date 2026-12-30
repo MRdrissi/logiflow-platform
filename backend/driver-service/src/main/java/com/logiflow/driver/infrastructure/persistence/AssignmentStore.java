@@ -1,11 +1,13 @@
 package com.logiflow.driver.infrastructure.persistence;
 
 import com.logiflow.driver.domain.model.Driver;
+import com.logiflow.driver.domain.model.incident.IncidentStepType;
+import com.logiflow.driver.domain.model.mission.Mission.Address;
 import com.logiflow.driver.domain.model.route.StopType;
+import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.service.assignment.DeliveryJob;
 import com.logiflow.driver.domain.service.assignment.DriverSelection.Candidate;
 import com.logiflow.driver.domain.service.assignment.DriverSelection.Slot;
-import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.infrastructure.messaging.DeliveryEnvelope;
 
 import org.springframework.dao.DuplicateKeyException;
@@ -34,11 +36,13 @@ public class AssignmentStore {
     private final JdbcTemplate jdbc;
     private final DriverStore drivers;
     private final RouteStopWriter stops;
+    private final BreakdownStore breakdowns;
 
-    public AssignmentStore(JdbcTemplate jdbc, DriverStore drivers, RouteStopWriter stops) {
+    AssignmentStore(JdbcTemplate jdbc, DriverStore drivers, RouteStopWriter stops, BreakdownStore breakdowns) {
         this.jdbc = jdbc;
         this.drivers = drivers;
         this.stops = stops;
+        this.breakdowns = breakdowns;
     }
 
     public record Route(UUID id, String reference) {}
@@ -203,7 +207,27 @@ public class AssignmentStore {
     public void confirm(UUID delivery, UUID driver, UUID routeId, Instant assignedAt) {
         var job = job(delivery);
         drivers.lock(driver).orElseThrow();
-        Route route = route(driver, job.routeDate(), routeId);
+        plan(delivery, driver, route(driver, job.routeDate(), routeId), job, "ASSIGNED", assignedAt);
+        assigned(delivery);
+    }
+
+    // The parcel stays with its driver until the transfer: only the route of the driver who
+    // will receive it changes. The pickup of the job is the meeting point.
+    public void receive(UUID delivery, UUID driver, DeliveryJob job, Instant at) {
+        var holder = currentMission(delivery).orElseThrow();
+        UUID mission = plan(delivery, driver, route(driver, job.routeDate(), null), job, "INCOMING", at);
+        breakdowns.assignTransfer(holder.id(), mission, delivery, driver, at);
+        assigned(delivery);
+    }
+
+    private void assigned(UUID delivery) {
+        jdbc.update("""
+                UPDATE ASSIGNMENT_REQUESTS SET STATE = 'ASSIGNED', PROPOSED_ROUTE_ID = NULL
+                WHERE DELIVERY_ID = ?
+                """, delivery.toString());
+    }
+
+    private UUID plan(UUID delivery, UUID driver, Route route, DeliveryJob job, String status, Instant assignedAt) {
         var p = job.pickup();
         var a = p.address();
         var d = job.destination();
@@ -219,12 +243,12 @@ public class AssignmentStore {
                     DESTINATION_LATITUDE, DESTINATION_LONGITUDE, DESTINATION_START_AT, DESTINATION_END_AT,
                     PARCEL_CATEGORY, PARCEL_WEIGHT_KG, PARCEL_FRAGILE, PARCEL_VOLUME_M3, ASSIGNED_AT
                 ) VALUES (
-                    ?, ?, ?, ?, 'ASSIGNED', ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?
                 )
-                """, mission.toString(), driver.toString(), delivery.toString(), job.reference(),
+                """, mission.toString(), driver.toString(), delivery.toString(), job.reference(), status,
                 route.reference(), Date.valueOf(job.routeDate()),
                 a.street(), a.city(), a.postalCode(), a.countryCode(), a.latitude(), a.longitude(),
                 utc(p.timeWindow().startAt()), utc(p.timeWindow().endAt()),
@@ -233,15 +257,70 @@ public class AssignmentStore {
                 job.parcel().category(), job.parcel().weightKg(), job.parcel().fragile() ? 1 : 0,
                 job.parcel().volumeM3(), utc(assignedAt));
         stops.add(route.reference(), job.stops(mission.toString()));
-        jdbc.update("""
-                UPDATE ASSIGNMENT_REQUESTS SET STATE = 'ASSIGNED', PROPOSED_ROUTE_ID = NULL
-                WHERE DELIVERY_ID = ?
-                """, delivery.toString());
+        return mission;
     }
 
     // Like cancel, returns the driver whose route ends with this change.
-    public Optional<UUID> reassign(UUID delivery, UUID previousDriver, UUID previousRoute, Instant at) {
-        return withdraw(currentMission(delivery, previousDriver, previousRoute), "REASSIGNED", at);
+    public Optional<UUID> reassign(
+            UUID delivery, UUID previousDriver, UUID previousRoute, UUID driver, Instant at
+    ) {
+        var mission = currentMission(delivery, previousDriver, previousRoute);
+        breakdowns.latest(previousRoute).ifPresent(breakdown -> breakdowns.addStep(
+                breakdown.incident(), IncidentStepType.REASSIGNED, delivery, driver, at));
+        return withdraw(mission, "REASSIGNED", at);
+    }
+
+    // The driver keeps the mission until another one takes over. A parcel on board needs a
+    // transfer, even if another driver was proposed before its collection was known.
+    public void interrupt(UUID delivery, UUID driver, UUID route, Instant at) {
+        var mission = currentMission(delivery, driver, route);
+        var breakdown = breakdowns.latest(route);
+        if (breakdown.isEmpty()) return;
+        if (stops.isCompleted(mission.id(), StopType.PICKUP)) {
+            breakdowns.openTransfer(breakdown.get(), mission.id(), delivery, at);
+            jdbc.update("""
+                    UPDATE ASSIGNMENT_REQUESTS SET STATE = 'ASSIGNED', PROPOSED_ROUTE_ID = NULL
+                    WHERE DELIVERY_ID = ? AND STATE IN ('PENDING', 'PROPOSED')
+                    """, delivery.toString());
+        }
+        searchAgain(delivery, at);
+    }
+
+    // For the deliveries that need no interruption: their pickup has not started.
+    public void release(UUID delivery, Instant now) {
+        if (!breakdowns.isAbandoned(delivery)) return;
+        incomingMission(delivery).ifPresent(mission -> {
+            breakdowns.releaseTransfer(mission.id());
+            withdraw(mission, "REASSIGNED", now);
+        });
+        searchAgain(delivery, now);
+    }
+
+    // Until the end of the day of the route: the pickup window may already be closed.
+    private void searchAgain(UUID delivery, Instant now) {
+        var today = now.atZone(DeliveryJob.ROUTE_ZONE).toLocalDate();
+        var planned = job(delivery).routeDate();
+        var last = planned.isAfter(today) ? planned : today;
+        jdbc.update("""
+                UPDATE ASSIGNMENT_REQUESTS SET STATE = 'PENDING', WAITING_SINCE = ?, PICKUP_END_AT = ?
+                WHERE DELIVERY_ID = ? AND STATE = 'ASSIGNED'
+                """, utc(now), utc(last.plusDays(1).atStartOfDay(DeliveryJob.ROUTE_ZONE).toInstant()),
+                delivery.toString());
+    }
+
+    // The driver to replace. The meeting point is null when the parcel is not collected.
+    public record Replaced(UUID driver, UUID route, Address meetingPoint) {}
+
+    // Empty for a delivery that never had a driver.
+    public Optional<Replaced> replaced(UUID delivery) {
+        return currentMission(delivery).map(mission -> {
+            Address meetingPoint = null;
+            if (stops.isCompleted(mission.id(), StopType.PICKUP)) {
+                meetingPoint = breakdowns.meetingPoint(breakdowns.latest(mission.route()).orElseThrow(),
+                        mission.reference(), job(delivery).pickup().address());
+            }
+            return new Replaced(mission.driver(), mission.route(), meetingPoint);
+        });
     }
 
     public void startPickup(UUID delivery, UUID driver, UUID route, Instant at) {
@@ -302,11 +381,19 @@ public class AssignmentStore {
     }
 
     private Optional<CurrentMission> currentMission(UUID delivery) {
+        return mission(delivery, "'ASSIGNED', 'ACKNOWLEDGED'");
+    }
+
+    private Optional<CurrentMission> incomingMission(UUID delivery) {
+        return mission(delivery, "'INCOMING'");
+    }
+
+    private Optional<CurrentMission> mission(UUID delivery, String statuses) {
         return jdbc.query("""
                 SELECT m.MISSION_ID, m.DRIVER_ID, r.ROUTE_ID, r.ROUTE_REFERENCE
                 FROM MISSIONS m JOIN ROUTES r ON r.ROUTE_REFERENCE = m.ROUTE_REFERENCE
-                WHERE m.DELIVERY_ID = ? AND m.STATUS IN ('ASSIGNED', 'ACKNOWLEDGED')
-                """, (rs, n) -> new CurrentMission(UUID.fromString(rs.getString(1)),
+                WHERE m.DELIVERY_ID = ? AND m.STATUS IN (%s)
+                """.formatted(statuses), (rs, n) -> new CurrentMission(UUID.fromString(rs.getString(1)),
                         UUID.fromString(rs.getString(2)), UUID.fromString(rs.getString(3)), rs.getString(4)),
                 delivery.toString()).stream().findFirst();
     }

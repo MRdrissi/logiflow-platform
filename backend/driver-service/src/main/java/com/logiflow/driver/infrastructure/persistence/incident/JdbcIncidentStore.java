@@ -46,7 +46,7 @@ public class JdbcIncidentStore implements IncidentStore {
             SELECT ?, MISSION_ID, ?
             FROM MISSIONS
             WHERE DRIVER_ID = ? AND ROUTE_REFERENCE = ? AND DELIVERY_ID = ?
-              AND STATUS IN ('ASSIGNED', 'ACKNOWLEDGED')
+              AND STATUS IN ('ASSIGNED', 'ACKNOWLEDGED', 'INCOMING')
             """;
 
     // %s selects the identifiers of the incidents to read.
@@ -68,10 +68,24 @@ public class JdbcIncidentStore implements IncidentStore {
             """;
 
     private static final String SELECT_STEPS = """
-            SELECT INCIDENT_ID, STEP_TYPE, OCCURRED_AT
-            FROM INCIDENT_STEPS
-            WHERE INCIDENT_ID IN (%s)
-            ORDER BY STEP_RANK
+            SELECT s.INCIDENT_ID, s.STEP_TYPE, s.OCCURRED_AT, s.DELIVERY_ID,
+                s.DRIVER_ID, d.FIRST_NAME, d.LAST_NAME
+            FROM INCIDENT_STEPS s
+            LEFT JOIN DRIVERS d ON d.DRIVER_ID = s.DRIVER_ID
+            WHERE s.INCIDENT_ID IN (%s)
+            ORDER BY s.STEP_RANK
+            """;
+
+    private static final String PARCELS_TO_TRANSFER = """
+            SELECT COUNT(*)
+            FROM MISSIONS m
+            JOIN ROUTES r ON r.ROUTE_REFERENCE = m.ROUTE_REFERENCE
+            JOIN ROUTE_STOPS s ON s.MISSION_ID = m.MISSION_ID AND s.STOP_TYPE = 'PICKUP'
+            WHERE m.DRIVER_ID = ?
+              AND m.STATUS IN ('ASSIGNED', 'ACKNOWLEDGED')
+              AND s.COMPLETED_AT IS NOT NULL
+              AND EXISTS (SELECT 1 FROM INCIDENTS i
+                  WHERE i.ROUTE_ID = r.ROUTE_ID AND i.REASON = 'VEHICLE_BREAKDOWN')
             """;
 
     private static final String FILTER = """
@@ -115,6 +129,12 @@ public class JdbcIncidentStore implements IncidentStore {
 
         return jdbcTemplate.queryForObject("SELECT COUNT(*) " + FILTER, Long.class,
                 driver, driver, delivery, delivery);
+    }
+
+    @Override
+    public boolean holdsParcelsToTransfer(UUID driverId) {
+        return jdbcTemplate.queryForObject(PARCELS_TO_TRANSFER, Integer.class,
+                driverId.toString()) > 0;
     }
 
     @Override
@@ -171,7 +191,11 @@ public class JdbcIncidentStore implements IncidentStore {
             steps.computeIfAbsent(row.getString("INCIDENT_ID"), id -> new ArrayList<>())
                     .add(new Incident.Step(
                             IncidentStepType.valueOf(row.getString("STEP_TYPE")),
-                            instant(row, "OCCURRED_AT")));
+                            instant(row, "OCCURRED_AT"),
+                            id(row.getString("DELIVERY_ID")),
+                            row.getString("DRIVER_ID") == null ? null
+                                    : new Incident.StepDriver(id(row.getString("DRIVER_ID")),
+                                            row.getString("FIRST_NAME"), row.getString("LAST_NAME"))));
         }, arguments);
 
         return jdbcTemplate.query(SELECT.formatted(identifiers), (row, index) -> {
@@ -206,6 +230,10 @@ public class JdbcIncidentStore implements IncidentStore {
 
     private static Instant instant(ResultSet row, String column) throws SQLException {
         return row.getObject(column, OffsetDateTime.class).toInstant();
+    }
+
+    private static UUID id(String value) {
+        return value == null ? null : UUID.fromString(value);
     }
 
     private static String text(UUID value) {

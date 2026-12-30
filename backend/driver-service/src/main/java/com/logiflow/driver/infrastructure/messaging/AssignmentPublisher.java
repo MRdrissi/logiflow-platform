@@ -21,6 +21,20 @@ public class AssignmentPublisher {
 
     private record Proposal(UUID driverId, UUID routeId) {}
 
+    private record Replacement(UUID previousDriverId, UUID previousRouteId, UUID driverId, UUID routeId) {}
+
+    // The version is the last one known here: the delivery service checks the previous
+    // assignment, not this number.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void proposeReplacement(UUID delivery, int version, UUID correlation, UUID previousDriver,
+                                   UUID previousRoute, UUID driver, UUID route, Instant now) {
+        UUID messageId = UUID.randomUUID();
+        var message = new MessageEnvelope(messageId, "DeliveryReassignmentProposed", 1,
+                new MessageEnvelope.Aggregate("Delivery", delivery, version), now, correlation,
+                new Replacement(previousDriver, previousRoute, driver, route));
+        jdbc.update(DriverEventPublisher.ENQUEUE, messageId.toString(), JSON.writeValueAsString(message));
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void propose(UUID delivery, UUID correlation, UUID driver, UUID route, Instant now) {
         UUID messageId = UUID.randomUUID();

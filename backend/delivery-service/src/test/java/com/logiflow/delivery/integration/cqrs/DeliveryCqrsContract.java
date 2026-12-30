@@ -435,6 +435,22 @@ abstract class DeliveryCqrsContract {
 
     @Test
     @Transactional
+    void anEngagedPickupTakenOverByAnotherDriverStaysEngaged() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        execute(id, assign(id), "DeliveryPickupStarted", "DeliveryInterrupted");
+        var replacement = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+        store.append(store.load(id).orElseThrow().reassign(
+                new ReassignDelivery(UUID.randomUUID(), id, 4, replacement), UUID.randomUUID(), Instant.now()));
+        replay.rebuild();
+        mvc.perform(get(BASE + "/" + id).with(client)).andExpect(jsonPath("$.status").value("PICKING_UP"))
+                .andExpect(jsonPath("$.assignment.driverId").value(replacement.driverId().toString()));
+        mvc.perform(get(BASE + "/" + id + "/history").with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryReassigned"))
+                .andExpect(jsonPath("$.events[0].status").value("PICKING_UP"));
+    }
+
+    @Test
+    @Transactional
     void onlyAnAdministratorFiltersByDriver() throws Exception {
         UUID id = UUID.fromString(createOrder().get("id").asString());
         createOrder();

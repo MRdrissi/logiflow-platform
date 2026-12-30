@@ -33,7 +33,7 @@ class JdbcUnassignedDeliveryStore implements UnassignedDeliveryStore {
     @Override
     public List<UnassignedDelivery> findAll(Instant now) {
         return jdbc.query("""
-                SELECT DELIVERY_ID, JSON_SERIALIZE(JOB RETURNING CLOB) AS JOB, WAITING_SINCE
+                SELECT DELIVERY_ID, JSON_SERIALIZE(JOB RETURNING CLOB) AS JOB, WAITING_SINCE, PICKUP_END_AT
                 FROM ASSIGNMENT_REQUESTS
                 WHERE (STATE = 'PENDING' OR (STATE = 'PROPOSED' AND WAITING_SINCE < ?))
                   AND PICKUP_END_AT > ?
@@ -45,7 +45,8 @@ class JdbcUnassignedDeliveryStore implements UnassignedDeliveryStore {
             return new UnassignedDelivery(UUID.fromString(rs.getString("DELIVERY_ID")), job.reference(),
                     job.pickup().address().city(), window,
                     rs.getObject("WAITING_SINCE", OffsetDateTime.class).toInstant(),
-                    !window.endAt().isAfter(now));
+                    // Later than the window after a breakdown: the search goes on all day.
+                    !rs.getObject("PICKUP_END_AT", OffsetDateTime.class).toInstant().isAfter(now));
         }, utc(now.minus(ANSWER_TIME)), utc(now.minus(MISSED_VISIBILITY)));
     }
 

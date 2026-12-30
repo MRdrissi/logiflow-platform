@@ -28,6 +28,7 @@ const EVENT_LABELS: Record<DeliveryEventType, string> = {
     DeliveryDropOffStarted: "Drop-off started",
     DeliveryDropOffReached: "Arrived at drop-off",
     DeliveryRecipientVerified: "Recipient code verified",
+    DeliveryInterrupted: "Delivery interrupted",
     DeliveryCompleted: "Parcel handed over",
     DeliveryCancelled: "Delivery cancelled",
 };

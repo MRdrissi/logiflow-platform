@@ -21,6 +21,7 @@ test("labels statuses as in the contract", () => {
     assert.equal(deliveryStatusLabel("SCHEDULED"), "Scheduled");
     assert.equal(deliveryEventLabel("DeliveryAssigned"), "Driver assigned");
     assert.equal(deliveryEventLabel("DeliveryReassigned"), "Assignment updated");
+    assert.equal(deliveryEventLabel("DeliveryInterrupted"), "Delivery interrupted");
     assert.equal(deliveryStatusLabel("PICKING_UP"), "Picking up");
     assert.equal(
         deliveryEventLabel("DeliveryPickupStarted"),

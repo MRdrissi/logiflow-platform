@@ -1,6 +1,8 @@
 package com.logiflow.delivery.infrastructure.messaging.assignment;
 
 import com.logiflow.delivery.domain.command.AssignDelivery;
+import com.logiflow.delivery.domain.command.InterruptDelivery;
+import com.logiflow.delivery.domain.command.ReassignDelivery;
 import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
@@ -27,6 +29,7 @@ import java.util.UUID;
 public class AssignmentProposalHandler implements MessageHandler {
     private static final Set<String> PROFILES = Set.of(
             "DriverCreated", "DriverUpdated", "DriverAvailabilityChanged");
+    private static final String BREAKDOWN = "VEHICLE_BREAKDOWN";
     private final DeliveryEventStore store;
     private final DriverContactStore contacts;
     private final Clock clock;
@@ -78,6 +81,7 @@ public class AssignmentProposalHandler implements MessageHandler {
         if ("IncidentReported".equals(event.type())) {
             if (!"Incident".equals(aggregate.type()) || aggregate.version() != 1) throw invalid();
             checkIncident(event);
+            if (BREAKDOWN.equals(text(event.payload(), "reason"))) interruptAll(event);
             return;
         }
         if (PROFILES.contains(event.type()) && "Driver".equals(aggregate.type())) {
@@ -89,6 +93,11 @@ public class AssignmentProposalHandler implements MessageHandler {
                     text(body, "firstName"), text(body, "lastName"), text(body, "phoneNumber"),
                     text(vehicle, "brand"), text(vehicle, "model"),
                     body.hasNonNull("accountId") ? text(body, "accountId") : null));
+            return;
+        }
+        if ("DeliveryReassignmentProposed".equals(event.type())) {
+            if (!"Delivery".equals(aggregate.type()) || aggregate.version() < 2) throw invalid();
+            reassign(event);
             return;
         }
         if (!"DeliveryAssignmentProposed".equals(event.type())
@@ -113,7 +122,7 @@ public class AssignmentProposalHandler implements MessageHandler {
         var delivery = store.load(id(event, "deliveryId")).orElseThrow(AssignmentProposalHandler::invalid);
         // A cancellation or a reassignment saved first wins, and its own event tells the driver.
         // A repeated request finds the pickup already started.
-        if (delivery.status() != DeliveryStatus.SCHEDULED
+        if (!delivery.awaitsDeparture()
                 || !assignment.equals(delivery.assignment())) return;
 
         var command = new StartPickup(
@@ -136,7 +145,41 @@ public class AssignmentProposalHandler implements MessageHandler {
         store.append(delivery.startDropOff(command, UUID.randomUUID(), clock.instant()));
     }
 
-    // A report changes no delivery by itself: its consequences are decided by the system.
+    // The driver of a broken down vehicle can no longer execute the deliveries in progress.
+    // The aggregate decides, not the report: the parcel may have been collected meanwhile.
+    // A delivery not started needs no interruption, only another driver.
+    private void interruptAll(MessageEnvelope event) {
+        var assignment = new DeliveryAssignment(id(event, "driverId"), id(event, "routeId"));
+        for (var reported : event.payload().path("deliveries")) {
+            var delivery = store.load(id(reported, "deliveryId"))
+                    .orElseThrow(AssignmentProposalHandler::invalid);
+            if (delivery.step() == null || delivery.interrupted()
+                    || !assignment.equals(delivery.assignment())) continue;
+
+            var command = new InterruptDelivery(
+                    event.correlationId(), delivery.id(), delivery.version(), assignment);
+            store.append(delivery.interrupt(command, UUID.randomUUID(), clock.instant()));
+        }
+    }
+
+    // Replaces the driver of a delivery whose parcel is not collected yet.
+    private void reassign(MessageEnvelope event) {
+        var previous = new DeliveryAssignment(
+                id(event, "previousDriverId"), id(event, "previousRouteId"));
+        var assignment = new DeliveryAssignment(id(event, "driverId"), id(event, "routeId"));
+        if (previous.driverId().equals(assignment.driverId())) throw invalid();
+        var delivery = store.load(event.aggregate().id()).orElseThrow(AssignmentProposalHandler::invalid);
+        // A cancellation, a collection or another replacement saved first wins, and its own
+        // event tells the driver service.
+        if (!previous.equals(delivery.assignment())
+                || (delivery.status() != DeliveryStatus.SCHEDULED
+                && delivery.status() != DeliveryStatus.PICKING_UP)) return;
+
+        var command = new ReassignDelivery(
+                event.correlationId(), delivery.id(), delivery.version(), assignment);
+        store.append(delivery.reassign(command, UUID.randomUUID(), clock.instant()));
+    }
+
     private static void checkIncident(MessageEnvelope event) {
         var body = event.payload();
         text(body, "reference");
