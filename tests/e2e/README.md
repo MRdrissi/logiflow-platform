@@ -62,7 +62,8 @@ One driver, two deliveries on the same day. The code is read in Mailpit, as the 
 ALL TESTS PASSED: 28/28
 ```
 
-- Run it last: it leaves a delivery in transit and a driver on the route.
+- It leaves a delivery in transit and a driver on the route.
+- Run it before the resilience test: after a restart, the Gateway can lose a route for a moment and answer 404.
 - Both pickups must be on the current day in Morocco. After 23:48 UTC the script stops
   with a warning, without testing the pickup.
 
