@@ -402,17 +402,18 @@ abstract class DeliveryCqrsContract {
                 .andExpect(jsonPath("$.assignment.driverId").value(assignment.driverId().toString()));
         mvc.perform(get(BASE).with(client).param("tab", "ACTIVE")).andExpect(jsonPath("$.totalElements").value(1));
 
-        execute(id, assignment, "DeliveryDropOffStarted", "DeliveryDropOffReached", "DeliveryCompleted");
+        execute(id, assignment, "DeliveryDropOffStarted", "DeliveryDropOffReached",
+                "DeliveryRecipientVerified", "DeliveryCompleted");
         var detail = body(mvc.perform(get(path).with(client)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("DELIVERED")).andExpect(jsonPath("$.version").value(8)));
+                .andExpect(jsonPath("$.status").value("DELIVERED")).andExpect(jsonPath("$.version").value(9)));
         assertFalse(detail.has("assignment"));
         mvc.perform(get(BASE).with(client).param("tab", "ACTIVE")).andExpect(jsonPath("$.totalElements").value(0));
         mvc.perform(get(BASE).with(client).param("tab", "HISTORY")).andExpect(jsonPath("$.totalElements").value(1));
         var history = body(mvc.perform(get(path + "/history").with(client)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.events.length()").value(8))
+                .andExpect(jsonPath("$.events.length()").value(9))
                 .andExpect(jsonPath("$.events[0].status").value("DELIVERED"))
-                .andExpect(jsonPath("$.events[3].status").value("IN_TRANSIT"))
-                .andExpect(jsonPath("$.events[4].status").value("PICKING_UP")));
+                .andExpect(jsonPath("$.events[4].status").value("IN_TRANSIT"))
+                .andExpect(jsonPath("$.events[5].status").value("PICKING_UP")));
         replay.rebuild();
         assertEquals(detail, body(mvc.perform(get(path).with(client))));
         assertEquals(history, body(mvc.perform(get(path + "/history").with(client))));
@@ -724,5 +725,101 @@ abstract class DeliveryCqrsContract {
                 .andExpect(jsonPath("$.events[0].type").value("DeliveryDropOffReached"))
                 .andExpect(jsonPath("$.events[1].type").value("DeliveryDropOffStarted"))
                 .andExpect(jsonPath("$.events[0].status").value("IN_TRANSIT"));
+    }
+
+    private ResultActions verify(UUID id, RequestPostProcessor actor, String code) throws Exception {
+        return mvc.perform(post(BASE + "/" + id + "/drop-off/verification").with(actor)
+                .contentType("application/json").content("{\"code\":\"" + code + "\"}"));
+    }
+
+    // The driver is at the drop-off and the code of the recipient is 654321.
+    private void arriveAtTheDropOff(UUID id) throws Exception {
+        var assignment = startPickup(id);
+        mvc.perform(post(BASE + "/" + id + "/pickup/arrival").with(driver)).andExpect(status().isOk());
+        setCode(id, "123456");
+        confirm(id, "123456").andExpect(status().isOk());
+        execute(id, assignment, "DeliveryDropOffStarted");
+        verify(id, driver, "654321").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_DELIVERY_STATE"));
+        mvc.perform(post(BASE + "/" + id + "/drop-off/arrival").with(driver)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.verifiedAt").isEmpty());
+        jdbc.update("UPDATE ONE_TIME_CODES SET CODE_HASH = ? WHERE DELIVERY_ID = ? AND PURPOSE = 'DROP_OFF'",
+                new BCryptPasswordEncoder().encode("654321"), id.toString());
+    }
+
+    @Test
+    @Transactional
+    void theCodeOfTheRecipientIsVerifiedOnceBeforeTheHandover() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id;
+        arriveAtTheDropOff(id);
+
+        for (var forbidden : new RequestPostProcessor[]{client, admin}) {
+            verify(id, forbidden, "654321").andExpect(status().isForbidden());
+        }
+        contacts.save(new DriverContact(UUID.randomUUID(), 1, "Sara", "Amrani",
+                "+212600000005", "Dacia", "Dokker", "another-driver"));
+        verify(id, user("another-driver", "DRIVER"), "654321").andExpect(status().isNotFound());
+        // Not counted as an error.
+        verify(id, driver, "65432").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        // The code of the sender does not work here.
+        verify(id, driver, "123456").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CODE_INVALID"));
+        mvc.perform(get(path + "/drop-off").with(driver))
+                .andExpect(jsonPath("$.code.attemptsLeft").value(2));
+
+        var verified = body(verify(id, driver, "654321").andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_TRANSIT"))
+                .andExpect(jsonPath("$.verifiedAt").isNotEmpty())
+                .andExpect(jsonPath("$.code").isEmpty()));
+
+        // A lost response, then each action of the previous step.
+        assertEquals(verified, body(verify(id, driver, "654321").andExpect(status().isOk())));
+        assertEquals(verified, body(mvc.perform(get(path + "/drop-off").with(driver))));
+        assertEquals(verified, body(mvc.perform(post(path + "/drop-off/arrival").with(driver))
+                .andExpect(status().isOk())));
+        verify(id, driver, "111111").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CODE_ALREADY_USED"));
+        makeResendable(id);
+        mvc.perform(post(path + "/drop-off/code").with(driver)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_DELIVERY_STATE"));
+        assertEquals(8, store.loadEvents(id).size());
+
+        // The client sees the verification, and no handover yet.
+        mvc.perform(get(path).with(client)).andExpect(jsonPath("$.status").value("IN_TRANSIT"));
+        mvc.perform(get(path + "/history").with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryRecipientVerified"))
+                .andExpect(jsonPath("$.events[0].status").value("IN_TRANSIT"))
+                .andExpect(jsonPath("$.events[0].occurredAt")
+                        .value(verified.get("verifiedAt").asString()));
+    }
+
+    @Test
+    @Transactional
+    void anExpiredOrBlockedCodeOfTheRecipientIsReplaced() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id + "/drop-off/code";
+        arriveAtTheDropOff(id);
+
+        for (String expected : new String[]{"CODE_INVALID", "CODE_INVALID", "CODE_BLOCKED"}) {
+            verify(id, driver, "000000").andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value(expected));
+        }
+        verify(id, driver, "654321").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CODE_BLOCKED"));
+        makeResendable(id);
+        mvc.perform(post(path).with(driver)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.code.attemptsLeft").value(3));
+        // The replaced code is lost.
+        verify(id, driver, "654321").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CODE_INVALID"));
+
+        setCode(id, "654321");
+        jdbc.update("UPDATE ONE_TIME_CODES SET SENT_AT = ? WHERE DELIVERY_ID = ?",
+                Instant.now().minusSeconds(601).atOffset(ZoneOffset.UTC), id.toString());
+        verify(id, driver, "654321").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CODE_EXPIRED"));
+        assertEquals(7, store.loadEvents(id).size());
     }
 }

@@ -12,6 +12,7 @@ import com.logiflow.delivery.domain.event.DeliveryInterrupted;
 import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
+import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
@@ -101,8 +102,8 @@ public class DeliveryQueries {
                 case DeliveryCreated.TYPE -> DeliveryStatus.REQUESTED;
                 case DeliveryAssigned.TYPE, DeliveryReassigned.TYPE -> DeliveryStatus.SCHEDULED;
                 case DeliveryPickupStarted.TYPE, DeliveryPickupReached.TYPE -> DeliveryStatus.PICKING_UP;
-                case DeliveryCollected.TYPE, DeliveryDropOffStarted.TYPE, DeliveryDropOffReached.TYPE ->
-                        DeliveryStatus.IN_TRANSIT;
+                case DeliveryCollected.TYPE, DeliveryDropOffStarted.TYPE, DeliveryDropOffReached.TYPE,
+                     DeliveryRecipientVerified.TYPE -> DeliveryStatus.IN_TRANSIT;
                 // An interruption keeps the status of the step before it.
                 case DeliveryInterrupted.TYPE -> steps.get(steps.size() - 1).status();
                 case DeliveryCompleted.TYPE -> DeliveryStatus.DELIVERED;

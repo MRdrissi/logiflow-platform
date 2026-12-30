@@ -78,6 +78,9 @@ class DeliveryMessagesTest {
                 .put("routeId", randomUUID().toString());
         assertDoesNotThrow(() -> DeliveryMessages.validate(pickup("DeliveryDropOffStarted", 6, payload)));
         assertDoesNotThrow(() -> DeliveryMessages.validate(pickup("DeliveryDropOffReached", 7, payload)));
+        assertDoesNotThrow(() -> DeliveryMessages.validate(pickup("DeliveryRecipientVerified", 8, payload)));
+        assertThrows(IllegalArgumentException.class, () ->
+                DeliveryMessages.validate(pickup("DeliveryRecipientVerified", 7, payload)));
         assertThrows(IllegalArgumentException.class, () ->
                 DeliveryMessages.validate(pickup("DeliveryDropOffStarted", 5, payload)));
         assertThrows(IllegalArgumentException.class, () ->

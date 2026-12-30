@@ -8,8 +8,8 @@ import java.util.Objects;
 // Facts recorded from the departure to the end of the delivery, with the driver and route concerned.
 public sealed interface DeliveryExecutionEvent extends DeliveryEvent
         permits DeliveryPickupStarted, DeliveryPickupReached, DeliveryCollected,
-        DeliveryDropOffStarted, DeliveryDropOffReached, DeliveryCompleted,
-        DeliveryInterrupted, DeliveryFailed {
+        DeliveryDropOffStarted, DeliveryDropOffReached, DeliveryRecipientVerified,
+        DeliveryCompleted, DeliveryInterrupted, DeliveryFailed {
 
     DeliveryAssignment assignment();
 

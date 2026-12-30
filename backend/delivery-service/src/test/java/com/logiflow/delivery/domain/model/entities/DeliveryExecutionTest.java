@@ -6,6 +6,7 @@ import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
 import com.logiflow.delivery.domain.command.StartDropOff;
+import com.logiflow.delivery.domain.command.VerifyRecipient;
 import com.logiflow.delivery.domain.event.*;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +38,7 @@ class DeliveryExecutionTest {
     private static final Map<String, BiFunction<EventMetadata, DeliveryAssignment, DeliveryEvent>> STEPS = Map.of(
             "start", DeliveryPickupStarted::new, "reach", DeliveryPickupReached::new,
             "collect", DeliveryCollected::new, "leave", DeliveryDropOffStarted::new,
-            "arrive", DeliveryDropOffReached::new, "complete", DeliveryCompleted::new,
+            "arrive", DeliveryDropOffReached::new, "verify", DeliveryRecipientVerified::new, "complete", DeliveryCompleted::new,
             "interrupt", DeliveryInterrupted::new, "fail", DeliveryFailed::new);
 
     private final UUID id = randomUUID();
@@ -70,8 +72,9 @@ class DeliveryExecutionTest {
 
     @Test
     void eachStepLeadsToItsStatusAndTheDriverStaysUntilTheEnd() {
-        String[] steps = {"start", "reach", "collect", "leave", "arrive", "complete"};
-        DeliveryStatus[] statuses = {PICKING_UP, PICKING_UP, IN_TRANSIT, IN_TRANSIT, IN_TRANSIT, DELIVERED};
+        String[] steps = {"start", "reach", "collect", "leave", "arrive", "verify", "complete"};
+        DeliveryStatus[] statuses = {PICKING_UP, PICKING_UP, IN_TRANSIT, IN_TRANSIT, IN_TRANSIT,
+                IN_TRANSIT, DELIVERED};
         Delivery delivery = after();
         for (int index = 0; index < steps.length; index++) {
             delivery = delivery.apply(event(steps[index], index + 3));
@@ -80,24 +83,26 @@ class DeliveryExecutionTest {
             assertEquals(delivery.status() == DELIVERED ? null : assignment, delivery.assignment());
         }
         assertNull(delivery.step());
-        assertEquals(NOW.plusSeconds(8), delivery.updatedAt());
+        assertEquals(NOW.plusSeconds(9), delivery.updatedAt());
         assertEquals(PRICE, delivery.price());
     }
 
     // Every step is tried from every situation: only the listed ones are accepted.
     @Test
     void everyOtherTransitionIsRefused() {
-        Map<List<String>, Set<String>> accepted = Map.of(
-                List.of(), Set.of("start"),
+        Map<List<String>, Set<String>> accepted = new HashMap<>(Map.of(
                 List.of("start"), Set.of("reach", "interrupt", "fail"),
                 List.of("start", "reach"), Set.of("collect", "interrupt", "fail"),
                 List.of("start", "reach", "collect"), Set.of("leave", "interrupt"),
                 List.of("start", "reach", "collect", "leave"), Set.of("arrive", "interrupt"),
-                List.of("start", "reach", "collect", "leave", "arrive"), Set.of("complete", "interrupt"),
-                List.of("start", "reach", "collect", "leave", "arrive", "complete"), Set.of(),
+                List.of("start", "reach", "collect", "leave", "arrive"), Set.of("verify", "interrupt"),
+                List.of("start", "reach", "collect", "leave", "arrive", "verify"),
+                Set.of("complete", "interrupt"),
+                List.of("start", "reach", "collect", "leave", "arrive", "verify", "complete"), Set.of(),
                 List.of("start", "interrupt"), Set.of("fail"),
                 List.of("start", "reach", "collect", "interrupt"), Set.of(),
-                List.of("start", "fail"), Set.of());
+                List.of("start", "fail"), Set.of()));
+        accepted.put(List.of(), Set.of("start"));
 
         accepted.forEach((past, allowed) -> {
             Delivery delivery = after(past.toArray(String[]::new));
@@ -177,10 +182,28 @@ class DeliveryExecutionTest {
     }
 
     @Test
+    void theRecipientIsVerifiedOnceBeforeTheHandover() {
+        Delivery reached = after("start", "reach", "collect", "leave", "arrive");
+        var command = new VerifyRecipient(randomUUID(), id, 7, assignment.driverId());
+        Delivery verified = reached.apply(reached.verifyRecipient(command, randomUUID(), NOW));
+        assertEquals(IN_TRANSIT, verified.status());
+        assertEquals(assignment, verified.assignment());
+
+        assertThrows(InvalidDeliveryStateException.class, () -> reached.verifyRecipient(
+                new VerifyRecipient(randomUUID(), id, 7, randomUUID()), randomUUID(), NOW));
+        for (Delivery other : List.of(after("start", "reach", "collect", "leave"), verified,
+                after("start", "reach", "collect", "leave", "arrive", "interrupt"))) {
+            assertThrows(InvalidDeliveryStateException.class, () -> other.verifyRecipient(
+                    new VerifyRecipient(randomUUID(), id, other.version(), assignment.driverId()),
+                    randomUUID(), NOW));
+        }
+    }
+
+    @Test
     void aStepOutOfOrderIsAStateErrorEvenWithAPlausibleVersion() {
-        Delivery delivered = after("start", "reach", "collect", "leave", "arrive", "complete");
+        Delivery delivered = after("start", "reach", "collect", "leave", "arrive", "verify", "complete");
         for (String step : STEPS.keySet()) {
-            assertThrows(InvalidDeliveryStateException.class, () -> delivered.apply(event(step, 9)), step);
+            assertThrows(InvalidDeliveryStateException.class, () -> delivered.apply(event(step, 10)), step);
         }
     }
 

@@ -12,7 +12,7 @@ public record DeliveryCompleted(
     public static final String TYPE = "DeliveryCompleted";
 
     public DeliveryCompleted {
-        DeliveryExecutionEvent.validate(metadata, assignment, 8);
+        DeliveryExecutionEvent.validate(metadata, assignment, 9);
     }
 
     @Override

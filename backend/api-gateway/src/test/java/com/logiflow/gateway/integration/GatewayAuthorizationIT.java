@@ -217,6 +217,7 @@ class GatewayAuthorizationIT {
             "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/pickup/confirmation, CLIENT",
             "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/drop-off, CLIENT",
             "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/drop-off/arrival, ADMIN",
+            "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/drop-off/verification, CLIENT",
             "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311/pickup/confirmation, ADMIN",
             "/api/deliveries/a18a512b-7f91-44ac-8f07-c5e29e2db311, DRIVER",
             "/api/drivers, CLIENT",

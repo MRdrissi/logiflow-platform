@@ -396,6 +396,8 @@ class AssignmentIT {
         var reached = missions.find(driver, delivery).orElseThrow();
         assertEquals(NOW.plusSeconds(5), reached.dropOffStartedAt());
         assertEquals(NOW.plusSeconds(6), reached.dropOffReachedAt());
+        handler.handle(event("DeliveryRecipientVerified", 8, assignment));
+        assertEquals(reached, missions.find(driver, delivery).orElseThrow());
         // The parcel stays on board until the handover.
         assertEquals(1, routes.find(driver, reference).orElseThrow().parcelsOnBoard().size());
     }

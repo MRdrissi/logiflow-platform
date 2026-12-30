@@ -1,6 +1,7 @@
 package com.logiflow.delivery.controller;
 
 import com.logiflow.delivery.application.command.PickupHandler;
+import com.logiflow.delivery.dto.CodeRequest;
 import com.logiflow.delivery.dto.PickupView;
 
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -24,15 +25,6 @@ public class PickupController {
         this.pickup = pickup;
     }
 
-    private record Confirmation(String code) {
-
-        // The value must never reach a log.
-        @Override
-        public String toString() {
-            return "Confirmation";
-        }
-    }
-
     @GetMapping
     public PickupView find(@PathVariable UUID id, JwtAuthenticationToken authentication) {
         return pickup.find(authentication.getToken().getSubject(), id);
@@ -49,7 +41,7 @@ public class PickupController {
     }
 
     @PostMapping(path = "/confirmation", consumes = "application/json")
-    public PickupView confirm(@PathVariable UUID id, @RequestBody Confirmation body,
+    public PickupView confirm(@PathVariable UUID id, @RequestBody CodeRequest body,
                               JwtAuthenticationToken authentication) {
         return pickup.confirm(authentication.getToken().getSubject(), id, body.code());
     }

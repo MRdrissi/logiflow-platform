@@ -4,8 +4,12 @@ import com.logiflow.delivery.application.code.CodeStatus;
 import com.logiflow.delivery.application.code.OneTimeCodes;
 import com.logiflow.delivery.application.command.DriverDeliveries.Execution;
 import com.logiflow.delivery.domain.command.ReachDropOff;
+import com.logiflow.delivery.domain.command.VerifyRecipient;
 import com.logiflow.delivery.domain.event.DeliveryDropOffReached;
 import com.logiflow.delivery.domain.event.DeliveryDropOffStarted;
+import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
+import com.logiflow.delivery.domain.exception.code.CodeRefusedException;
+import com.logiflow.delivery.domain.exception.code.CodeRefusedException.Reason;
 import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.CodePurpose;
@@ -53,7 +57,7 @@ public class DropOffHandler {
         DropOff dropOff = load(accountId, deliveryId);
         Delivery delivery = dropOff.delivery();
 
-        if (delivery.step() == ExecutionStep.DROP_OFF_REACHED) {
+        if (dropOff.arrivedAt() != null) {
             return current(dropOff);
         }
 
@@ -65,7 +69,7 @@ public class DropOffHandler {
         store.append(event);
 
         return view(new DropOff(delivery.apply(event), dropOff.startedAt(),
-                event.metadata().occurredAt()), codes.send(delivery, CodePurpose.DROP_OFF));
+                event.metadata().occurredAt(), null), codes.send(delivery, CodePurpose.DROP_OFF));
     }
 
     public DropOffView resendCode(String accountId, UUID deliveryId) {
@@ -80,7 +84,39 @@ public class DropOffHandler {
         return view(dropOff, codes.send(delivery, CodePurpose.DROP_OFF));
     }
 
-    private record DropOff(Delivery delivery, Instant startedAt, Instant arrivedAt) {
+    // The code and its event are saved together. The parcel is not handed over yet: the
+    // delivery stays in transit. A refused code commits too, so that its error is counted.
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = CodeRefusedException.class)
+    public DropOffView verify(String accountId, UUID deliveryId, String value) {
+
+        // Locks the code before the delivery is read, as for the collection.
+        boolean repeated = codes.wasUsedWith(deliveryId, CodePurpose.DROP_OFF, value);
+
+        DropOff dropOff = load(accountId, deliveryId);
+        Delivery delivery = dropOff.delivery();
+
+        if (dropOff.verifiedAt() != null) {
+            if (repeated) {
+                return current(dropOff);
+            }
+            throw new CodeRefusedException(Reason.ALREADY_USED);
+        }
+
+        // Refused before the code is tried when the driver has not arrived.
+        DeliveryRecipientVerified event = delivery.verifyRecipient(
+                new VerifyRecipient(UUID.randomUUID(), deliveryId, delivery.version(),
+                        delivery.assignment().driverId()),
+                UUID.randomUUID(), clock.instant());
+
+        codes.verify(deliveryId, CodePurpose.DROP_OFF, value).requireAccepted();
+        store.append(event);
+
+        return view(new DropOff(delivery.apply(event), dropOff.startedAt(), dropOff.arrivedAt(),
+                event.metadata().occurredAt()), null);
+    }
+
+    private record DropOff(Delivery delivery, Instant startedAt, Instant arrivedAt,
+                           Instant verifiedAt) {
     }
 
     private DropOff load(String accountId, UUID deliveryId) {
@@ -92,17 +128,19 @@ public class DropOffHandler {
         }
 
         return new DropOff(execution.delivery(), execution.timeOf(DeliveryDropOffStarted.class),
-                execution.timeOf(DeliveryDropOffReached.class));
+                execution.timeOf(DeliveryDropOffReached.class),
+                execution.timeOf(DeliveryRecipientVerified.class));
     }
 
     private DropOffView current(DropOff dropOff) {
-        return view(dropOff,
-                codes.status(dropOff.delivery().id(), CodePurpose.DROP_OFF).orElse(null));
+        return view(dropOff, dropOff.verifiedAt() != null ? null
+                : codes.status(dropOff.delivery().id(), CodePurpose.DROP_OFF).orElse(null));
     }
 
     private static DropOffView view(DropOff dropOff, CodeStatus code) {
         Delivery delivery = dropOff.delivery();
         return new DropOffView(delivery.id(), delivery.reference(), delivery.status(),
-                dropOff.startedAt(), dropOff.arrivedAt(), delivery.parcel(), code);
+                dropOff.startedAt(), dropOff.arrivedAt(), dropOff.verifiedAt(),
+                delivery.parcel(), code);
     }
 }

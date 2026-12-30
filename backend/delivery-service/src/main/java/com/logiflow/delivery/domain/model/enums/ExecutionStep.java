@@ -7,6 +7,7 @@ public enum ExecutionStep {
     PICKUP_REACHED,
     COLLECTED,
     DROP_OFF_STARTED,
-    DROP_OFF_REACHED
+    DROP_OFF_REACHED,
+    RECIPIENT_VERIFIED
 
 }

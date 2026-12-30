@@ -14,6 +14,7 @@ import com.logiflow.delivery.domain.event.DeliveryInterrupted;
 import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
+import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
@@ -123,6 +124,9 @@ public class DeliveryEventSerializer {
 
             case DeliveryDropOffReached.TYPE ->
                     new DeliveryDropOffReached(metadata, readAssignment(payload));
+
+            case DeliveryRecipientVerified.TYPE ->
+                    new DeliveryRecipientVerified(metadata, readAssignment(payload));
 
             case DeliveryCompleted.TYPE ->
                     new DeliveryCompleted(metadata, readAssignment(payload));

@@ -8,6 +8,7 @@ import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.DeliveryFailed;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
+import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.infrastructure.messaging.MessageEnvelope;
@@ -161,7 +162,8 @@ class DeliveryMessageSerializerTest {
     @Test
     void executionStepsPublishOnlyTheDriverAndRoute() {
         var pair = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
-        for (var event : List.of(new DeliveryCollected(metadata(8), pair), new DeliveryCompleted(metadata(8), pair),
+        for (var event : List.of(new DeliveryCollected(metadata(8), pair), new DeliveryCompleted(metadata(9), pair),
+                new DeliveryRecipientVerified(metadata(8), pair),
                 new DeliveryFailed(metadata(8), pair))) {
             var envelope = MessageEnvelope.parse(serializer.serialize(event));
             assertEquals(event.eventType(), envelope.type());

@@ -1,6 +1,5 @@
 package com.logiflow.delivery.application.command;
 
-import com.logiflow.delivery.application.code.CodeCheck;
 import com.logiflow.delivery.application.code.CodeStatus;
 import com.logiflow.delivery.application.code.OneTimeCodes;
 import com.logiflow.delivery.application.command.DriverDeliveries.Execution;
@@ -109,24 +108,11 @@ public class PickupHandler {
                         delivery.assignment().driverId()),
                 UUID.randomUUID(), clock.instant());
 
-        requireAccepted(codes.verify(deliveryId, CodePurpose.PICKUP, value));
+        codes.verify(deliveryId, CodePurpose.PICKUP, value).requireAccepted();
         store.append(event);
 
         return view(new Pickup(delivery.apply(event), pickup.arrivedAt(),
                 event.metadata().occurredAt()), null);
-    }
-
-    private static void requireAccepted(CodeCheck check) {
-        switch (check.result()) {
-            case ACCEPTED -> { }
-            // The third error blocks the code at once.
-            case WRONG -> throw new CodeRefusedException(
-                    check.attemptsLeft() == 0 ? Reason.BLOCKED : Reason.WRONG);
-            case EXPIRED -> throw new CodeRefusedException(Reason.EXPIRED);
-            case BLOCKED -> throw new CodeRefusedException(Reason.BLOCKED);
-            case ALREADY_USED -> throw new CodeRefusedException(Reason.ALREADY_USED);
-            case NOT_SENT -> throw new IllegalStateException("An arrival always sends a code");
-        }
     }
 
     private record Pickup(Delivery delivery, Instant arrivedAt, Instant collectedAt) {

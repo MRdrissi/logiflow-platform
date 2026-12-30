@@ -9,6 +9,7 @@ import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
 import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
+import com.logiflow.delivery.domain.command.VerifyRecipient;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCollected;
@@ -23,6 +24,7 @@ import com.logiflow.delivery.domain.event.DeliveryInterrupted;
 import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
+import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryOwnershipException;
 import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
@@ -265,6 +267,18 @@ public final class Delivery {
         );
     }
 
+    public DeliveryRecipientVerified verifyRecipient(VerifyRecipient command, UUID eventId, Instant occurredAt) {
+        Objects.requireNonNull(command, "command");
+        requireTarget(command.deliveryId());
+        requireVersion(command.expectedVersion());
+        requireStep(ExecutionStep.DROP_OFF_REACHED);
+        requireDriver(command.driverId());
+        return new DeliveryRecipientVerified(
+                nextMetadata(eventId, occurredAt, assignment.driverId().toString(), command.commandId()),
+                assignment
+        );
+    }
+
     public DeliveryCancelled cancel(CancelDelivery command, UUID eventId, Instant occurredAt) {
         Objects.requireNonNull(command, "command");
         requireTarget(command.deliveryId());
@@ -459,8 +473,12 @@ public final class Delivery {
             requireStep(ExecutionStep.DROP_OFF_STARTED);
             return executing(metadata, DeliveryStatus.IN_TRANSIT, ExecutionStep.DROP_OFF_REACHED);
         }
-        if (event instanceof DeliveryCompleted) {
+        if (event instanceof DeliveryRecipientVerified) {
             requireStep(ExecutionStep.DROP_OFF_REACHED);
+            return executing(metadata, DeliveryStatus.IN_TRANSIT, ExecutionStep.RECIPIENT_VERIFIED);
+        }
+        if (event instanceof DeliveryCompleted) {
+            requireStep(ExecutionStep.RECIPIENT_VERIFIED);
             return next(metadata, DeliveryStatus.DELIVERED, null, null, null, false);
         }
         if (event instanceof DeliveryInterrupted) {

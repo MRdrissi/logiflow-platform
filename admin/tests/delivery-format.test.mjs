@@ -34,6 +34,7 @@ test("labels statuses as in the contract", () => {
     assert.equal(deliveryEventLabel("DeliveryCollected"), "Parcel collected");
     assert.equal(deliveryEventLabel("DeliveryDropOffStarted"), "Drop-off started");
     assert.equal(deliveryEventLabel("DeliveryDropOffReached"), "Arrived at drop-off");
+    assert.equal(deliveryEventLabel("DeliveryRecipientVerified"), "Recipient code verified");
     assert.equal(deliveryStatusLabel("CANCELLED"), "Cancelled");
 });
 

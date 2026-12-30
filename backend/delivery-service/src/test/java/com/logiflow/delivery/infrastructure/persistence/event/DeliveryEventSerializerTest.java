@@ -13,6 +13,7 @@ import com.logiflow.delivery.domain.event.DeliveryInterrupted;
 import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
+import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
@@ -276,10 +277,10 @@ class DeliveryEventSerializerTest {
     @Test
     void executionStepsRoundTripUsingOnlyTheDriverAndRoute() {
         var pair = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
-        var last = metadata(8, 2);
+        var last = metadata(9, 2);
         for (DeliveryEvent event : List.of(new DeliveryPickupReached(last, pair), new DeliveryCollected(last, pair),
                 new DeliveryDropOffStarted(last, pair), new DeliveryDropOffReached(last, pair),
-                new DeliveryCompleted(last, pair), new DeliveryInterrupted(last, pair),
+                new DeliveryRecipientVerified(last, pair), new DeliveryCompleted(last, pair), new DeliveryInterrupted(last, pair),
                 new DeliveryFailed(last, pair))) {
             String payload = serializer.serialize(event);
             assertEquals("""

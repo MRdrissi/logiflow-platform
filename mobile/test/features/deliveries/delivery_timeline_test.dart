@@ -69,7 +69,11 @@ void main() {
     await _show(
       tester,
       events: [
-        for (final type in ['DeliveryDropOffReached', 'DeliveryDropOffStarted'])
+        for (final type in [
+          'DeliveryRecipientVerified',
+          'DeliveryDropOffReached',
+          'DeliveryDropOffStarted',
+        ])
           DeliveryEvent.fromJson({'type': type, 'status': 'IN_TRANSIT'}),
         DeliveryEvent.fromJson({
           'type': 'DeliveryCollected',
@@ -95,6 +99,7 @@ void main() {
     expect(find.text('Parcel collected.'), findsOneWidget);
     expect(find.text('Driver on the way to the recipient.'), findsOneWidget);
     expect(find.text('Driver arrived at drop-off.'), findsOneWidget);
+    expect(find.text('Recipient code verified.'), findsOneWidget);
   });
 
   testWidgets('Starts collapsed and toggles without another read', (
