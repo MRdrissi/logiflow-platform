@@ -34,6 +34,8 @@ class DriverMessageSerializer {
     private static final int DROP_OFF_REQUESTED_VERSION = 4;
     // For the receiver of a transfer, the receipt replaces the departure to the pickup.
     private static final int TRANSFER_CONFIRMED_VERSION = 3;
+    private static final int EXHAUSTED_VERSION = 5;
+    private static final int RETURN_REQUESTED_VERSION = 6;
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
@@ -71,16 +73,16 @@ class DriverMessageSerializer {
             UUID messageId, UUID missionId, UUID deliveryId, UUID driverId, UUID routeId,
             Instant requestedAt
     ) {
-        return serializeDeparture("DeliveryPickupRequested", PICKUP_REQUESTED_VERSION,
-                messageId, missionId, new DeparturePayload(deliveryId, driverId, routeId), requestedAt);
+        return serializeMission("DeliveryPickupRequested", PICKUP_REQUESTED_VERSION,
+                messageId, missionId, new MissionPayload(deliveryId, driverId, routeId), requestedAt);
     }
 
     String serializeDropOffRequest(
             UUID messageId, UUID missionId, UUID deliveryId, UUID driverId, UUID routeId,
             Instant requestedAt
     ) {
-        return serializeDeparture("DeliveryDropOffRequested", DROP_OFF_REQUESTED_VERSION,
-                messageId, missionId, new DeparturePayload(deliveryId, driverId, routeId), requestedAt);
+        return serializeMission("DeliveryDropOffRequested", DROP_OFF_REQUESTED_VERSION,
+                messageId, missionId, new MissionPayload(deliveryId, driverId, routeId), requestedAt);
     }
 
     String serializeTransfer(
@@ -99,16 +101,32 @@ class DriverMessageSerializer {
         ));
     }
 
-    private String serializeDeparture(
+    String serializeExhaustion(
+            UUID messageId, UUID missionId, UUID deliveryId, UUID driverId, UUID routeId,
+            Instant occurredAt
+    ) {
+        return serializeMission("DeliveryAttemptsExhausted", EXHAUSTED_VERSION,
+                messageId, missionId, new MissionPayload(deliveryId, driverId, routeId), occurredAt);
+    }
+
+    String serializeReturnRequest(
+            UUID messageId, UUID missionId, UUID deliveryId, UUID driverId, UUID routeId,
+            Instant requestedAt
+    ) {
+        return serializeMission("DeliveryReturnRequested", RETURN_REQUESTED_VERSION,
+                messageId, missionId, new MissionPayload(deliveryId, driverId, routeId), requestedAt);
+    }
+
+    private String serializeMission(
             String type, int version, UUID messageId, UUID missionId,
-            DeparturePayload payload, Instant requestedAt
+            MissionPayload payload, Instant occurredAt
     ) {
         return jsonMapper.writeValueAsString(new MessageEnvelope(
                 messageId,
                 type,
                 SCHEMA_VERSION,
                 new MessageEnvelope.Aggregate(MISSION_TYPE, missionId, version),
-                requestedAt,
+                occurredAt,
                 messageId,
                 payload
         ));
@@ -139,7 +157,7 @@ class DriverMessageSerializer {
     private record IncidentDelivery(UUID deliveryId, boolean parcelOnBoard) {
     }
 
-    private record DeparturePayload(UUID deliveryId, UUID driverId, UUID routeId) {
+    private record MissionPayload(UUID deliveryId, UUID driverId, UUID routeId) {
     }
 
     private record TransferPayload(

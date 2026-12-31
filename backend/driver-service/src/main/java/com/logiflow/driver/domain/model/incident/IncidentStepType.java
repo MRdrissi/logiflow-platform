@@ -15,5 +15,9 @@ public enum IncidentStepType {
     // Absence: another attempt is planned later in the same route.
     ATTEMPT_RESCHEDULED,
     // Absence: no other attempt is possible. The driver keeps any collected parcel.
-    ATTEMPTS_EXHAUSTED
+    ATTEMPTS_EXHAUSTED,
+    // The parcel on board goes back to its sender: the return is in the route.
+    RETURN_PLANNED,
+    // The system closed the delivery as FAILED. No parcel is on board any more.
+    DELIVERY_FAILED
 }

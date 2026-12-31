@@ -16,6 +16,7 @@ const STATUS_LABELS: Record<DeliveryStatus, string> = {
     PICKING_UP: "Picking up",
     IN_TRANSIT: "In transit",
     DELIVERED: "Delivered",
+    FAILED: "Failed",
     CANCELLED: "Cancelled",
 };
 
@@ -32,6 +33,11 @@ const EVENT_LABELS: Record<DeliveryEventType, string> = {
     DeliveryAttemptFailed: "Attempt failed",
     DeliveryInterrupted: "Delivery interrupted",
     DeliveryResumed: "Delivery resumed",
+    DeliveryReturnRequired: "Return planned",
+    DeliveryReturnStarted: "Return started",
+    DeliveryReturnReached: "Arrived at return point",
+    DeliveryReturned: "Parcel returned to sender",
+    DeliveryFailed: "Delivery failed",
     DeliveryCompleted: "Parcel handed over",
     DeliveryCancelled: "Delivery cancelled",
 };
@@ -57,11 +63,16 @@ export function deliveryStatusLabel(
 
 export function deliveryEventLabel(
     {
-        type, status, attempt, delayMinutes,
+        type, operation, attempt, delayMinutes,
     }: Pick<DeliveryEvent, "type"> & Partial<DeliveryEvent>
 ): string {
     if (type === "DeliveryAttemptFailed") {
-        const absent = status === "PICKING_UP" ? "Sender" : "Recipient";
+        // A return is tried until it succeeds.
+        if (operation === "RETURN") {
+            return `Return not completed (attempt ${attempt})`;
+        }
+
+        const absent = operation === "PICKUP" ? "Sender" : "Recipient";
         return `${absent} unavailable (attempt ${attempt} of 2)`;
     }
 

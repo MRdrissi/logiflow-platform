@@ -2,11 +2,15 @@ package com.logiflow.delivery.infrastructure.messaging.assignment;
 
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.FailAttempt;
+import com.logiflow.delivery.domain.command.FailDelivery;
 import com.logiflow.delivery.domain.command.InterruptDelivery;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
+import com.logiflow.delivery.domain.command.RequireReturn;
 import com.logiflow.delivery.domain.command.ResumeDelivery;
 import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
+import com.logiflow.delivery.domain.command.StartReturn;
+import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.enums.ExecutionStep;
@@ -79,13 +83,22 @@ public class AssignmentProposalHandler implements MessageHandler {
             resume(event);
             return;
         }
+        if ("DeliveryAttemptsExhausted".equals(event.type())) {
+            if (!"Mission".equals(aggregate.type()) || aggregate.version() != 5) throw invalid();
+            closeOrReturn(event);
+            return;
+        }
+        if ("DeliveryReturnRequested".equals(event.type())) {
+            if (!"Mission".equals(aggregate.type()) || aggregate.version() != 6) throw invalid();
+            startReturn(event);
+            return;
+        }
         if ("IncidentReported".equals(event.type())) {
             if (!"Incident".equals(aggregate.type()) || aggregate.version() != 1) throw invalid();
             checkIncident(event);
             switch (text(event.payload(), "reason")) {
                 case "VEHICLE_BREAKDOWN" -> interruptAll(event);
-                case "SENDER_UNAVAILABLE" -> failAttempt(event, DeliveryOperation.PICKUP);
-                case "RECIPIENT_UNAVAILABLE" -> failAttempt(event, DeliveryOperation.DROP_OFF);
+                case "SENDER_UNAVAILABLE", "RECIPIENT_UNAVAILABLE", "PARCEL_REFUSED" -> missed(event);
                 // The other reasons are only reported for now.
                 default -> { }
             }
@@ -170,15 +183,56 @@ public class AssignmentProposalHandler implements MessageHandler {
         }
     }
 
-    // The driver service has checked the wait. The driver may have been let in meanwhile,
-    // or may have reported the same absence twice: the current step decides.
-    private void failAttempt(MessageEnvelope event, DeliveryOperation operation) {
+    // No other attempt is possible. A collected parcel must go back to its sender before
+    // the delivery can be closed.
+    private void closeOrReturn(MessageEnvelope event) {
+        var assignment = new DeliveryAssignment(id(event, "driverId"), id(event, "routeId"));
+        var delivery = store.load(id(event, "deliveryId")).orElseThrow(AssignmentProposalHandler::invalid);
+        if (!assignment.equals(delivery.assignment())) return;
+        if (delivery.closable()) {
+            var command = new FailDelivery(
+                    event.correlationId(), delivery.id(), delivery.version(), assignment);
+            store.append(delivery.fail(command, UUID.randomUUID(), clock.instant()));
+        } else if (delivery.undeliverable()) {
+            requireReturn(event, delivery);
+        }
+    }
+
+    private void requireReturn(MessageEnvelope event, Delivery delivery) {
+        var command = new RequireReturn(
+                event.correlationId(), delivery.id(), delivery.version(), delivery.assignment());
+        store.append(delivery.requireReturn(command, UUID.randomUUID(), clock.instant()));
+    }
+
+    // The driver service has checked that the return is the next stop.
+    private void startReturn(MessageEnvelope event) {
+        var assignment = new DeliveryAssignment(id(event, "driverId"), id(event, "routeId"));
+        var delivery = store.load(id(event, "deliveryId")).orElseThrow(AssignmentProposalHandler::invalid);
+        if (delivery.step() != ExecutionStep.RETURN_REQUIRED || delivery.interrupted()
+                || !assignment.equals(delivery.assignment())) return;
+        var command = new StartReturn(
+                event.correlationId(), delivery.id(), delivery.version(), assignment);
+        store.append(delivery.startReturn(command, UUID.randomUUID(), clock.instant()));
+    }
+
+    // Absence or refusal. The driver service has checked the arrival and the wait. The driver
+    // may have been let in meanwhile, or may have reported twice: the current step decides.
+    private void missed(MessageEnvelope event) {
+        String reason = text(event.payload(), "reason");
         var assignment = new DeliveryAssignment(id(event, "driverId"), id(event, "routeId"));
         for (var reported : event.payload().path("deliveries")) {
             var delivery = store.load(id(reported, "deliveryId"))
                     .orElseThrow(AssignmentProposalHandler::invalid);
-            if (!delivery.hasArrivedFor(operation) || !assignment.equals(delivery.assignment())) continue;
-
+            var operation = delivery.arrivedFor();
+            if (operation == null || !assignment.equals(delivery.assignment())) continue;
+            boolean dropOff = operation == DeliveryOperation.DROP_OFF;
+            // A refusal is final. The sender must take the parcel back, so a return is tried again.
+            if ("PARCEL_REFUSED".equals(reason)) {
+                if (dropOff) requireReturn(event, delivery);
+                if (operation != DeliveryOperation.RETURN) continue;
+            } else if ("RECIPIENT_UNAVAILABLE".equals(reason) != dropOff) {
+                continue;
+            }
             var command = new FailAttempt(
                     event.correlationId(), delivery.id(), delivery.version(), assignment, operation);
             store.append(delivery.failAttempt(command, UUID.randomUUID(), clock.instant()));

@@ -135,6 +135,16 @@ class OneTimeCodesTest {
     }
 
     @Test
+    void theSenderReceivesTheCodeOfTheReturn() {
+        codes.send(delivery, CodePurpose.RETURN);
+        commit();
+        assertTrue(messages.get(0).startsWith(PICKUP.contact().phoneNumber() + " "));
+        assertTrue(messages.get(0).contains("return code"));
+        assertEquals(Result.WRONG, verify(CodePurpose.RETURN, "000000"));
+        assertEquals(Result.ACCEPTED, verify(CodePurpose.RETURN, "001234"));
+    }
+
+    @Test
     void aCodeIsUsedOnce() {
         codes.send(delivery, CodePurpose.PICKUP);
         assertEquals(new CodeCheck(Result.WRONG, 2),

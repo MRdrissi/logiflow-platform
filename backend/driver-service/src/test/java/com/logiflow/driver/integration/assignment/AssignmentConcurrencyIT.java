@@ -6,6 +6,7 @@ import com.logiflow.driver.domain.model.Vehicle;
 import com.logiflow.driver.domain.model.enums.VehicleType;
 import com.logiflow.driver.domain.repository.DepotStore;
 import com.logiflow.driver.domain.repository.DriverStore;
+import com.logiflow.driver.domain.service.MissionEvents;
 import com.logiflow.driver.domain.service.assignment.DriverSelection;
 import com.logiflow.driver.infrastructure.messaging.AssignmentPublisher;
 import com.logiflow.driver.infrastructure.messaging.DeliveryEnvelope;
@@ -82,7 +83,8 @@ class AssignmentConcurrencyIT {
         });
         var clock = Clock.fixed(NOW, ZoneOffset.UTC);
         handler = new DeliveryAssignmentHandler(assignments,
-                new AssignmentProposer(assignments, selection, publisher, clock), activity, clock);
+                new AssignmentProposer(assignments, selection, publisher, clock), activity,
+                mock(MissionEvents.class), clock);
     }
 
     @AfterEach

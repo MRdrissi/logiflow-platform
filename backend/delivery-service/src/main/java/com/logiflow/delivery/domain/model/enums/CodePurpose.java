@@ -1,7 +1,8 @@
 package com.logiflow.delivery.domain.model.enums;
 
-// The sender proves the pickup, the recipient the drop-off.
+// The sender proves the pickup and the return, the recipient the drop-off.
 public enum CodePurpose {
     PICKUP,
-    DROP_OFF
+    DROP_OFF,
+    RETURN
 }

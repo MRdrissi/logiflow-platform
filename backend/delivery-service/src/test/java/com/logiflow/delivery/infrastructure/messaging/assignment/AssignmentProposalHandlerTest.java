@@ -3,16 +3,24 @@ package com.logiflow.delivery.infrastructure.messaging.assignment;
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CollectParcel;
+import com.logiflow.delivery.domain.command.FailAttempt;
 import com.logiflow.delivery.domain.command.InterruptDelivery;
+import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.ReachPickup;
+import com.logiflow.delivery.domain.command.ReachReturn;
+import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryDropOffStarted;
 import com.logiflow.delivery.domain.event.DeliveryAttemptFailed;
+import com.logiflow.delivery.domain.event.DeliveryEvent;
+import com.logiflow.delivery.domain.event.DeliveryFailed;
 import com.logiflow.delivery.domain.event.DeliveryInterrupted;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.DeliveryResumed;
+import com.logiflow.delivery.domain.event.DeliveryReturnRequired;
+import com.logiflow.delivery.domain.event.DeliveryReturnStarted;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
@@ -325,9 +333,86 @@ class AssignmentProposalHandlerTest {
         verify(store, times(1)).append(any());
     }
 
+    private final DeliveryAssignment assignment = new DeliveryAssignment(driver, route);
+
+    private Delivery atDropOff() {
+        var delivery = started(driver);
+        delivery = delivery.apply(delivery.reachPickup(
+                new ReachPickup(randomUUID(), id, delivery.version(), driver), randomUUID(), now));
+        delivery = delivery.apply(delivery.collect(
+                new CollectParcel(randomUUID(), id, delivery.version(), driver), randomUUID(), now));
+        delivery = delivery.apply(delivery.startDropOff(
+                new StartDropOff(randomUUID(), id, delivery.version(), assignment), randomUUID(), now));
+        return delivery.apply(delivery.reachDropOff(
+                new ReachDropOff(randomUUID(), id, delivery.version(), driver), randomUUID(), now));
+    }
+
+    private Delivery absent(Delivery delivery) {
+        return delivery.apply(delivery.failAttempt(new FailAttempt(randomUUID(), id, delivery.version(),
+                assignment, delivery.arrivedFor()), randomUUID(), now));
+    }
+
+    // Returns the only new event, or null.
+    private DeliveryEvent handled(Delivery delivery, MessageEnvelope message) {
+        clearInvocations(store);
+        when(store.load(id)).thenReturn(Optional.of(delivery));
+        handler.handle(message);
+        var captured = ArgumentCaptor.forClass(DeliveryEvent.class);
+        verify(store, atMost(1)).append(captured.capture());
+        return captured.getAllValues().stream().findFirst().orElse(null);
+    }
+
+    @Test
+    void exhaustedAttemptsCloseThePickupOrAskForTheReturn() {
+        var exhausted = departure("DeliveryAttemptsExhausted", 5);
+        var started = started(driver);
+        var pickup = absent(started.apply(started.reachPickup(
+                new ReachPickup(randomUUID(), id, 3, driver), randomUUID(), now)));
+        var failed = handled(pickup, exhausted);
+        assertInstanceOf(DeliveryFailed.class, failed);
+        assertNull(handled(pickup.apply(failed), exhausted));
+
+        var dropOff = absent(atDropOff());
+        var required = handled(dropOff, exhausted);
+        assertInstanceOf(DeliveryReturnRequired.class, required);
+        assertNull(handled(dropOff.apply(required), exhausted));
+
+        // Nothing has failed, or another driver has the delivery.
+        assertNull(handled(started, exhausted));
+        assertNull(handled(started(randomUUID()), exhausted));
+        assertThrows(IllegalArgumentException.class,
+                () -> handler.handle(departure("DeliveryAttemptsExhausted", 4)));
+    }
+
+    @Test
+    void aRefusedParcelGoesBackAndTheSenderIsVisitedAgain() {
+        var deliveries = List.<Object>of(Map.of("deliveryId", id, "parcelOnBoard", true));
+        var refusal = incident("PARCEL_REFUSED", 1, deliveries);
+        assertNull(handled(started(driver), refusal));
+        var delivery = atDropOff();
+        var required = handled(delivery, refusal);
+        assertInstanceOf(DeliveryReturnRequired.class, required);
+        delivery = delivery.apply(required);
+        assertNull(handled(delivery, refusal));
+
+        var request = departure("DeliveryReturnRequested", 6);
+        var left = handled(delivery, request);
+        assertInstanceOf(DeliveryReturnStarted.class, left);
+        delivery = delivery.apply(left);
+        assertNull(handled(delivery, request));
+        delivery = delivery.apply(delivery.reachReturn(
+                new ReachReturn(randomUUID(), id, delivery.version(), driver), randomUUID(), now));
+
+        assertNull(handled(delivery, incident("RECIPIENT_UNAVAILABLE", 1, deliveries)));
+        for (String reason : List.of("SENDER_UNAVAILABLE", "PARCEL_REFUSED")) {
+            var missed = (DeliveryAttemptFailed) handled(delivery, incident(reason, 1, deliveries));
+            assertEquals(DeliveryOperation.RETURN, missed.operation());
+        }
+    }
+
     @Test
     void theOtherIncidentsAreOnlyChecked() {
-        handler.handle(incident("PARCEL_REFUSED", 1, List.of(Map.of("deliveryId", id, "parcelOnBoard", true))));
+        handler.handle(incident("HANDOVER_FAILED", 1, List.of(Map.of("deliveryId", id, "parcelOnBoard", true))));
 
         for (var invalid : List.of(
                 incident(2, List.of(Map.of("deliveryId", id, "parcelOnBoard", true))),

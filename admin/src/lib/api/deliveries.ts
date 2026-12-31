@@ -23,6 +23,7 @@ const DELIVERY_STATUSES = [
     "PICKING_UP",
     "IN_TRANSIT",
     "DELIVERED",
+    "FAILED",
     "CANCELLED",
 ] as const;
 
@@ -47,6 +48,11 @@ const DELIVERY_EVENT_TYPES = [
     "DeliveryAttemptFailed",
     "DeliveryInterrupted",
     "DeliveryResumed",
+    "DeliveryReturnRequired",
+    "DeliveryReturnStarted",
+    "DeliveryReturnReached",
+    "DeliveryReturned",
+    "DeliveryFailed",
     "DeliveryCompleted",
     "DeliveryCancelled",
 ] as const;
@@ -58,6 +64,11 @@ export type CancellationReason =
 
 export type DeliveryEventType =
     (typeof DELIVERY_EVENT_TYPES)[number];
+
+const DELIVERY_OPERATIONS = ["PICKUP", "DROP_OFF", "RETURN"] as const;
+
+export type DeliveryOperation =
+    (typeof DELIVERY_OPERATIONS)[number];
 
 export type DeliverySort = "createdAt,desc" | "createdAt,asc";
 
@@ -140,6 +151,7 @@ export type DeliveryEvent = {
     version: number;
     occurredAt: string;
     // Only for a failed attempt.
+    operation?: DeliveryOperation;
     attempt?: number;
     // Only for a resumption. The delay is 0 inside the agreed window.
     estimatedArrivalAt?: string;
@@ -286,7 +298,7 @@ export function parseDeliveryHistory(
 
 function parseEvent(body: unknown): DeliveryEvent | null {
     const {
-        type, status, version, occurredAt, attempt,
+        type, status, version, occurredAt, operation, attempt,
         estimatedArrivalAt, delayMinutes,
     } = asRecord(body);
 
@@ -312,8 +324,8 @@ function parseEvent(body: unknown): DeliveryEvent | null {
         return { type, status, version, occurredAt };
     }
 
-    return isNumber(attempt)
-        ? { type, status, version, occurredAt, attempt }
+    return isOneOf(DELIVERY_OPERATIONS, operation) && isNumber(attempt)
+        ? { type, status, version, occurredAt, operation, attempt }
         : null;
 }
 

@@ -4,6 +4,8 @@ package com.logiflow.delivery.domain.model.enums;
 public enum DeliveryOperation {
 
     PICKUP,
-    DROP_OFF
+    DROP_OFF,
+    // To the sender, after the collection.
+    RETURN
 
 }

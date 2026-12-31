@@ -25,6 +25,11 @@ public record Route(String reference, LocalDate date, int version, List<RouteSto
         return nextIs(StopType.DROP_OFF, deliveryId);
     }
 
+    // It exists only for a parcel on board.
+    public boolean nextIsReturnOf(UUID deliveryId) {
+        return nextIs(StopType.RETURN, deliveryId);
+    }
+
     private boolean nextIs(StopType type, UUID deliveryId) {
         return nextStop().filter(stop -> stop.type() == type
                 && stop.deliveryId().equals(deliveryId)).isPresent();
@@ -40,17 +45,17 @@ public record Route(String reference, LocalDate date, int version, List<RouteSto
                 .map(RouteStop::distanceKm).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    // Pickups already made and not dropped off yet: one per parcel on board.
+    // Pickups already made, without a drop-off or a return yet: one per parcel on board.
     public List<RouteStop> parcelsOnBoard() {
 
-        Set<UUID> droppedOff = stops.stream()
-                .filter(stop -> stop.completed() && stop.type() == StopType.DROP_OFF)
+        Set<UUID> unloaded = stops.stream()
+                .filter(stop -> stop.completed() && stop.type() != StopType.PICKUP)
                 .map(RouteStop::deliveryId)
                 .collect(Collectors.toSet());
 
         return stops.stream()
                 .filter(stop -> stop.completed() && stop.type() == StopType.PICKUP)
-                .filter(stop -> !droppedOff.contains(stop.deliveryId()))
+                .filter(stop -> !unloaded.contains(stop.deliveryId()))
                 .toList();
     }
 }

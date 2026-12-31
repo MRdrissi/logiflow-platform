@@ -28,7 +28,7 @@ import java.util.Random;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-// One-time codes of the pickup and the drop-off. The value exists only in the SMS.
+// One-time codes of the pickup, the drop-off and the return. The value exists only in the SMS.
 // The caller owns the transaction, which also saves the arrival or the collection.
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
@@ -141,7 +141,7 @@ public class OneTimeCodes {
         return codes.stream().filter(code -> code.purpose() == purpose).findFirst();
     }
 
-    // The drop-off code differs from the pickup code, and a new code from the one it replaces.
+    // Each code differs from those of the other purposes, and a new code from the one it replaces.
     private String newValue(List<OneTimeCode> codes) {
         while (true) {
             String value = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
@@ -155,12 +155,19 @@ public class OneTimeCodes {
     // valid and the driver can ask for another one.
     private void sendAfterCommit(Delivery delivery, CodePurpose purpose, String value) {
 
-        boolean pickup = purpose == CodePurpose.PICKUP;
-        String phoneNumber = (pickup ? delivery.pickup() : delivery.destination())
+        String phoneNumber = (purpose == CodePurpose.DROP_OFF ? delivery.destination() : delivery.pickup())
                 .contact().phoneNumber();
         String text = "LogiFlow: %s is your %s code for %s. Give it to the driver only %s. It expires in %d minutes."
-                .formatted(value, pickup ? "pickup" : "delivery", delivery.reference(),
-                        pickup ? "when you hand over the parcel" : "in person",
+                .formatted(value, switch (purpose) {
+                            case PICKUP -> "pickup";
+                            case DROP_OFF -> "delivery";
+                            case RETURN -> "return";
+                        }, delivery.reference(),
+                        switch (purpose) {
+                            case PICKUP -> "when you hand over the parcel";
+                            case DROP_OFF -> "in person";
+                            case RETURN -> "when you have the parcel back";
+                        },
                         OneTimeCode.VALIDITY.toMinutes());
 
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

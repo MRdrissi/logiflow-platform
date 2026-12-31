@@ -4,7 +4,10 @@ import 'driver.dart';
 
 enum StopType {
   pickup('PICKUP'),
-  dropOff('DROP_OFF');
+  dropOff('DROP_OFF'),
+
+  /// An undelivered parcel goes back to its sender.
+  parcelReturn('RETURN');
 
   const StopType(this.code);
   final String code;
@@ -12,7 +15,7 @@ enum StopType {
 
 enum StopStatus { completed, next, pending }
 
-/// Parcels on board: picked up and not dropped off.
+/// Parcels on board: picked up, not dropped off and not returned.
 class RouteLoad {
   final int parcelCount;
   final double weightKg;

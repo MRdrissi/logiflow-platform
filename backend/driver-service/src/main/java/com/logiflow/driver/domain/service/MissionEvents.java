@@ -18,4 +18,12 @@ public interface MissionEvents {
                           Instant requestedAt);
 
     void transferConfirmed(UUID deliveryId, Receipt receipt, Instant receivedAt);
+
+    // No other attempt is possible: the delivery service closes the delivery or asks for
+    // the return of the parcel.
+    void attemptsExhausted(UUID missionId, UUID deliveryId, UUID driverId, UUID routeId,
+                           Instant occurredAt);
+
+    void returnRequested(UUID missionId, UUID deliveryId, UUID driverId, UUID routeId,
+                         Instant requestedAt);
 }

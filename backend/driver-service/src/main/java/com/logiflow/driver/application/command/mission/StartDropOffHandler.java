@@ -7,6 +7,7 @@ import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.model.mission.Mission;
+import com.logiflow.driver.domain.model.transfer.Transfer;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.mission.MissionStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
@@ -69,7 +70,7 @@ public class StartDropOffHandler {
 
             // After a transfer, the delivery service must first record the new driver.
             if (transfers.find(driverId, deliveryId)
-                    .filter(transfer -> transfer.receivedAt() != null && transfer.resumedAt() == null)
+                    .filter(Transfer::awaitsResumption)
                     .isPresent()) {
                 throw new DeliveryInterruptedException();
             }

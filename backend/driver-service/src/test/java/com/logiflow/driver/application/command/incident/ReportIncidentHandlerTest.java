@@ -65,8 +65,8 @@ class ReportIncidentHandlerTest {
 
     private final ReportIncident breakdown = new ReportIncident(
             KEY, IncidentScope.ROUTE, IncidentReason.VEHICLE_BREAKDOWN, null, null, null);
-    private final ReportIncident refusal = new ReportIncident(
-            KEY, IncidentScope.DELIVERY, IncidentReason.PARCEL_REFUSED, null, DELIVERY_ID, null);
+    private final ReportIncident failedHandover = new ReportIncident(
+            KEY, IncidentScope.DELIVERY, IncidentReason.HANDOVER_FAILED, null, DELIVERY_ID, null);
 
     @BeforeEach
     void storeDriver() {
@@ -116,14 +116,14 @@ class ReportIncidentHandlerTest {
     @Test
     void linksOneDeliveryOnly() {
 
-        Incident incident = saved(refusal, DRIVER_ID);
+        Incident incident = saved(failedHandover, DRIVER_ID);
         when(missions.find(DRIVER_ID, DELIVERY_ID))
                 .thenReturn(Optional.of(leavingForTheDropOff(NOW)));
         when(routes.find(DRIVER_ID, "RT-038")).thenReturn(Optional.of(route()));
-        when(incidents.insert(refusal, DRIVER_ID, "RT-038",
+        when(incidents.insert(failedHandover, DRIVER_ID, "RT-038",
                 Set.of(DELIVERY_ID), Set.of(DELIVERY_ID), NOW)).thenReturn(incident);
 
-        assertEquals(incident, handler.handle("account-1", refusal));
+        assertEquals(incident, handler.handle("account-1", failedHandover));
         verify(events).reported(incident);
         verifyNoInteractions(activity);
     }
@@ -164,41 +164,66 @@ class ReportIncidentHandlerTest {
     }
 
     @Test
+    void aRefusalNeedsAnArrivalAndNoWait() {
+
+        ReportIncident refused = absence(IncidentReason.PARCEL_REFUSED);
+        reachedDropOff(null);
+        assertThrows(DriverNotArrivedException.class, () -> handler.handle("account-1", refused));
+        reachedDropOff(NOW);
+        handler.handle("account-1", refused);
+        verify(incidents).insert(refused, DRIVER_ID, "RT-038", Set.of(DELIVERY_ID), Set.of(DELIVERY_ID), NOW);
+    }
+
+    @Test
+    void theSenderIsExpectedAgainForAReturn() {
+
+        reachedDropOff(NOW.minusSeconds(3600));
+        Mission returning = missions.find(DRIVER_ID, DELIVERY_ID).orElseThrow();
+        when(returning.returnRequiredAt()).thenReturn(NOW.minusSeconds(1800));
+        when(returning.returnReachedAt()).thenReturn(NOW.minusSeconds(599));
+        assertThrows(WaitNotOverException.class,
+                () -> handler.handle("account-1", absence(IncidentReason.SENDER_UNAVAILABLE)));
+        assertThrows(DriverNotArrivedException.class,
+                () -> handler.handle("account-1", absence(IncidentReason.RECIPIENT_UNAVAILABLE)));
+        assertNothingSaved();
+    }
+
+    @Test
     void publishesNothingForARepeatedReport() {
 
-        Incident incident = saved(refusal, DRIVER_ID);
+        Incident incident = saved(failedHandover, DRIVER_ID);
         when(incidents.find(KEY)).thenReturn(Optional.of(incident));
 
-        assertEquals(incident, handler.handle("account-1", refusal));
+        assertEquals(incident, handler.handle("account-1", failedHandover));
         assertNothingSaved();
     }
 
     @Test
     void refusesAKeyUsedForAnotherReport() {
 
-        when(incidents.find(KEY)).thenReturn(Optional.of(saved(refusal, DRIVER_ID)));
+        when(incidents.find(KEY)).thenReturn(Optional.of(saved(failedHandover, DRIVER_ID)));
         assertThrows(IdempotencyConflictException.class,
                 () -> handler.handle("account-1", breakdown));
 
-        when(incidents.find(KEY)).thenReturn(Optional.of(saved(refusal, UUID.randomUUID())));
+        when(incidents.find(KEY)).thenReturn(Optional.of(saved(failedHandover, UUID.randomUUID())));
         assertThrows(IdempotencyConflictException.class,
-                () -> handler.handle("account-1", refusal));
+                () -> handler.handle("account-1", failedHandover));
         assertNothingSaved();
     }
 
     @Test
     void refusesADeliveryThatIsNotACurrentMission() {
 
-        assertThrows(MissionNotFoundException.class, () -> handler.handle("account-1", refusal));
+        assertThrows(MissionNotFoundException.class, () -> handler.handle("account-1", failedHandover));
 
         when(missions.find(DRIVER_ID, DELIVERY_ID))
                 .thenReturn(Optional.of(mission(MissionStatus.REASSIGNED, NOW, NOW)));
-        assertThrows(MissionRemovedException.class, () -> handler.handle("account-1", refusal));
+        assertThrows(MissionRemovedException.class, () -> handler.handle("account-1", failedHandover));
 
         Mission completed = mock(Mission.class);
         when(completed.completedAt()).thenReturn(NOW);
         when(missions.find(DRIVER_ID, DELIVERY_ID)).thenReturn(Optional.of(completed));
-        assertThrows(MissionCompletedException.class, () -> handler.handle("account-1", refusal));
+        assertThrows(MissionCompletedException.class, () -> handler.handle("account-1", failedHandover));
         assertNothingSaved();
     }
 

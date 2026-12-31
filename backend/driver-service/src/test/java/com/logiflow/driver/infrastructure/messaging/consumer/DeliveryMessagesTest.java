@@ -88,10 +88,26 @@ class DeliveryMessagesTest {
         assertDoesNotThrow(() -> DeliveryMessages.validate(pickup("DeliveryAttemptFailed", 5, payload)));
         for (var invalid : java.util.List.of(payload.deepCopy().put("attempt", 3),
                 payload.deepCopy().put("operation", "RETURN"),
+                payload.deepCopy().put("operation", "TRANSFER"),
                 payload.deepCopy().put("operation", "DROP_OFF"))) {
             assertThrows(IllegalArgumentException.class, () ->
                     DeliveryMessages.validate(pickup("DeliveryAttemptFailed", 5, invalid)));
         }
+    }
+
+    @Test
+    void theReturnFollowsTheDropOff() {
+        var payload = json.createObjectNode().put("driverId", randomUUID().toString())
+                .put("routeId", randomUUID().toString());
+        var first = java.util.Map.of("DeliveryFailed", 6, "DeliveryReturnRequired", 8,
+                "DeliveryReturnStarted", 9, "DeliveryReturnReached", 10, "DeliveryReturned", 11);
+        first.forEach((type, version) -> {
+            assertDoesNotThrow(() -> DeliveryMessages.validate(pickup(type, version, payload)));
+            assertThrows(IllegalArgumentException.class,
+                    () -> DeliveryMessages.validate(pickup(type, version - 1, payload)));
+        });
+        payload.put("operation", "RETURN").put("attempt", 3);
+        assertDoesNotThrow(() -> DeliveryMessages.validate(pickup("DeliveryAttemptFailed", 11, payload)));
     }
 
     @Test

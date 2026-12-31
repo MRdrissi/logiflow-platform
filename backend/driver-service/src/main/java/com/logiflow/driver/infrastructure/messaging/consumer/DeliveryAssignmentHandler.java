@@ -1,6 +1,8 @@
 package com.logiflow.driver.infrastructure.messaging.consumer;
 
 import com.logiflow.driver.application.command.shift.DriverActivityHandler;
+import com.logiflow.driver.domain.model.route.StopType;
+import com.logiflow.driver.domain.service.MissionEvents;
 import com.logiflow.driver.infrastructure.messaging.DeliveryEnvelope;
 import com.logiflow.driver.infrastructure.messaging.assignment.AssignmentProposer;
 import com.logiflow.driver.infrastructure.persistence.AssignmentStore;
@@ -19,14 +21,17 @@ public class DeliveryAssignmentHandler implements MessageHandler {
     private final AssignmentStore store;
     private final AssignmentProposer proposer;
     private final DriverActivityHandler activity;
+    private final MissionEvents events;
     private final Clock clock;
 
     public DeliveryAssignmentHandler(
-            AssignmentStore store, AssignmentProposer proposer, DriverActivityHandler activity, Clock clock
+            AssignmentStore store, AssignmentProposer proposer, DriverActivityHandler activity,
+            MissionEvents events, Clock clock
     ) {
         this.store = store;
         this.proposer = proposer;
         this.activity = activity;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -82,9 +87,22 @@ public class DeliveryAssignmentHandler implements MessageHandler {
                             id(event, "driverId"), id(event, "routeId"), event.occurredAt())
                     .ifPresent(activity::routeEnded);
             case "DeliveryAttemptFailed" -> store.failAttempt(delivery,
-                    id(event, "driverId"), id(event, "routeId"),
-                    "PICKUP".equals(event.payload().get("operation").stringValue()),
-                    event.payload().get("attempt").intValue(), event.occurredAt());
+                            id(event, "driverId"), id(event, "routeId"),
+                            StopType.valueOf(event.payload().get("operation").stringValue()),
+                            event.payload().get("attempt").intValue(), event.occurredAt())
+                    .ifPresent(mission -> events.attemptsExhausted(mission, delivery,
+                            id(event, "driverId"), id(event, "routeId"), event.occurredAt()));
+            case "DeliveryReturnRequired" -> store.requireReturn(delivery,
+                    id(event, "driverId"), id(event, "routeId"), event.occurredAt());
+            case "DeliveryReturnStarted" -> store.startReturn(delivery,
+                    id(event, "driverId"), id(event, "routeId"), event.occurredAt());
+            case "DeliveryReturnReached" -> store.reachReturn(delivery,
+                    id(event, "driverId"), id(event, "routeId"), event.occurredAt());
+            case "DeliveryReturned" -> store.completeReturn(delivery,
+                    id(event, "driverId"), id(event, "routeId"), event.occurredAt());
+            case "DeliveryFailed" -> store.fail(delivery,
+                            id(event, "driverId"), id(event, "routeId"), event.occurredAt())
+                    .ifPresent(activity::routeEnded);
             case "DeliveryInterrupted" -> interrupt(event, delivery);
             case "DeliveryResumed" -> store.resume(delivery,
                     id(event, "driverId"), id(event, "routeId"), event.occurredAt());

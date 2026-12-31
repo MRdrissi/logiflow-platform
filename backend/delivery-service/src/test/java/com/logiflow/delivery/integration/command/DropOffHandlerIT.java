@@ -1,13 +1,17 @@
 package com.logiflow.delivery.integration.command;
 
 import com.logiflow.delivery.application.command.DropOffHandler;
+import com.logiflow.delivery.application.command.ReturnHandler;
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.CollectParcel;
 import com.logiflow.delivery.domain.command.FailAttempt;
 import com.logiflow.delivery.domain.command.ReachPickup;
+import com.logiflow.delivery.domain.command.RequireReturn;
 import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
+import com.logiflow.delivery.domain.command.StartReturn;
 import com.logiflow.delivery.domain.event.DeliveryCompleted;
+import com.logiflow.delivery.domain.event.DeliveryFailed;
 import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
 import com.logiflow.delivery.domain.exception.code.CodeRefusedException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
@@ -20,6 +24,7 @@ import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.domain.repository.DriverContactStore;
 import com.logiflow.delivery.domain.service.SmsSender;
 import com.logiflow.delivery.dto.DropOffView;
+import com.logiflow.delivery.dto.ReturnView;
 import com.logiflow.delivery.infrastructure.messaging.publisher.DeliveryEventPublisher;
 
 import org.junit.jupiter.api.AfterEach;
@@ -66,6 +71,9 @@ class DropOffHandlerIT {
 
     @Autowired
     private DropOffHandler dropOff;
+
+    @Autowired
+    private ReturnHandler returns;
 
     @Autowired
     private DeliveryEventStore store;
@@ -174,6 +182,43 @@ class DropOffHandlerIT {
         assertThrows(CodeRefusedException.class, () -> dropOff.verify(account, id, first));
         assertNotNull(dropOff.verify(account, id, second).verifiedAt());
         assertEquals(DeliveryStatus.DELIVERED, dropOff.confirm(account, id).status());
+    }
+
+    // The recipient refuses the parcel. The sender takes it back with a code of its own.
+    @Test
+    void shouldCloseTheDeliveryOnlyWithTheCodeOfTheSender() {
+
+        dropOff.arrive(account, id);
+        assertThrows(InvalidDeliveryStateException.class, () -> returns.find(account, id));
+        var delivery = store.load(id).orElseThrow();
+        var assignment = delivery.assignment();
+        store.append(delivery.requireReturn(new RequireReturn(UUID.randomUUID(), id, delivery.version(),
+                assignment), UUID.randomUUID(), Instant.now()));
+        assertThrows(InvalidDeliveryStateException.class, () -> dropOff.confirm(account, id));
+        assertThrows(InvalidDeliveryStateException.class, () -> returns.arrive(account, id));
+
+        delivery = store.load(id).orElseThrow();
+        store.append(delivery.startReturn(new StartReturn(UUID.randomUUID(), id, delivery.version(),
+                assignment), UUID.randomUUID(), Instant.now()));
+        assertThrows(InvalidDeliveryStateException.class, () -> returns.confirm(account, id, "123456"));
+        returns.arrive(account, id);
+        ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
+        verify(sms).send(eq(PICKUP.contact().phoneNumber()), text.capture());
+        String value = text.getValue().replaceAll("(?s)^LogiFlow: ([0-9]{6}) is your return code.*", "$1");
+        String wrong = value.equals("000000") ? "000001" : "000000";
+
+        assertThrows(CodeRefusedException.class, () -> returns.confirm(account, id, wrong));
+        assertEquals(2, returns.arrive(account, id).code().attemptsLeft());
+        assertEquals(DeliveryStatus.IN_TRANSIT, returns.find(account, id).status());
+
+        ReturnView closed = returns.confirm(account, id, value);
+        assertEquals(DeliveryStatus.FAILED, closed.status());
+        assertNotNull(closed.returnedAt());
+        assertNull(closed.code());
+        assertEquals(closed, returns.confirm(account, id, value));
+        assertThrows(CodeRefusedException.class, () -> returns.confirm(account, id, wrong));
+        assertEquals(12, store.loadEvents(id).size());
+        verify(publisher).publish(any(DeliveryFailed.class));
     }
 
     @Test

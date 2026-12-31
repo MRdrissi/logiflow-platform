@@ -108,6 +108,42 @@ void main() {
     expect(find.text('Attempt 2 of 2.'), findsOneWidget);
   });
 
+  testWidgets('Shows the return of the parcel, then the failure', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      events: [
+        DeliveryEvent.fromJson({'type': 'DeliveryFailed', 'status': 'FAILED'}),
+        for (final type in ['DeliveryReturned', 'DeliveryReturnReached'])
+          DeliveryEvent.fromJson({'type': type, 'status': 'IN_TRANSIT'}),
+        DeliveryEvent.fromJson({
+          'type': 'DeliveryAttemptFailed',
+          'status': 'IN_TRANSIT',
+          'operation': 'RETURN',
+          'attempt': 3,
+        }),
+        for (final type in ['DeliveryReturnStarted', 'DeliveryReturnRequired'])
+          DeliveryEvent.fromJson({'type': type, 'status': 'IN_TRANSIT'}),
+        _history.last,
+      ],
+    );
+    await _toggle(tester);
+    for (final label in [
+      'Failed',
+      'Returned',
+      'At return point',
+      'Return not completed',
+      'Attempt 3.',
+      'Returning',
+      'Return planned',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(DeliveryStatus.failed.isActive, isFalse);
+    expect(DeliveryStatus.failed.hasDriver, isFalse);
+  });
+
   testWidgets('Shows each step of the pickup and the drop-off', (tester) async {
     await _show(
       tester,

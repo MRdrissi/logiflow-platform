@@ -75,6 +75,12 @@ class SimulatedDriverGateway {
     mission['completedAt'] = _instant(now);
   }
 
+  /// The system closed the delivery without a handover.
+  void failMission(String deliveryId) {
+    completeMission(deliveryId);
+    _find(deliveryId)!['status'] = 'FAILED';
+  }
+
   http.Response answer(http.Request request) {
     final path = request.url.path;
     if (!(request.headers['Authorization'] ?? '').startsWith('Bearer ')) {

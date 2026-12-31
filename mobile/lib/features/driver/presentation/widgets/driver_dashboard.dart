@@ -436,6 +436,11 @@ class _MissionCard extends StatelessWidget {
           color: colors.onSurfaceVariant,
           background: colors.surfaceContainerHighest,
         ),
+        MissionStatus.failed => StatusChip(
+          'Failed',
+          color: colors.onErrorContainer,
+          background: colors.errorContainer,
+        ),
         MissionStatus.cancelled || MissionStatus.reassigned => StatusChip(
           mission.status == MissionStatus.cancelled
               ? 'Cancelled'

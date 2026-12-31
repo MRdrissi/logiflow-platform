@@ -8,6 +8,10 @@ import {
 } from "@/lib/auth/session";
 
 import {
+    DelayedReturns,
+} from "@/components/deliveries/delayed-returns";
+
+import {
     UnassignedDeliveries,
 } from "@/components/deliveries/unassigned-deliveries";
 
@@ -32,6 +36,7 @@ async function DashboardHomeContent() {
                 fallback={<LoadingState message="Loading alerts..." />}
             >
                 <UnassignedDeliveries />
+                <DelayedReturns />
             </Suspense>
 
             <div className="surface-card mt-8">

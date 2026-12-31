@@ -81,7 +81,8 @@ class _MissionViewState extends State<MissionView> {
           MissionStatus.assigned => 'New assignment',
           MissionStatus.acknowledged ||
           MissionStatus.incoming ||
-          MissionStatus.completed => 'Assignment details',
+          MissionStatus.completed ||
+          MissionStatus.failed => 'Assignment details',
           MissionStatus.cancelled ||
           MissionStatus.reassigned => 'Assignment removed',
           null => 'Assignment',
@@ -166,7 +167,7 @@ class _MissionViewState extends State<MissionView> {
         ),
       const SizedBox(height: 8),
       // DRV-06 belongs to EPIC-04, which will activate this link.
-      if (!mission.isCompleted)
+      if (!mission.isClosed)
         TextButton.icon(
           onPressed: null,
           icon: const Icon(LucideIcons.triangleAlert, size: 20),
@@ -213,6 +214,13 @@ class _Notice extends StatelessWidget {
         'The parcel was handed over to the recipient.',
         AppTheme.success,
         AppTheme.successContainer,
+      ),
+      MissionStatus.failed => (
+        LucideIcons.packageX,
+        'Closed ${momentLabel(mission.completedAt!)}',
+        'The delivery failed. You have no parcel to keep.',
+        AppTheme.warning,
+        AppTheme.warningContainer,
       ),
       // The server never names the new driver.
       MissionStatus.cancelled || MissionStatus.reassigned => (
@@ -295,7 +303,11 @@ class _MissionCard extends StatelessWidget {
                 ),
                 // Status of the delivery: an acknowledgement keeps it Scheduled.
                 StatusChip(
-                  mission.isCompleted ? 'Delivered' : 'Scheduled',
+                  switch (mission.status) {
+                    MissionStatus.completed => 'Delivered',
+                    MissionStatus.failed => 'Failed',
+                    _ => 'Scheduled',
+                  },
                   color: colors.onPrimaryContainer,
                   background: colors.primaryContainer,
                 ),

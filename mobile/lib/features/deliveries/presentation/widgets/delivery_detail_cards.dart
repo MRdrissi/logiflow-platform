@@ -240,7 +240,7 @@ class _Progress extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
-                  cancelled
+                  cancelled || delivery.status == DeliveryStatus.failed
                       ? Icons.cancel_outlined
                       : Icons.check_circle_outline,
                   size: 20,
@@ -259,6 +259,8 @@ class _Progress extends StatelessWidget {
                       'The parcel is on its way to the recipient.',
                     DeliveryStatus.delivered =>
                       'The parcel was handed over to the recipient.',
+                    DeliveryStatus.failed =>
+                      'This delivery could not be completed.',
                     DeliveryStatus.cancelled =>
                       'This delivery has been cancelled.',
                   }),

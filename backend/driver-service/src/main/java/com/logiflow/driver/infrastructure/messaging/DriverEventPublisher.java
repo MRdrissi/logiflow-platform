@@ -109,6 +109,26 @@ public class DriverEventPublisher implements DriverEvents, MissionEvents, Incide
     }
 
     @Override
+    public void attemptsExhausted(
+            UUID missionId, UUID deliveryId, UUID driverId, UUID routeId, Instant occurredAt
+    ) {
+        UUID messageId = UUID.randomUUID();
+
+        enqueue(messageId, serializer.serializeExhaustion(
+                messageId, missionId, deliveryId, driverId, routeId, occurredAt));
+    }
+
+    @Override
+    public void returnRequested(
+            UUID missionId, UUID deliveryId, UUID driverId, UUID routeId, Instant requestedAt
+    ) {
+        UUID messageId = UUID.randomUUID();
+
+        enqueue(messageId, serializer.serializeReturnRequest(
+                messageId, missionId, deliveryId, driverId, routeId, requestedAt));
+    }
+
+    @Override
     public void reported(Incident incident) {
         UUID messageId = UUID.randomUUID();
 

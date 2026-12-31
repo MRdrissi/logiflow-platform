@@ -270,8 +270,23 @@ public class AssignmentStore {
                 utc(d.timeWindow().startAt()), utc(d.timeWindow().endAt()),
                 job.parcel().category(), job.parcel().weightKg(), job.parcel().fragile() ? 1 : 0,
                 job.parcel().volumeM3(), utc(assignedAt));
+        if (job.returnTo() != null) recordReturn(mission, job);
         stops.add(route.reference(), job.stops(mission.toString()));
         return mission;
+    }
+
+    // The return has its own address: after a transfer, the pickup of the mission is the
+    // meeting point.
+    private void recordReturn(UUID mission, DeliveryJob job) {
+        var sender = job.returnTo().address();
+        jdbc.update("""
+                UPDATE MISSIONS SET RETURN_REQUIRED_AT = ?, FAILED_ATTEMPTS = 0, NEXT_ATTEMPT_AT = NULL,
+                    RETURN_STREET = ?, RETURN_CITY = ?, RETURN_POSTAL_CODE = ?, RETURN_COUNTRY_CODE = ?,
+                    RETURN_LATITUDE = ?, RETURN_LONGITUDE = ?
+                WHERE MISSION_ID = ?
+                """, utc(job.returnTo().timeWindow().startAt()), sender.street(), sender.city(),
+                sender.postalCode(), sender.countryCode(), sender.latitude(), sender.longitude(),
+                mission.toString());
     }
 
     // Like cancel, returns the driver whose route ends with this change.
@@ -296,8 +311,18 @@ public class AssignmentStore {
                     UPDATE ASSIGNMENT_REQUESTS SET STATE = 'ASSIGNED', PROPOSED_ROUTE_ID = NULL
                     WHERE DELIVERY_ID = ? AND STATE IN ('PENDING', 'PROPOSED')
                     """, delivery.toString());
+            // Without another attempt, the delivery service is about to ask for the return.
+            // The search starts then, with the right destination.
+            if (awaitsReturn(mission.id())) return;
         }
         searchAgain(delivery, at);
+    }
+
+    private boolean awaitsReturn(UUID mission) {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM MISSIONS WHERE MISSION_ID = ?
+                  AND FAILED_ATTEMPTS > 0 AND NEXT_ATTEMPT_AT IS NULL
+                """, Integer.class, mission.toString()) > 0;
     }
 
     // The driver who holds the parcel stays in charge until the other one confirms.
@@ -325,7 +350,7 @@ public class AssignmentStore {
         // From the meeting point and the actual time, so that the client knows the delay.
         stops.refresh(receiver.reference());
         return new Receipt(receiver.id(), holder.driver(), holder.route(), receiver.driver(), receiver.route(),
-                stops.estimatedDropOff(receiver.id()));
+                stops.estimatedArrival(receiver.id()));
     }
 
     // The delivery service now knows the driver who holds the parcel.
@@ -336,11 +361,16 @@ public class AssignmentStore {
     // For the deliveries that need no interruption: their pickup has not started.
     public void release(UUID delivery, Instant now) {
         if (!breakdowns.isAbandoned(delivery)) return;
+        releaseIncoming(delivery, now);
+        searchAgain(delivery, now);
+    }
+
+    // The driver who should have received the parcel is no longer expected.
+    private void releaseIncoming(UUID delivery, Instant now) {
         incomingMission(delivery).ifPresent(mission -> {
             breakdowns.releaseTransfer(mission.id());
             withdraw(mission, "REASSIGNED", now);
         });
-        searchAgain(delivery, now);
     }
 
     // Until the end of the day of the route: the pickup window may already be closed.
@@ -387,24 +417,71 @@ public class AssignmentStore {
     }
 
     // The sender or the recipient was absent. The same driver tries once more, later on the
-    // same day. Otherwise what remains leaves the route, so that the driver can go on.
-    public void failAttempt(UUID delivery, UUID driver, UUID route, boolean pickup, int attempt, Instant at) {
+    // same day. Otherwise what remains leaves the route, so that the driver can go on, and the
+    // mission is returned. A return is always planned again: the parcel cannot stay on board.
+    public Optional<UUID> failAttempt(
+            UUID delivery, UUID driver, UUID route, StopType operation, int attempt, Instant at
+    ) {
         var mission = currentMission(delivery, driver, route);
         drivers.lock(driver).orElseThrow();
-        Instant next = attempt < MAX_ATTEMPTS ? at.plus(RETRY_DELAY) : null;
-        String prefix = pickup ? "PICKUP" : "DROP_OFF";
+        boolean returning = operation == StopType.RETURN;
+        Instant next = returning || attempt < MAX_ATTEMPTS ? at.plus(RETRY_DELAY) : null;
+        String prefix = operation.name();
         jdbc.update("UPDATE MISSIONS SET " + prefix + "_REQUESTED_AT = NULL, " + prefix + "_STARTED_AT = NULL, "
                         + prefix + "_REACHED_AT = NULL, FAILED_ATTEMPTS = ?, NEXT_ATTEMPT_AT = ? WHERE MISSION_ID = ?",
                 attempt, next == null ? null : utc(next), mission.id().toString());
 
-        var endOfDay = at.atZone(DeliveryJob.ROUTE_ZONE).toLocalDate().plusDays(1)
-                .atStartOfDay(DeliveryJob.ROUTE_ZONE).toInstant();
-        if (next == null || !stops.reschedule(mission.reference(), mission.id(), endOfDay)) {
+        Instant limit = returning ? Instant.MAX : DeliveryJob.endOfDay(at);
+        if (next == null || !stops.reschedule(mission.reference(), mission.id(), limit)) {
             next = null;
             jdbc.update("UPDATE MISSIONS SET NEXT_ATTEMPT_AT = NULL WHERE MISSION_ID = ?", mission.id().toString());
             stops.suspend(mission.reference(), mission.id());
         }
-        breakdowns.addAttempt(mission.id(), delivery, attempt, next, at);
+        breakdowns.addAttempt(delivery, attempt, next, at);
+        return next == null ? Optional.of(mission.id()) : Optional.empty();
+    }
+
+    // The driver keeps the parcel and gives it back to the sender during the route.
+    public void requireReturn(UUID delivery, UUID driver, UUID route, Instant at) {
+        var mission = currentMission(delivery, driver, route);
+        drivers.lock(driver).orElseThrow();
+        var job = job(delivery).returned(at);
+        recordReturn(mission.id(), job);
+        stops.addReturn(mission.reference(), mission.id(), job.stops(mission.id().toString()).get(1));
+        breakdowns.addOutcome(delivery, IncidentStepType.RETURN_PLANNED, at);
+        // After a breakdown, another driver would take the parcel to the sender too.
+        jdbc.update("UPDATE ASSIGNMENT_REQUESTS SET JOB = JSON(?) WHERE DELIVERY_ID = ?",
+                JSON.writeValueAsString(job), delivery.toString());
+        // The vehicle broke down before this decision.
+        if (breakdowns.hasTransfer(mission.id())) {
+            searchAgain(delivery, at);
+        }
+    }
+
+    public void startReturn(UUID delivery, UUID driver, UUID route, Instant at) {
+        recordStep("RETURN_STARTED_AT", delivery, driver, route, at);
+    }
+
+    public void reachReturn(UUID delivery, UUID driver, UUID route, Instant at) {
+        recordStep("RETURN_REACHED_AT", delivery, driver, route, at);
+    }
+
+    // The sender has the parcel. The delivery is closed by the next event.
+    public void completeReturn(UUID delivery, UUID driver, UUID route, Instant at) {
+        var mission = currentMission(delivery, driver, route);
+        drivers.lock(driver).orElseThrow();
+        stops.complete(mission.reference(), mission.id(), StopType.RETURN, at);
+    }
+
+    // Like complete, returns the driver when nothing keeps the route open.
+    public Optional<UUID> fail(UUID delivery, UUID driver, UUID route, Instant at) {
+        var mission = currentMission(delivery, driver, route);
+        drivers.lock(driver).orElseThrow();
+        jdbc.update("UPDATE MISSIONS SET STATUS = 'FAILED', COMPLETED_AT = ? WHERE MISSION_ID = ?",
+                utc(at), mission.id().toString());
+        breakdowns.addOutcome(delivery, IncidentStepType.DELIVERY_FAILED, at);
+        return stops.ended(mission.reference()) || !stops.started(mission.reference())
+                ? Optional.of(driver) : Optional.empty();
     }
 
     private void recordStep(String column, UUID delivery, UUID driver, UUID route, Instant at) {

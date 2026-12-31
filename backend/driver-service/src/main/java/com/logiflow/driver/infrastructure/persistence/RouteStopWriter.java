@@ -1,6 +1,7 @@
 package com.logiflow.driver.infrastructure.persistence;
 
 import com.logiflow.driver.domain.model.route.StopType;
+import com.logiflow.driver.domain.service.assignment.DeliveryJob;
 import com.logiflow.driver.domain.service.planning.PlannedStop;
 import com.logiflow.driver.domain.service.planning.RoutePlanner;
 import com.logiflow.driver.domain.service.planning.RoutePlanner.Plan;
@@ -38,12 +39,16 @@ class RouteStopWriter {
             SELECT s.MISSION_ID, s.STOP_TYPE, s.COMPLETED_AT, m.PARCEL_WEIGHT_KG, m.PARCEL_VOLUME_M3,
                 CASE s.STOP_TYPE WHEN 'PICKUP' THEN
                     COALESCE(m.PICKUP_STARTED_AT, m.PICKUP_REQUESTED_AT)
+                    WHEN 'RETURN' THEN COALESCE(m.RETURN_STARTED_AT, m.RETURN_REQUESTED_AT)
                     ELSE COALESCE(m.DROP_OFF_STARTED_AT, m.DROP_OFF_REQUESTED_AT) END AS DEPARTED_AT,
-                CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_START_AT ELSE m.DESTINATION_START_AT END AS START_AT,
+                CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_START_AT WHEN 'RETURN' THEN m.RETURN_REQUIRED_AT
+                    ELSE m.DESTINATION_START_AT END AS START_AT,
                 CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_END_AT ELSE m.DESTINATION_END_AT END AS END_AT,
                 m.NEXT_ATTEMPT_AT,
-                CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LATITUDE ELSE m.DESTINATION_LATITUDE END AS LATITUDE,
-                CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LONGITUDE ELSE m.DESTINATION_LONGITUDE END AS LONGITUDE
+                CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LATITUDE WHEN 'RETURN' THEN m.RETURN_LATITUDE
+                    ELSE m.DESTINATION_LATITUDE END AS LATITUDE,
+                CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LONGITUDE WHEN 'RETURN' THEN m.RETURN_LONGITUDE
+                    ELSE m.DESTINATION_LONGITUDE END AS LONGITUDE
             FROM ROUTES r JOIN ROUTE_STOPS s ON s.ROUTE_REFERENCE = r.ROUTE_REFERENCE
             JOIN MISSIONS m ON m.MISSION_ID = s.MISSION_ID
             WHERE %s
@@ -90,9 +95,10 @@ class RouteStopWriter {
         schedule(reference);
     }
 
-    Instant estimatedDropOff(UUID mission) {
+    // At the recipient, or at the sender when the parcel goes back.
+    Instant estimatedArrival(UUID mission) {
         return jdbc.queryForObject("""
-                SELECT ESTIMATED_ARRIVAL_AT FROM ROUTE_STOPS WHERE MISSION_ID = ? AND STOP_TYPE = 'DROP_OFF'
+                SELECT ESTIMATED_ARRIVAL_AT FROM ROUTE_STOPS WHERE MISSION_ID = ? AND STOP_TYPE <> 'PICKUP'
                 """, (rs, n) -> instant(rs, "ESTIMATED_ARRIVAL_AT"), mission.toString());
     }
 
@@ -128,6 +134,18 @@ class RouteStopWriter {
                 """, Integer.class, reference) > 0;
     }
 
+    // The driver has executed a stop or has left for one.
+    boolean started(String reference) {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*) FROM ROUTES r WHERE r.ROUTE_REFERENCE = ?
+                  AND (EXISTS (SELECT 1 FROM ROUTE_STOPS s
+                          WHERE s.ROUTE_REFERENCE = r.ROUTE_REFERENCE AND s.COMPLETED_AT IS NOT NULL)
+                      OR EXISTS (SELECT 1 FROM MISSIONS m
+                          WHERE m.ROUTE_REFERENCE = r.ROUTE_REFERENCE AND m.STATUS = 'ACKNOWLEDGED'
+                            AND m.PICKUP_REQUESTED_AT IS NOT NULL))
+                """, Integer.class, reference) > 0;
+    }
+
     // Plans the remaining stops of the mission again, from its next attempt. Returns false,
     // without any change, when they cannot all be reached before the limit.
     boolean reschedule(String reference, UUID mission, Instant limit) {
@@ -145,13 +163,22 @@ class RouteStopWriter {
         return true;
     }
 
+    // The return replaces what remains of the mission, where it costs the least travel
+    // without making the other stops late.
+    void addReturn(String reference, UUID mission, PlannedStop stop) {
+        lock(reference);
+        deleteRemaining(reference, mission);
+        var stops = stops("r.ROUTE_REFERENCE = ?", reference);
+        var added = List.of(stop);
+        var depot = depot(reference);
+        replace(reference, RoutePlanner.insert(
+                depot, stops, added, travel(depot, stops, added), clock.instant()));
+    }
+
     // What remains of the mission leaves the route. A collected parcel stays on board.
     void suspend(String reference, UUID mission) {
         lock(reference);
-        jdbc.update("""
-                DELETE FROM ROUTE_STOPS
-                WHERE ROUTE_REFERENCE = ? AND MISSION_ID = ? AND COMPLETED_AT IS NULL
-                """, reference, mission.toString());
+        deleteRemaining(reference, mission);
         schedule(reference);
     }
 
@@ -160,6 +187,13 @@ class RouteStopWriter {
         var depot = depot(reference);
         replace(reference, RoutePlanner.schedule(
                 depot, stops, travel(depot, stops, List.of()), clock.instant()));
+    }
+
+    private void deleteRemaining(String reference, UUID mission) {
+        jdbc.update("""
+                DELETE FROM ROUTE_STOPS
+                WHERE ROUTE_REFERENCE = ? AND MISSION_ID = ? AND COMPLETED_AT IS NULL
+                """, reference, mission.toString());
     }
 
     private static boolean remains(PlannedStop stop, UUID mission) {
@@ -193,7 +227,9 @@ class RouteStopWriter {
     private List<PlannedStop> stops(String condition, Object... arguments) {
         return jdbc.query(SELECT.formatted(condition), (rs, n) -> {
             Instant start = instant(rs, "START_AT");
-            Instant end = instant(rs, "END_AT");
+            StopType type = StopType.valueOf(rs.getString("STOP_TYPE"));
+            // The sender may be visited until the end of the day.
+            Instant end = type == StopType.RETURN ? DeliveryJob.endOfDay(start) : instant(rs, "END_AT");
             Instant retry = instant(rs, "NEXT_ATTEMPT_AT");
             if (retry != null) {
                 // The window was missed: the new attempt has its own.
@@ -201,7 +237,7 @@ class RouteStopWriter {
                 end = later(end, retry.plus(RETRY_WINDOW));
             }
             return new PlannedStop(
-                    rs.getString("MISSION_ID"), StopType.valueOf(rs.getString("STOP_TYPE")),
+                    rs.getString("MISSION_ID"), type,
                     new Position(rs.getBigDecimal("LATITUDE"), rs.getBigDecimal("LONGITUDE")),
                     start, end,
                     rs.getBigDecimal("PARCEL_WEIGHT_KG"), rs.getBigDecimal("PARCEL_VOLUME_M3"),

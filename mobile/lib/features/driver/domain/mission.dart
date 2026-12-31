@@ -12,9 +12,13 @@ enum MissionStatus {
 
   /// The parcel was handed over.
   completed,
+
+  /// Closed by the system after a failed pickup or a returned parcel.
+  failed,
   cancelled,
   reassigned;
 
+  bool get isClosed => this == completed || this == failed;
   bool get isRemoved => this == cancelled || this == reassigned;
 }
 
@@ -55,11 +59,13 @@ class Mission {
 
   /// Kept when the mission is removed.
   final DateTime? acknowledgedAt;
+
+  /// The handover, or the closure of a failed mission.
   final DateTime? completedAt;
   final DateTime? removedAt;
 
   bool get isRemoved => status.isRemoved;
-  bool get isCompleted => status == MissionStatus.completed;
+  bool get isClosed => status.isClosed;
   bool get canAcknowledge => status == MissionStatus.assigned;
 
   Mission.fromJson(Json json)
@@ -78,7 +84,7 @@ class Mission {
       completedAt = parseOptionalInstant(json['completedAt']),
       removedAt = parseOptionalInstant(json['removedAt']) {
     if (isRemoved != (removedAt != null) ||
-        isCompleted != (completedAt != null) ||
+        isClosed != (completedAt != null) ||
         ((status == MissionStatus.assigned ||
                 status == MissionStatus.incoming) &&
             acknowledgedAt != null) ||

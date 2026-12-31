@@ -136,6 +136,26 @@ function listUnassignedDeliveries() {
         }));
 }
 
+/** The parcel on board of the first delivery in transit. */
+function listDelayedReturns() {
+    return deliveries
+        .filter(({ status }) => status === "IN_TRANSIT")
+        .slice(0, 1)
+        .map(({ id, reference, pickup, updatedAt }) => ({
+            deliveryId: id,
+            reference,
+            city: pickup.address.city,
+            driver: {
+                driverId: drivers[0].id,
+                firstName: drivers[0].firstName,
+                lastName: drivers[0].lastName,
+            },
+            requiredAt: updatedAt,
+            failedAttempts: 2,
+            nextAttemptAt: updatedAt,
+        }));
+}
+
 const NOT_FOUND = { status: 404, code: "DELIVERY_NOT_FOUND" };
 
 function history({ id, status, version, createdAt, updatedAt }) {
@@ -171,15 +191,34 @@ function history({ id, status, version, createdAt, updatedAt }) {
             ["DeliveryRecipientVerified", "IN_TRANSIT"],
             ["DeliveryCompleted", "DELIVERED"],
         ],
+        // Two absences of the recipient, then the return.
+        FAILED: [
+            ["DeliveryAssigned", "SCHEDULED"],
+            ["DeliveryPickupStarted", "PICKING_UP"],
+            ["DeliveryPickupReached", "PICKING_UP"],
+            ["DeliveryCollected", "IN_TRANSIT"],
+            ...[1, 2].flatMap(attempt => [
+                ["DeliveryDropOffStarted", "IN_TRANSIT"],
+                ["DeliveryDropOffReached", "IN_TRANSIT"],
+                ["DeliveryAttemptFailed", "IN_TRANSIT",
+                    { operation: "DROP_OFF", attempt }],
+            ]),
+            ["DeliveryReturnRequired", "IN_TRANSIT"],
+            ["DeliveryReturnStarted", "IN_TRANSIT"],
+            ["DeliveryReturnReached", "IN_TRANSIT"],
+            ["DeliveryReturned", "IN_TRANSIT"],
+            ["DeliveryFailed", "FAILED"],
+        ],
     }[status];
 
     if (steps) {
-        steps.slice(0, version - 1).forEach(([type, stepStatus], index) => {
+        steps.slice(0, version - 1).forEach(([type, stepStatus, details], index) => {
             events.unshift({
                 type,
                 status: stepStatus,
                 version: index + 2,
                 occurredAt: updatedAt,
+                ...details,
             });
         });
     }
@@ -241,6 +280,8 @@ function read(pathname, params) {
             return depots;
         case "/api/drivers/unassigned-deliveries":
             return listUnassignedDeliveries();
+        case "/api/drivers/delayed-returns":
+            return listDelayedReturns();
         default:
             if (pathname.startsWith("/api/drivers/routes/")) {
                 return readRoute(pathname);

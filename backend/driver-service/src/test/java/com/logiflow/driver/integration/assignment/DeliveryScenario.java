@@ -54,6 +54,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -86,6 +87,8 @@ public abstract class DeliveryScenario {
             new Incident.Position(new BigDecimal("34.01"), new BigDecimal("-6.85"));
 
     protected final AssignmentPublisher publisher = mock(AssignmentPublisher.class);
+    // What the handled events publish.
+    protected final MissionEvents published = mock(MissionEvents.class);
     private final JsonMapper json = JsonMapper.builder().build();
     protected final UUID delivery = randomUUID();
     protected final String city = "TEST" + delivery.toString().substring(0, 10);
@@ -125,7 +128,7 @@ public abstract class DeliveryScenario {
         var envelope = new DeliveryEnvelope(randomUUID(), type, 1,
                 new DeliveryEnvelope.Aggregate("Delivery", id, version), at, randomUUID(),
                 json.valueToTree(body));
-        new DeliveryAssignmentHandler(assignments, proposer(at), activity, Clock.fixed(at, ZoneOffset.UTC))
+        new DeliveryAssignmentHandler(assignments, proposer(at), activity, published, Clock.fixed(at, ZoneOffset.UTC))
                 .handle(DeliveryEnvelope.parse(json.writeValueAsString(envelope)));
     }
 
@@ -153,6 +156,29 @@ public abstract class DeliveryScenario {
         for (String type : types) {
             handle(id, type, version++, assignment, BREAKDOWN.minus(Duration.ofMinutes(10)));
         }
+    }
+
+    // Omar reports, then the delivery service answers with the failed attempt.
+    protected Incident absent(Map<String, Object> assignment, String operation, int attempt, int version, Instant at) {
+        var incident = report("DROP_OFF".equals(operation)
+                ? IncidentReason.RECIPIENT_UNAVAILABLE : IncidentReason.SENDER_UNAVAILABLE, at);
+        var body = new HashMap<>(assignment);
+        body.put("operation", operation);
+        body.put("attempt", attempt);
+        handle(delivery, "DeliveryAttemptFailed", version, body, at);
+        return incidents.find(incident).orElseThrow();
+    }
+
+    protected UUID report(IncidentReason reason, Instant at) {
+        return report(omar, reason, at);
+    }
+
+    protected UUID report(UUID driver, IncidentReason reason, Instant at) {
+        UUID key = randomUUID();
+        new ReportIncidentHandler(drivers, missions, routes, incidents, mock(IncidentEvents.class), activity,
+                transactions, Clock.fixed(at, ZoneOffset.UTC)).handle(driver.toString(),
+                new ReportIncident(key, IncidentScope.DELIVERY, reason, null, delivery, null));
+        return key;
     }
 
     protected Mission mission(UUID driver) {

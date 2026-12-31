@@ -17,6 +17,10 @@ import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
 import com.logiflow.delivery.domain.event.DeliveryResumed;
+import com.logiflow.delivery.domain.event.DeliveryReturnReached;
+import com.logiflow.delivery.domain.event.DeliveryReturnRequired;
+import com.logiflow.delivery.domain.event.DeliveryReturnStarted;
+import com.logiflow.delivery.domain.event.DeliveryReturned;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
@@ -162,6 +166,18 @@ public class DeliveryEventSerializer {
                         new DeliveryAssignment(data.driverId(), data.routeId()),
                         data.operation(), data.attempt());
             }
+
+            case DeliveryReturnRequired.TYPE ->
+                    new DeliveryReturnRequired(metadata, readAssignment(payload));
+
+            case DeliveryReturnStarted.TYPE ->
+                    new DeliveryReturnStarted(metadata, readAssignment(payload));
+
+            case DeliveryReturnReached.TYPE ->
+                    new DeliveryReturnReached(metadata, readAssignment(payload));
+
+            case DeliveryReturned.TYPE ->
+                    new DeliveryReturned(metadata, readAssignment(payload));
 
             case DeliveryFailed.TYPE ->
                     new DeliveryFailed(metadata, readAssignment(payload));

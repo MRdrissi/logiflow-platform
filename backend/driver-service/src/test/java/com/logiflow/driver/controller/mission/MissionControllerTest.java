@@ -3,6 +3,7 @@ package com.logiflow.driver.controller.mission;
 import com.logiflow.driver.application.command.mission.AcknowledgeMissionHandler;
 import com.logiflow.driver.application.command.mission.StartDropOffHandler;
 import com.logiflow.driver.application.command.mission.StartPickupHandler;
+import com.logiflow.driver.application.command.mission.StartReturnHandler;
 import com.logiflow.driver.application.query.MissionQueries;
 import com.logiflow.driver.controller.error.ApiExceptionHandler;
 import com.logiflow.driver.domain.exception.mission.MissionNotAcknowledgedException;
@@ -41,10 +42,11 @@ class MissionControllerTest {
 
     private final StartPickupHandler startPickup = mock(StartPickupHandler.class);
     private final StartDropOffHandler startDropOff = mock(StartDropOffHandler.class);
+    private final StartReturnHandler startReturn = mock(StartReturnHandler.class);
 
     private final MockMvc mvc = MockMvcBuilders
             .standaloneSetup(new MissionController(
-                    missions, acknowledge, startPickup, startDropOff))
+                    missions, acknowledge, startPickup, startDropOff, startReturn))
             .setControllerAdvice(new ApiExceptionHandler(Clock.fixed(NOW, ZoneOffset.UTC)))
             .build();
 
@@ -128,6 +130,14 @@ class MissionControllerTest {
                 .andExpect(jsonPath("$.dropOffRequestedAt").value("2027-01-10T12:00:00Z"))
                 .andExpect(jsonPath("$.dropOffStartedAt").isEmpty());
         perform(post(path, MISSION.deliveryId())).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STOP_NOT_NEXT"));
+    }
+
+    @Test
+    void asksForTheDepartureToTheSender() throws Exception {
+        when(startReturn.handle("account-1", MISSION.deliveryId())).thenThrow(new StopNotNextException());
+        perform(post("/api/drivers/me/missions/{id}/start-return", MISSION.deliveryId()))
+                .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("STOP_NOT_NEXT"));
     }
 

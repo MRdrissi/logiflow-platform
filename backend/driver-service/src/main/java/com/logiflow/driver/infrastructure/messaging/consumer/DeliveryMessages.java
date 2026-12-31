@@ -43,14 +43,17 @@ final class DeliveryMessages {
             }
             case "DeliveryPickupStarted", "DeliveryPickupReached", "DeliveryCollected",
                  "DeliveryDropOffStarted", "DeliveryDropOffReached", "DeliveryRecipientVerified",
-                 "DeliveryCompleted", "DeliveryInterrupted" -> {
+                 "DeliveryCompleted", "DeliveryInterrupted", "DeliveryReturnRequired",
+                 "DeliveryReturnStarted", "DeliveryReturnReached", "DeliveryReturned", "DeliveryFailed" -> {
                 int first = switch (event.type()) {
                     case "DeliveryPickupStarted" -> 3;
                     case "DeliveryPickupReached", "DeliveryInterrupted" -> 4;
                     case "DeliveryCollected" -> 5;
-                    case "DeliveryDropOffStarted" -> 6;
+                    case "DeliveryDropOffStarted", "DeliveryFailed" -> 6;
                     case "DeliveryDropOffReached" -> 7;
-                    case "DeliveryRecipientVerified" -> 8;
+                    case "DeliveryRecipientVerified", "DeliveryReturnRequired" -> 8;
+                    case "DeliveryReturnReached" -> 10;
+                    case "DeliveryReturned" -> 11;
                     default -> 9;
                 };
                 if (version < first) throw invalid();
@@ -60,9 +63,15 @@ final class DeliveryMessages {
             case "DeliveryAttemptFailed" -> {
                 String operation = text(event.payload(), "operation");
                 var attempt = event.payload().path("attempt");
-                boolean pickup = "PICKUP".equals(operation);
-                if (!pickup && !"DROP_OFF".equals(operation) || version < (pickup ? 5 : 8)
-                        || !attempt.isIntegralNumber() || attempt.intValue() < 1 || attempt.intValue() > 2) {
+                int first = switch (operation) {
+                    case "PICKUP" -> 5;
+                    case "DROP_OFF" -> 8;
+                    case "RETURN" -> 11;
+                    default -> throw invalid();
+                };
+                // A return has no maximum.
+                if (version < first || !attempt.isIntegralNumber() || attempt.intValue() < 1
+                        || attempt.intValue() > 2 && !"RETURN".equals(operation)) {
                     throw invalid();
                 }
                 id(event, "driverId");

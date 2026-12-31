@@ -93,7 +93,8 @@ class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
     if (model.detailError != null ||
         (model.delivery?.status != DeliveryStatus.pickingUp &&
             model.delivery?.status != DeliveryStatus.inTransit &&
-            model.delivery?.status != DeliveryStatus.delivered)) {
+            model.delivery?.status != DeliveryStatus.delivered &&
+            model.delivery?.status != DeliveryStatus.failed)) {
       return;
     }
     ScaffoldMessenger.of(context)

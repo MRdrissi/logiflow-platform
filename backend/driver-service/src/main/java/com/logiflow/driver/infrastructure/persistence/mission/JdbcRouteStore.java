@@ -1,9 +1,11 @@
 package com.logiflow.driver.infrastructure.persistence.mission;
 
+import com.logiflow.driver.domain.model.mission.Mission;
 import com.logiflow.driver.domain.model.route.Route;
 import com.logiflow.driver.domain.model.route.RouteStop;
 import com.logiflow.driver.domain.model.route.StopType;
 import com.logiflow.driver.domain.repository.route.RouteStore;
+import com.logiflow.driver.domain.service.assignment.DeliveryJob;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -100,13 +103,21 @@ public class JdbcRouteStore implements RouteStore {
 
         StopType type = StopType.valueOf(resultSet.getString("STOP_TYPE"));
 
+        Mission.Stop place = switch (type) {
+            case PICKUP -> JdbcMissionStore.mapStop(resultSet, "PICKUP");
+            case DROP_OFF -> JdbcMissionStore.mapStop(resultSet, "DESTINATION");
+            case RETURN -> {
+                Instant from = JdbcMissionStore.instant(resultSet, "RETURN_REQUIRED_AT");
+                yield new Mission.Stop(JdbcMissionStore.mapAddress(resultSet, "RETURN"),
+                        new Mission.TimeWindow(from, DeliveryJob.endOfDay(from)));
+            }
+        };
         return new RouteStop(
                 resultSet.getInt("STOP_RANK"),
                 type,
                 UUID.fromString(resultSet.getString("DELIVERY_ID")),
                 resultSet.getString("DELIVERY_REFERENCE"),
-                JdbcMissionStore.mapStop(resultSet,
-                        type == StopType.PICKUP ? "PICKUP" : "DESTINATION"),
+                place,
                 resultSet.getBigDecimal("PARCEL_WEIGHT_KG"),
                 resultSet.getBigDecimal("PARCEL_VOLUME_M3"),
                 JdbcMissionStore.instant(resultSet, "ACKNOWLEDGED_AT") != null,

@@ -75,7 +75,8 @@ public final class DriverFixtures {
                             Instant.parse("2027-01-11T10:45:00Z"),
                             Instant.parse("2027-01-11T11:15:00Z"))),
             new Mission.Parcel("DOCUMENTS", new BigDecimal("0.5"), false),
-            Instant.parse("2027-01-10T12:01:00Z"), null, null, null, null, null, null, null, null, null, 0, null);
+            Instant.parse("2027-01-10T12:01:00Z"), null, null, null, null, null, null, null,
+            null, null, null, null, null, null, 0, null);
 
     public static final String MISSION_BODY = """
             {
@@ -127,6 +128,10 @@ public final class DriverFixtures {
               "dropOffRequestedAt": null,
               "dropOffStartedAt": null,
               "dropOffReachedAt": null,
+              "returnRequiredAt": null,
+              "returnRequestedAt": null,
+              "returnStartedAt": null,
+              "returnReachedAt": null,
               "completedAt": null,
               "removedAt": null,
               "failedAttempts": 0,
@@ -213,20 +218,23 @@ public final class DriverFixtures {
     ) {
         return new Mission(MISSION.deliveryId(), MISSION.reference(), status,
                 MISSION.route(), MISSION.pickup(), MISSION.destination(), MISSION.parcel(),
-                MISSION.assignedAt(), acknowledgedAt, null, null, null, null, null, null, null, removedAt, 0, null);
+                MISSION.assignedAt(), acknowledgedAt, null, null, null, null, null, null,
+                null, null, null, null, null, removedAt, 0, null);
     }
 
     public static Mission departing(Instant requestedAt) {
         return new Mission(MISSION.deliveryId(), MISSION.reference(), MissionStatus.ACKNOWLEDGED,
                 MISSION.route(), MISSION.pickup(), MISSION.destination(), MISSION.parcel(),
-                MISSION.assignedAt(), MISSION.assignedAt(), requestedAt, null, null, null, null, null, null, null, 0, null);
+                MISSION.assignedAt(), MISSION.assignedAt(), requestedAt, null, null, null, null, null,
+                null, null, null, null, null, null, 0, null);
     }
 
     public static Mission leavingForTheDropOff(Instant requestedAt) {
         Instant before = MISSION.assignedAt();
         return new Mission(MISSION.deliveryId(), MISSION.reference(), MissionStatus.ACKNOWLEDGED,
                 MISSION.route(), MISSION.pickup(), MISSION.destination(), MISSION.parcel(),
-                before, before, before, before, before, requestedAt, null, null, null, null, 0, null);
+                before, before, before, before, before, requestedAt, null, null,
+                null, null, null, null, null, null, 0, null);
     }
 
     // INC-014: Omar gives the parcel of MISSION to Sara.

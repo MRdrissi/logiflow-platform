@@ -11,7 +11,8 @@ public record DeliveryResumed(
         EventMetadata metadata,
         DeliveryAssignment previousAssignment,
         DeliveryAssignment assignment,
-        // At the recipient. A forecast: the agreed window does not change.
+        // At the recipient, or at the sender when the parcel goes back. A forecast: the agreed
+        // window does not change.
         Instant estimatedArrivalAt
 ) implements DeliveryEvent {
 

@@ -8,6 +8,11 @@ public enum ExecutionStep {
     COLLECTED,
     DROP_OFF_STARTED,
     DROP_OFF_REACHED,
-    RECIPIENT_VERIFIED
+    RECIPIENT_VERIFIED,
+    // The parcel goes back to its sender.
+    RETURN_REQUIRED,
+    RETURN_STARTED,
+    RETURN_REACHED,
+    RETURNED
 
 }

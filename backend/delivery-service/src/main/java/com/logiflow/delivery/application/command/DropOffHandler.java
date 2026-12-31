@@ -149,11 +149,14 @@ public class DropOffHandler {
 
     private DropOff load(String accountId, UUID deliveryId) {
 
-        Execution execution = deliveries.loadOrDelivered(accountId, deliveryId);
+        Execution execution = deliveries.loadOrClosed(accountId, deliveryId);
         DeliveryStatus status = execution.delivery().status();
 
         if (status != DeliveryStatus.IN_TRANSIT && status != DeliveryStatus.DELIVERED) {
             throw new InvalidDeliveryStateException("The driver does not have the parcel");
+        }
+        if (execution.delivery().returning()) {
+            throw new InvalidDeliveryStateException("The parcel must go back to its sender");
         }
 
         return new DropOff(execution.delivery(), execution.timeOf(DeliveryDropOffStarted.class),

@@ -36,6 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 
 import static com.logiflow.delivery.DeliveryFixtures.*;
@@ -385,7 +386,8 @@ abstract class DeliveryCqrsContract {
     // The events are appended directly: the commands of the driver come with the next tickets.
     private void execute(UUID id, DeliveryAssignment assignment, String... types) {
         for (String type : types) {
-            boolean system = type.equals("DeliveryInterrupted") || type.equals("DeliveryFailed");
+            boolean system = List.of("DeliveryInterrupted", "DeliveryReturnRequired",
+                    "DeliveryFailed").contains(type);
             var metadata = new EventMetadata(UUID.randomUUID(), id,
                     store.load(id).orElseThrow().version() + 1, EventMetadata.SCHEMA_VERSION, Instant.now(),
                     system ? "execution-service" : assignment.driverId().toString(), UUID.randomUUID());
@@ -424,16 +426,69 @@ abstract class DeliveryCqrsContract {
 
     @Test
     @Transactional
-    void anInterruptedThenFailedPickupKeepsItsStepsInTheHistory() throws Exception {
+    void aFailedPickupKeepsItsStepsInTheHistory() throws Exception {
         UUID id = UUID.fromString(createOrder().get("id").asString());
         var assignment = assign(id);
-        execute(id, assignment, "DeliveryPickupStarted", "DeliveryInterrupted", "DeliveryFailed");
+        execute(id, assignment, "DeliveryPickupStarted", "DeliveryPickupReached");
+        absent(id, assignment, DeliveryOperation.PICKUP);
+        execute(id, assignment, "DeliveryFailed");
         mvc.perform(get(BASE).with(client).param("tab", "HISTORY").param("statuses", "FAILED"))
                 .andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(get(BASE + "/" + id + "/history").with(client)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.events[0].status").value("FAILED"))
-                .andExpect(jsonPath("$.events[1].type").value("DeliveryInterrupted"))
+                .andExpect(jsonPath("$.events[1].type").value("DeliveryAttemptFailed"))
+                .andExpect(jsonPath("$.events[1].operation").value("PICKUP"))
                 .andExpect(jsonPath("$.events[1].status").value("PICKING_UP"));
+    }
+
+    @Test
+    @Transactional
+    void aReturnedParcelClosesTheDeliveryAsFailed() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id;
+        arriveAtTheDropOff(id);
+        var assignment = store.load(id).orElseThrow().assignment();
+        mvc.perform(get(path + "/return").with(driver)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_DELIVERY_STATE"));
+        execute(id, assignment, "DeliveryReturnRequired", "DeliveryReturnStarted");
+        mvc.perform(post(path + "/drop-off/confirmation").with(driver)).andExpect(status().isConflict());
+
+        contacts.save(new DriverContact(UUID.randomUUID(), 1, "Sara", "Amrani",
+                "+212600000005", "Dacia", "Dokker", "another-driver"));
+        mvc.perform(post(path + "/return/arrival").with(user("another-driver", "DRIVER")))
+                .andExpect(status().isNotFound());
+        String confirmation = path + "/return/confirmation";
+        for (var forbidden : new RequestPostProcessor[]{client, admin}) {
+            mvc.perform(get(path + "/return").with(forbidden)).andExpect(status().isForbidden());
+            mvc.perform(post(confirmation).with(forbidden).contentType("application/json")
+                    .content("{\"code\":\"777777\"}")).andExpect(status().isForbidden());
+        }
+        mvc.perform(post(path + "/return/arrival").with(driver)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_TRANSIT"))
+                .andExpect(jsonPath("$.requiredAt").isNotEmpty())
+                .andExpect(jsonPath("$.arrivedAt").isNotEmpty())
+                .andExpect(jsonPath("$.returnedAt").isEmpty())
+                .andExpect(jsonPath("$.code.length()").value(4));
+        jdbc.update("UPDATE ONE_TIME_CODES SET CODE_HASH = ? WHERE DELIVERY_ID = ? AND PURPOSE = 'RETURN'",
+                new BCryptPasswordEncoder().encode("777777"), id.toString());
+        // The code of the recipient does not work here.
+        mvc.perform(post(confirmation).with(driver).contentType("application/json")
+                        .content("{\"code\":\"654321\"}")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CODE_INVALID"));
+        var closed = body(mvc.perform(post(confirmation).with(driver).contentType("application/json")
+                        .content("{\"code\":\"777777\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.returnedAt").isNotEmpty())
+                .andExpect(jsonPath("$.code").isEmpty()));
+        assertEquals(closed, body(mvc.perform(get(path + "/return").with(driver))));
+
+        replay.rebuild();
+        mvc.perform(get(path).with(client)).andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.driver").doesNotExist());
+        mvc.perform(get(path + "/history").with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryFailed"))
+                .andExpect(jsonPath("$.events[1].type").value("DeliveryReturned"))
+                .andExpect(jsonPath("$.events[1].status").value("IN_TRANSIT"));
     }
 
     private void absent(UUID id, DeliveryAssignment assignment, DeliveryOperation operation) {
@@ -463,7 +518,9 @@ abstract class DeliveryCqrsContract {
                 .andExpect(jsonPath("$.events[0].type").value("DeliveryAttemptFailed"))
                 .andExpect(jsonPath("$.events[0].status").value("IN_TRANSIT"))
                 .andExpect(jsonPath("$.events[0].attempt").value(2))
+                .andExpect(jsonPath("$.events[0].operation").value("DROP_OFF"))
                 .andExpect(jsonPath("$.events[1].attempt").doesNotExist())
+                .andExpect(jsonPath("$.events[1].operation").doesNotExist())
                 .andExpect(jsonPath("$.events[3].attempt").value(1))
                 .andExpect(jsonPath("$.events[9].status").value("PICKING_UP"))
                 .andExpect(jsonPath("$.events[9].attempt").value(1));
@@ -510,6 +567,24 @@ abstract class DeliveryCqrsContract {
                     .andExpect(jsonPath("$.events[0].delayMinutes").value(Math.max(0, delay)))
                     .andExpect(jsonPath("$.events[1].delayMinutes").doesNotExist());
         }
+    }
+
+    // The parcel goes back to its sender: the window of the recipient no longer counts.
+    @Test
+    @Transactional
+    void aResumedReturnIsNeverLate() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        var assignment = assign(id);
+        execute(id, assignment, "DeliveryPickupStarted", "DeliveryPickupReached", "DeliveryCollected",
+                "DeliveryDropOffStarted", "DeliveryDropOffReached", "DeliveryReturnRequired", "DeliveryInterrupted");
+        var interrupted = store.load(id).orElseThrow();
+        Instant arrival = interrupted.destination().timeWindow().endAt().plusSeconds(3600);
+        store.append(interrupted.resume(new ResumeDelivery(UUID.randomUUID(), id, interrupted.version(), assignment,
+                new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID()), arrival), UUID.randomUUID(), Instant.now()));
+        mvc.perform(get(BASE + "/" + id + "/history").with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryResumed"))
+                .andExpect(jsonPath("$.events[0].estimatedArrivalAt").value(arrival.toString()))
+                .andExpect(jsonPath("$.events[0].delayMinutes").value(0));
     }
 
     @Test

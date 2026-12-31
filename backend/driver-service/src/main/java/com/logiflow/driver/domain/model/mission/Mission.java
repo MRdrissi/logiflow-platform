@@ -35,7 +35,12 @@ public record Mission(
         Instant dropOffRequestedAt,
         Instant dropOffStartedAt,
         Instant dropOffReachedAt,
-        // The handover to the recipient.
+        // The parcel can no longer be handed over: it must go back to its sender.
+        Instant returnRequiredAt,
+        Instant returnRequestedAt,
+        Instant returnStartedAt,
+        Instant returnReachedAt,
+        // The handover to the recipient, or the closure of a FAILED mission.
         Instant completedAt,
         Instant removedAt,
         // Of the current operation. After a failed one, no next attempt means that none is planned.
@@ -73,11 +78,15 @@ public record Mission(
         }
     }
 
-    // The elapsed time alone decides nothing: the driver must report the absence.
-    public static void requireWaited(Instant arrivedAt, Instant now) {
+    public static void requireArrived(Instant arrivedAt) {
         if (arrivedAt == null) {
             throw new DriverNotArrivedException();
         }
+    }
+
+    // The elapsed time alone decides nothing: the driver must report the absence.
+    public static void requireWaited(Instant arrivedAt, Instant now) {
+        requireArrived(arrivedAt);
         if (now.isBefore(arrivedAt.plus(WAIT))) {
             throw new WaitNotOverException();
         }

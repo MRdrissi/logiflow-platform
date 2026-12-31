@@ -6,13 +6,16 @@ enum DeliveryStatus {
   pickingUp('PICKING_UP', 'Picking up'),
   inTransit('IN_TRANSIT', 'In transit'),
   delivered('DELIVERED', 'Delivered'),
+
+  /// Closed by the system after a failed pickup or a returned parcel.
+  failed('FAILED', 'Failed'),
   cancelled('CANCELLED', 'Cancelled');
 
   const DeliveryStatus(this.code, this.label);
   final String code;
   final String label;
 
-  bool get isActive => this != delivered && this != cancelled;
+  bool get isActive => this != delivered && this != failed && this != cancelled;
 
   /// CLI-05. A driver can be contacted from the assignment.
   bool get hasDriver =>
@@ -207,7 +210,8 @@ class DeliveryEvent {
   final int? version;
   final DateTime? occurredAt;
 
-  /// Rank of a failed attempt, for the pickup or the drop-off.
+  /// For a failed attempt: PICKUP, DROP_OFF or RETURN, with its rank.
+  final String? operation;
   final int? attempt;
 
   DeliveryEvent.fromJson(Json json)
@@ -217,6 +221,7 @@ class DeliveryEvent {
           : _status(json['status'] as String),
       version = json['version'] as int?,
       occurredAt = _instant(json['occurredAt'] as String?),
+      operation = json['operation'] as String?,
       attempt = json['attempt'] as int?;
 }
 

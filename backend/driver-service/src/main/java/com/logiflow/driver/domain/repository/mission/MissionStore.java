@@ -28,4 +28,6 @@ public interface MissionStore {
     Departure requestPickup(UUID driverId, UUID deliveryId, Instant requestedAt);
 
     Departure requestDropOff(UUID driverId, UUID deliveryId, Instant requestedAt);
+
+    Departure requestReturn(UUID driverId, UUID deliveryId, Instant requestedAt);
 }

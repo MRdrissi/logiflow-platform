@@ -11,6 +11,8 @@ public enum MissionStatus {
     INCOMING,
     // The parcel was handed over to the recipient.
     COMPLETED,
+    // Closed by the system: the pickup failed, or the parcel was returned to its sender.
+    FAILED,
     // Cancelled by the client before the pickup.
     CANCELLED,
     // Given to another driver.

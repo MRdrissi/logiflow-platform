@@ -124,11 +124,16 @@ public class ReportIncidentHandler {
                 .orElseThrow(RouteNotFoundException::new);
 
         boolean onBoard = deliveries(route.parcelsOnBoard()).contains(deliveryId);
+        boolean returning = mission.returnRequiredAt() != null;
         switch (command.reason()) {
-            // Once the parcel is collected, the sender is no longer expected.
-            case SENDER_UNAVAILABLE ->
-                    Mission.requireWaited(onBoard ? null : mission.pickupReachedAt(), now);
-            case RECIPIENT_UNAVAILABLE -> Mission.requireWaited(mission.dropOffReachedAt(), now);
+            // Once the parcel is collected, the sender is expected only for its return.
+            case SENDER_UNAVAILABLE -> Mission.requireWaited(returning ? mission.returnReachedAt()
+                    : onBoard ? null : mission.pickupReachedAt(), now);
+            case RECIPIENT_UNAVAILABLE ->
+                    Mission.requireWaited(returning ? null : mission.dropOffReachedAt(), now);
+            // By the recipient, or by the sender for a return. There is nothing to wait for.
+            case PARCEL_REFUSED -> Mission.requireArrived(
+                    returning ? mission.returnReachedAt() : mission.dropOffReachedAt());
             default -> { }
         }
 

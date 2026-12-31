@@ -27,6 +27,11 @@ public record Transfer(
         Instant resumedAt
 ) {
 
+    // The parcel was received, but the delivery is still interrupted.
+    public boolean awaitsResumption() {
+        return receivedAt != null && resumedAt == null;
+    }
+
     public enum Role {
         SENDER,
         RECEIVER

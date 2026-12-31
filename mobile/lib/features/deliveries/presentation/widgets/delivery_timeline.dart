@@ -135,6 +135,11 @@ class _DeliveryTimelineState extends State<DeliveryTimeline> {
               event.type == 'DeliveryRecipientVerified' ||
               event.type == 'DeliveryAttemptFailed' ||
               event.type == 'DeliveryInterrupted' ||
+              event.type == 'DeliveryReturnRequired' ||
+              event.type == 'DeliveryReturnStarted' ||
+              event.type == 'DeliveryReturnReached' ||
+              event.type == 'DeliveryReturned' ||
+              event.type == 'DeliveryFailed' ||
               event.type == 'DeliveryCompleted' ||
               event.type == 'DeliveryCancelled',
         )
@@ -201,12 +206,31 @@ class _EventRow extends StatelessWidget {
         'Code verified',
         'Recipient code verified.',
       ),
+      // A return is tried until it succeeds.
+      'DeliveryAttemptFailed' when event.operation == 'RETURN' => (
+        'Return not completed',
+        'Attempt ${event.attempt ?? 1}.',
+      ),
       'DeliveryAttemptFailed' => (
         event.status == DeliveryStatus.pickingUp
             ? 'Sender unavailable'
             : 'Recipient unavailable',
         'Attempt ${event.attempt ?? 1} of 2.',
       ),
+      'DeliveryReturnRequired' => (
+        'Return planned',
+        'The parcel could not be handed over. It goes back to the sender.',
+      ),
+      'DeliveryReturnStarted' => (
+        'Returning',
+        'Driver on the way to the sender.',
+      ),
+      'DeliveryReturnReached' => (
+        'At return point',
+        'Driver arrived at the sender.',
+      ),
+      'DeliveryReturned' => ('Returned', 'Parcel given back to the sender.'),
+      'DeliveryFailed' => ('Failed', 'Delivery closed without a handover.'),
       'DeliveryInterrupted' => (
         'Interrupted',
         'Your driver had a problem. The delivery is on hold.',

@@ -15,8 +15,13 @@ import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
 import com.logiflow.delivery.domain.event.DeliveryResumed;
+import com.logiflow.delivery.domain.event.DeliveryReturnReached;
+import com.logiflow.delivery.domain.event.DeliveryReturnRequired;
+import com.logiflow.delivery.domain.event.DeliveryReturnStarted;
+import com.logiflow.delivery.domain.event.DeliveryReturned;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
+import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
@@ -72,9 +77,10 @@ public class DeliveryQueries {
     }
     public record Page(List<DeliveryView> content, int page, int size,
                        long totalElements, long totalPages) {}
-    // The attempt is present only for a failed one. The status tells the operation.
+    // The operation and the attempt are present only for a failed one.
     // The expected arrival and the delay in minutes, 0 when on time, come with a resumption.
     public record Step(String type, DeliveryStatus status, int version, Instant occurredAt,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) DeliveryOperation operation,
                        @JsonInclude(JsonInclude.Include.NON_NULL) Integer attempt,
                        @JsonInclude(JsonInclude.Include.NON_NULL) Instant estimatedArrivalAt,
                        @JsonInclude(JsonInclude.Include.NON_NULL) Integer delayMinutes) {}
@@ -114,7 +120,8 @@ public class DeliveryQueries {
                 case DeliveryAssigned.TYPE -> DeliveryStatus.SCHEDULED;
                 case DeliveryPickupStarted.TYPE, DeliveryPickupReached.TYPE -> DeliveryStatus.PICKING_UP;
                 case DeliveryCollected.TYPE, DeliveryDropOffStarted.TYPE, DeliveryDropOffReached.TYPE,
-                     DeliveryRecipientVerified.TYPE -> DeliveryStatus.IN_TRANSIT;
+                     DeliveryRecipientVerified.TYPE, DeliveryReturnRequired.TYPE, DeliveryReturnStarted.TYPE,
+                     DeliveryReturnReached.TYPE, DeliveryReturned.TYPE -> DeliveryStatus.IN_TRANSIT;
                 // They keep the status of the step before them.
                 case DeliveryReassigned.TYPE, DeliveryInterrupted.TYPE, DeliveryAttemptFailed.TYPE,
                      DeliveryResumed.TYPE ->
@@ -124,16 +131,21 @@ public class DeliveryQueries {
                 case DeliveryCancelled.TYPE -> DeliveryStatus.CANCELLED;
                 default -> throw new IllegalStateException("Unknown timeline event");
             };
-            // The attempts of the pickup and of the drop-off are counted apart.
-            Integer attempt = !DeliveryAttemptFailed.TYPE.equals(type) ? null
-                    : 1 + (int) steps.stream().filter(step -> step.attempt() != null
-                            && step.status() == status).count();
+            boolean returning = steps.stream().anyMatch(step -> DeliveryReturnRequired.TYPE.equals(step.type()));
+            // The attempts of each operation are counted apart.
+            DeliveryOperation operation = !DeliveryAttemptFailed.TYPE.equals(type) ? null
+                    : status == DeliveryStatus.PICKING_UP ? DeliveryOperation.PICKUP
+                    : returning ? DeliveryOperation.RETURN : DeliveryOperation.DROP_OFF;
+            Integer attempt = operation == null ? null
+                    : 1 + (int) steps.stream().filter(step -> step.operation() == operation).count();
             var estimated = row.getObject("ESTIMATED_ARRIVAL_AT", OffsetDateTime.class);
             Instant arrival = estimated == null ? null : estimated.toInstant();
-            Integer delay = arrival == null ? null : delayMinutes(arrival, JSON.readValue(
+            // The window agreed with the recipient does not concern a return.
+            Integer delay = arrival == null ? null : returning ? Integer.valueOf(0) : delayMinutes(arrival, JSON.readValue(
                     row.getString("DESTINATION_JSON"), DeliveryPoint.class).timeWindow().endAt());
             return steps.add(new Step(type, status, row.getInt("AGGREGATE_VERSION"),
-                    row.getObject("OCCURRED_AT", OffsetDateTime.class).toInstant(), attempt, arrival, delay));
+                    row.getObject("OCCURRED_AT", OffsetDateTime.class).toInstant(),
+                    operation, attempt, arrival, delay));
         }, args);
         if (steps.isEmpty()) {
             throw new DeliveryNotFoundException(id);

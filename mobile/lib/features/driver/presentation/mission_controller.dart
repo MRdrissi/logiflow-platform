@@ -34,7 +34,7 @@ class MissionController extends ChangeNotifier {
         _loading ||
         _acknowledging ||
         _mission?.isRemoved != false ||
-        _mission?.isCompleted != false) {
+        _mission?.isClosed != false) {
       return;
     }
     final generation = _generation;

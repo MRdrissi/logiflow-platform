@@ -121,6 +121,12 @@ public class JdbcMissionStore implements MissionStore {
         return request("DROP_OFF_REQUESTED_AT", driverId, deliveryId, requestedAt);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Departure requestReturn(UUID driverId, UUID deliveryId, Instant requestedAt) {
+        return request("RETURN_REQUESTED_AT", driverId, deliveryId, requestedAt);
+    }
+
     private Departure request(String column, UUID driverId, UUID deliveryId, Instant requestedAt) {
 
         Departure departure = jdbcTemplate.queryForObject(SELECT_READY.formatted(column),
@@ -157,6 +163,10 @@ public class JdbcMissionStore implements MissionStore {
                 instant(resultSet, "DROP_OFF_REQUESTED_AT"),
                 instant(resultSet, "DROP_OFF_STARTED_AT"),
                 instant(resultSet, "DROP_OFF_REACHED_AT"),
+                instant(resultSet, "RETURN_REQUIRED_AT"),
+                instant(resultSet, "RETURN_REQUESTED_AT"),
+                instant(resultSet, "RETURN_STARTED_AT"),
+                instant(resultSet, "RETURN_REACHED_AT"),
                 instant(resultSet, "COMPLETED_AT"),
                 instant(resultSet, "REMOVED_AT"),
                 resultSet.getInt("FAILED_ATTEMPTS"),
@@ -166,16 +176,20 @@ public class JdbcMissionStore implements MissionStore {
     // Both stops have the same columns, with their own prefix.
     static Mission.Stop mapStop(ResultSet resultSet, String prefix) throws SQLException {
         return new Mission.Stop(
-                new Mission.Address(
-                        resultSet.getString(prefix + "_STREET"),
-                        resultSet.getString(prefix + "_CITY"),
-                        resultSet.getString(prefix + "_POSTAL_CODE"),
-                        resultSet.getString(prefix + "_COUNTRY_CODE"),
-                        resultSet.getBigDecimal(prefix + "_LATITUDE"),
-                        resultSet.getBigDecimal(prefix + "_LONGITUDE")),
+                mapAddress(resultSet, prefix),
                 new Mission.TimeWindow(
                         instant(resultSet, prefix + "_START_AT"),
                         instant(resultSet, prefix + "_END_AT")));
+    }
+
+    static Mission.Address mapAddress(ResultSet resultSet, String prefix) throws SQLException {
+        return new Mission.Address(
+                resultSet.getString(prefix + "_STREET"),
+                resultSet.getString(prefix + "_CITY"),
+                resultSet.getString(prefix + "_POSTAL_CODE"),
+                resultSet.getString(prefix + "_COUNTRY_CODE"),
+                resultSet.getBigDecimal(prefix + "_LATITUDE"),
+                resultSet.getBigDecimal(prefix + "_LONGITUDE"));
     }
 
     static Instant instant(ResultSet resultSet, String column) throws SQLException {

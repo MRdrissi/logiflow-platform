@@ -14,14 +14,20 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 
-public record DeliveryJob(String reference, Stop pickup, Stop destination, Load parcel) {
+// The last field is the stop at the sender when the parcel goes back, null otherwise.
+public record DeliveryJob(String reference, Stop pickup, Stop destination, Load parcel, Stop returnTo) {
 
     public static final ZoneId ROUTE_ZONE = ZoneId.of("Africa/Casablanca");
+
+    public DeliveryJob(String reference, Stop pickup, Stop destination, Load parcel) {
+        this(reference, pickup, destination, parcel, null);
+    }
 
     public DeliveryJob {
         checkText(reference, 100);
         checkStop(pickup);
         checkStop(destination);
+        if (returnTo != null) checkStop(returnTo);
         if (parcel == null || pickup.timeWindow().startAt().isAfter(destination.timeWindow().endAt())) {
             throw new IllegalArgumentException("Invalid delivery job");
         }
@@ -37,12 +43,24 @@ public record DeliveryJob(String reference, Stop pickup, Stop destination, Load 
         return new DeliveryJob(reference,
                 new Stop(meetingPoint, new TimeWindow(now, later(window.endAt(), now))),
                 new Stop(destination.address(), new TimeWindow(window.startAt(), later(window.endAt(), now))),
-                parcel);
+                parcel, returnTo == null ? null : new Stop(returnTo.address(), new TimeWindow(
+                        returnTo.timeWindow().startAt(), later(returnTo.timeWindow().endAt(), endOfDay(now)))));
+    }
+
+    // The parcel can no longer be handed over: it goes back to its sender.
+    public DeliveryJob returned(Instant now) {
+        return new DeliveryJob(reference, pickup, destination, parcel,
+                new Stop(pickup.address(), new TimeWindow(now, endOfDay(now))));
+    }
+
+    public static Instant endOfDay(Instant at) {
+        return at.atZone(ROUTE_ZONE).toLocalDate().plusDays(1).atStartOfDay(ROUTE_ZONE).toInstant();
     }
 
     // Accepts a late arrival, counted from now when a window is already closed.
     public DeliveryJob lateBy(Duration delay, Instant now) {
-        return new DeliveryJob(reference, lateBy(pickup, delay, now), lateBy(destination, delay, now), parcel);
+        return new DeliveryJob(reference, lateBy(pickup, delay, now), lateBy(destination, delay, now), parcel,
+                returnTo == null ? null : lateBy(returnTo, delay, now));
     }
 
     private static Stop lateBy(Stop stop, Duration delay, Instant now) {
@@ -55,9 +73,10 @@ public record DeliveryJob(String reference, Stop pickup, Stop destination, Load 
         return a.isBefore(b) ? b : a;
     }
 
-    // The pickup, then the drop-off.
+    // The pickup, then the place where the parcel leaves the vehicle.
     public List<PlannedStop> stops(String mission) {
-        return List.of(stop(mission, StopType.PICKUP, pickup), stop(mission, StopType.DROP_OFF, destination));
+        return List.of(stop(mission, StopType.PICKUP, pickup), returnTo == null
+                ? stop(mission, StopType.DROP_OFF, destination) : stop(mission, StopType.RETURN, returnTo));
     }
 
     private PlannedStop stop(String mission, StopType type, Stop stop) {

@@ -3,15 +3,20 @@ package com.logiflow.delivery.domain.model.entities;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CollectParcel;
 import com.logiflow.delivery.domain.command.CompleteDelivery;
+import com.logiflow.delivery.domain.command.ConfirmReturn;
 import com.logiflow.delivery.domain.command.FailAttempt;
+import com.logiflow.delivery.domain.command.FailDelivery;
 import com.logiflow.delivery.domain.command.InterruptDelivery;
 import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.ReachPickup;
+import com.logiflow.delivery.domain.command.ReachReturn;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
+import com.logiflow.delivery.domain.command.RequireReturn;
 import com.logiflow.delivery.domain.command.ResumeDelivery;
 import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
+import com.logiflow.delivery.domain.command.StartReturn;
 import com.logiflow.delivery.domain.command.VerifyRecipient;
 import com.logiflow.delivery.domain.event.*;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
@@ -31,6 +36,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
 
+import static java.util.Map.entry;
 import static com.logiflow.delivery.DeliveryFixtures.*;
 import static com.logiflow.delivery.domain.model.enums.DeliveryStatus.*;
 import static java.util.UUID.randomUUID;
@@ -42,11 +48,16 @@ class DeliveryExecutionTest {
     private static final String SYSTEM = "execution-service";
     private static final Instant NOW = Instant.parse("2027-01-10T09:00:00Z");
 
-    private static final Map<String, BiFunction<EventMetadata, DeliveryAssignment, DeliveryEvent>> STEPS = Map.of(
-            "start", DeliveryPickupStarted::new, "reach", DeliveryPickupReached::new,
-            "collect", DeliveryCollected::new, "leave", DeliveryDropOffStarted::new,
-            "arrive", DeliveryDropOffReached::new, "verify", DeliveryRecipientVerified::new, "complete", DeliveryCompleted::new,
-            "interrupt", DeliveryInterrupted::new, "fail", DeliveryFailed::new);
+    private static final Map<String, BiFunction<EventMetadata, DeliveryAssignment, DeliveryEvent>> STEPS = Map.ofEntries(
+            entry("start", DeliveryPickupStarted::new), entry("reach", DeliveryPickupReached::new),
+            entry("collect", DeliveryCollected::new), entry("leave", DeliveryDropOffStarted::new),
+            entry("arrive", DeliveryDropOffReached::new), entry("verify", DeliveryRecipientVerified::new),
+            entry("complete", DeliveryCompleted::new), entry("interrupt", DeliveryInterrupted::new),
+            entry("require", DeliveryReturnRequired::new), entry("leaveBack", DeliveryReturnStarted::new),
+            entry("arriveBack", DeliveryReturnReached::new), entry("giveBack", DeliveryReturned::new),
+            entry("fail", DeliveryFailed::new));
+
+    private static final String[] REFUSED = {"start", "reach", "collect", "leave", "arrive", "require"};
 
     private final UUID id = randomUUID();
     private final DeliveryAssignment assignment = new DeliveryAssignment(randomUUID(), randomUUID());
@@ -57,7 +68,7 @@ class DeliveryExecutionTest {
     }
 
     private DeliveryEvent event(String step, int version) {
-        boolean system = step.equals("interrupt") || step.equals("fail");
+        boolean system = Set.of("interrupt", "require", "fail").contains(step);
         String actor = system ? SYSTEM : assignment.driverId().toString();
         return STEPS.get(step).apply(metadata(version, actor), assignment);
     }
@@ -98,18 +109,25 @@ class DeliveryExecutionTest {
     @Test
     void everyOtherTransitionIsRefused() {
         Map<List<String>, Set<String>> accepted = new HashMap<>(Map.of(
-                List.of("start"), Set.of("reach", "interrupt", "fail"),
-                List.of("start", "reach"), Set.of("collect", "interrupt", "fail"),
+                List.of("start"), Set.of("reach", "interrupt"),
+                List.of("start", "reach"), Set.of("collect", "interrupt"),
                 List.of("start", "reach", "collect"), Set.of("leave", "interrupt"),
                 List.of("start", "reach", "collect", "leave"), Set.of("arrive", "interrupt"),
-                List.of("start", "reach", "collect", "leave", "arrive"), Set.of("verify", "interrupt"),
+                List.of("start", "reach", "collect", "leave", "arrive"), Set.of("verify", "interrupt", "require"),
                 List.of("start", "reach", "collect", "leave", "arrive", "verify"),
-                Set.of("complete", "interrupt"),
+                Set.of("complete", "interrupt", "require"),
                 List.of("start", "reach", "collect", "leave", "arrive", "verify", "complete"), Set.of(),
-                List.of("start", "interrupt"), Set.of("fail"),
-                List.of("start", "reach", "collect", "interrupt"), Set.of(),
-                List.of("start", "fail"), Set.of()));
+                List.of("start", "interrupt"), Set.of(),
+                List.of("start", "reach", "collect", "interrupt"), Set.of()));
         accepted.put(List.of(), Set.of("start"));
+        List<String> returned = new ArrayList<>(List.of(REFUSED));
+        accepted.put(List.copyOf(returned), Set.of("leaveBack", "interrupt"));
+        returned.add("leaveBack");
+        accepted.put(List.copyOf(returned), Set.of("arriveBack", "interrupt"));
+        returned.add("arriveBack");
+        accepted.put(List.copyOf(returned), Set.of("giveBack", "interrupt"));
+        returned.addAll(List.of("giveBack", "fail"));
+        accepted.put(List.copyOf(returned), Set.of());
 
         accepted.forEach((past, allowed) -> {
             Delivery delivery = after(past.toArray(String[]::new));
@@ -159,6 +177,24 @@ class DeliveryExecutionTest {
                 randomUUID(), id, 7, receiver, assignment, arrival), randomUUID(), NOW));
         assertThrows(IllegalArgumentException.class, () -> stopped.apply(new DeliveryResumed(
                 metadata(8, receiver.driverId().toString()), assignment, receiver, arrival)));
+    }
+
+    @Test
+    void aReturnInterruptedByABreakdownResumesTowardsTheSender() {
+        var receiver = new DeliveryAssignment(randomUUID(), randomUUID());
+        for (Delivery stopped : List.of(then(after(REFUSED), "interrupt"),
+                then(after(REFUSED), "leaveBack", "arriveBack", "interrupt"))) {
+            int version = stopped.version();
+            Delivery resumed = stopped.apply(stopped.resume(new ResumeDelivery(randomUUID(), id, version,
+                    assignment, receiver, NOW), randomUUID(), NOW));
+            assertTrue(resumed.returning());
+            assertThrows(InvalidDeliveryStateException.class, () -> resumed.startDropOff(
+                    new StartDropOff(randomUUID(), id, version + 1, receiver), randomUUID(), NOW));
+            assertThrows(InvalidDeliveryStateException.class, () -> resumed.startReturn(
+                    new StartReturn(randomUUID(), id, version + 1, assignment), randomUUID(), NOW));
+            assertEquals(receiver, resumed.startReturn(
+                    new StartReturn(randomUUID(), id, version + 1, receiver), randomUUID(), NOW).assignment());
+        }
     }
 
     @Test
@@ -267,6 +303,8 @@ class DeliveryExecutionTest {
     void aStepOutOfOrderIsAStateErrorEvenWithAPlausibleVersion() {
         Delivery delivered = after("start", "reach", "collect", "leave", "arrive", "verify", "complete");
         for (String step : STEPS.keySet()) {
+            // Never before version 11.
+            if (step.equals("giveBack")) continue;
             assertThrows(InvalidDeliveryStateException.class, () -> delivered.apply(event(step, 10)), step);
         }
     }
@@ -282,17 +320,92 @@ class DeliveryExecutionTest {
 
     @Test
     void aCollectedParcelCannotFailBeforeItsReturn() {
-        assertEquals(FAILED, after("start", "reach", "fail").status());
-        assertNull(after("start", "fail").assignment());
-        assertThrows(InvalidDeliveryStateException.class, () -> after("start", "reach", "collect", "fail"));
+        for (Delivery delivery : List.of(after("start", "reach", "collect"), after(REFUSED),
+                then(after(REFUSED), "leaveBack", "arriveBack"))) {
+            assertThrows(InvalidDeliveryStateException.class, () -> delivery.fail(
+                    new FailDelivery(randomUUID(), id, delivery.version(), assignment), randomUUID(), NOW));
+            assertThrows(InvalidDeliveryStateException.class, () -> then(delivery, "fail"));
+        }
+        Delivery returned = then(after(REFUSED), "leaveBack", "arriveBack", "giveBack");
+        assertEquals(IN_TRANSIT, returned.status());
+        Delivery failed = returned.apply(returned.fail(
+                new FailDelivery(randomUUID(), id, returned.version(), assignment), randomUUID(), NOW));
+        assertEquals(FAILED, failed.status());
+        assertNull(failed.assignment());
+    }
+
+    // Two attempts at the drop-off, then the sender is absent too.
+    @Test
+    void aReturnFollowsAFailedDropOffAndIsTriedUntilItSucceeds() {
+        Delivery collected = after("start", "reach", "collect");
+        assertThrows(InvalidDeliveryStateException.class, () -> collected.requireReturn(
+                new RequireReturn(randomUUID(), id, 5, assignment), randomUUID(), NOW));
+        Delivery exhausted = collected;
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            exhausted = absent(then(exhausted, "leave", "arrive"), DeliveryOperation.DROP_OFF);
+        }
+        var required = exhausted.requireReturn(
+                new RequireReturn(randomUUID(), id, exhausted.version(), assignment), randomUUID(), NOW);
+        assertEquals(SYSTEM, required.metadata().actorId());
+        Delivery returning = exhausted.apply(required);
+        assertTrue(returning.returning());
+        assertEquals(assignment, returning.assignment());
+        assertEquals(0, returning.failedAttempts());
+        assertThrows(InvalidDeliveryStateException.class, () -> then(returning, "leave"));
+        assertThrows(InvalidDeliveryStateException.class, () -> returning.startReturn(new StartReturn(
+                randomUUID(), id, returning.version(), reassignment(returning).assignment()), randomUUID(), NOW));
+
+        Delivery back = returning;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            back = back.apply(back.startReturn(new StartReturn(
+                    randomUUID(), id, back.version(), assignment), randomUUID(), NOW));
+            back = back.apply(back.reachReturn(new ReachReturn(
+                    randomUUID(), id, back.version(), assignment.driverId()), randomUUID(), NOW));
+            if (attempt < 3) back = absent(back, DeliveryOperation.RETURN);
+        }
+        assertEquals(2, back.failedAttempts());
+        Delivery atSender = back;
+        assertThrows(InvalidDeliveryStateException.class, () -> atSender.confirmReturn(new ConfirmReturn(
+                randomUUID(), id, atSender.version(), randomUUID()), randomUUID(), NOW));
+        var returned = atSender.confirmReturn(new ConfirmReturn(
+                randomUUID(), id, atSender.version(), assignment.driverId()), randomUUID(), NOW);
+        assertEquals(assignment.driverId().toString(), returned.metadata().actorId());
+        assertEquals(FAILED, then(atSender.apply(returned), "fail").status());
+    }
+
+    @Test
+    void aBreakdownStillHoldsWhenTheReturnIsRequired() {
+        Delivery interrupted = then(absent(after("start", "reach", "collect", "leave", "arrive"),
+                DeliveryOperation.DROP_OFF), "interrupt", "require");
+        assertTrue(interrupted.interrupted());
+        assertTrue(interrupted.returning());
+        assertThrows(InvalidDeliveryStateException.class, () -> then(interrupted, "leaveBack"));
+    }
+
+    @Test
+    void onlyAFailedPickupIsClosedBeforeTheCollection() {
+        for (Delivery delivery : List.of(after(), after("start"), after("start", "reach"))) {
+            assertThrows(InvalidDeliveryStateException.class, () -> delivery.fail(
+                    new FailDelivery(randomUUID(), id, delivery.version(), assignment), randomUUID(), NOW));
+        }
+        Delivery failed = then(absent(after("start", "reach"), DeliveryOperation.PICKUP), "fail");
+        assertEquals(FAILED, failed.status());
+        assertNull(failed.assignment());
+        assertThrows(InvalidDeliveryStateException.class, () -> failed.cancel(
+                new CancelDelivery(randomUUID(), id, OWNER, failed.version(), CANCELLATION), randomUUID(), NOW));
+        assertThrows(InvalidDeliveryStateException.class,
+                () -> failed.reassign(reassignment(failed), randomUUID(), NOW));
     }
 
     @Test
     void theDriverCannotForceAnInterruptionOrAFailure() {
         Delivery started = after("start");
         String driver = assignment.driverId().toString();
+        Delivery absent = absent(after("start", "reach"), DeliveryOperation.PICKUP);
         assertThrows(IllegalArgumentException.class,
-                () -> started.apply(new DeliveryFailed(metadata(4, driver), assignment)));
+                () -> absent.apply(new DeliveryFailed(metadata(6, driver), assignment)));
+        assertThrows(IllegalArgumentException.class, () -> after("start", "reach", "collect", "leave", "arrive")
+                .apply(new DeliveryReturnRequired(metadata(8, driver), assignment)));
         assertThrows(IllegalArgumentException.class,
                 () -> started.apply(new DeliveryInterrupted(metadata(4, driver), assignment)));
         assertThrows(IllegalArgumentException.class,
@@ -309,7 +422,7 @@ class DeliveryExecutionTest {
     @Test
     void theClientCannotCancelOnceStarted() {
         for (String[] steps : new String[][]{{"start"}, {"start", "reach", "collect"},
-                {"start", "interrupt"}, {"start", "reach", "collect", "interrupt"}, {"start", "fail"}}) {
+                {"start", "interrupt"}, {"start", "reach", "collect", "interrupt"}, REFUSED}) {
             Delivery delivery = after(steps);
             var cancel = new CancelDelivery(randomUUID(), id, OWNER, delivery.version(), CANCELLATION);
             assertThrows(InvalidDeliveryStateException.class, () -> delivery.cancel(cancel, randomUUID(), NOW));
@@ -419,7 +532,7 @@ class DeliveryExecutionTest {
     @Test
     void theAssignmentCannotChangeAfterTheCollectionOrTheEnd() {
         for (String[] steps : new String[][]{{"start", "reach", "collect"},
-                {"start", "reach", "collect", "interrupt"}, {"start", "fail"}}) {
+                {"start", "reach", "collect", "interrupt"}, REFUSED}) {
             Delivery delivery = after(steps);
             assertThrows(InvalidDeliveryStateException.class,
                     () -> delivery.reassign(reassignment(delivery), randomUUID(), NOW));

@@ -73,6 +73,15 @@ class RoutePlannerTest {
     }
 
     @Test
+    void aReturnTakesThePlaceOnTheWay() {
+        // The driver goes on towards 28 and passes the sender, at 20, on the way.
+        var others = job("B", 12, 28, 0, 600, "1", "1");
+        var plan = RoutePlanner.insert(DEPOT, others,
+                List.of(stop("A", StopType.RETURN, 20, 0, 900, "1", "1")), TRAVEL, NINE);
+        assertEquals("+B -A -B", order(plan));
+    }
+
+    @Test
     void weightAndVolumeAreCheckedBetweenStops() {
         var first = job("A", 10, 30, 0, 600, "200", "1");
         // Each parcel fits alone, so they are carried one after the other.

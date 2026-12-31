@@ -6,8 +6,8 @@ import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 
 import java.util.Objects;
 
-// The sender or the recipient was absent. The delivery stays open and the driver keeps
-// any collected parcel.
+// The sender or the recipient was absent, or the sender did not take the parcel back.
+// The delivery stays open and the driver keeps any collected parcel.
 public record DeliveryAttemptFailed(
         EventMetadata metadata,
         DeliveryAssignment assignment,
@@ -17,12 +17,14 @@ public record DeliveryAttemptFailed(
 ) implements DeliveryExecutionEvent {
 
     public static final String TYPE = "DeliveryAttemptFailed";
+    // A return has no maximum: the parcel must be given back.
     public static final int MAX_ATTEMPTS = 2;
 
     public DeliveryAttemptFailed {
         DeliveryExecutionEvent.validate(metadata, assignment, 5);
         Objects.requireNonNull(operation, "operation");
-        if (attempt < 1 || attempt > MAX_ATTEMPTS) {
+        if (attempt < 1
+                || attempt > MAX_ATTEMPTS && operation != DeliveryOperation.RETURN) {
             throw new IllegalArgumentException("Unexpected attempt number");
         }
     }

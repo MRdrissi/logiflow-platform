@@ -33,13 +33,19 @@ test("labels statuses as in the contract", () => {
     );
     const failed = { type: "DeliveryAttemptFailed", attempt: 2 };
     assert.equal(
-        deliveryEventLabel({ ...failed, status: "PICKING_UP" }),
+        deliveryEventLabel({ ...failed, operation: "PICKUP" }),
         "Sender unavailable (attempt 2 of 2)"
     );
     assert.equal(
-        deliveryEventLabel({ ...failed, status: "IN_TRANSIT" }),
+        deliveryEventLabel({ ...failed, operation: "DROP_OFF" }),
         "Recipient unavailable (attempt 2 of 2)"
     );
+    assert.equal(
+        deliveryEventLabel({ ...failed, operation: "RETURN" }),
+        "Return not completed (attempt 2)"
+    );
+    assert.equal(deliveryStatusLabel("FAILED"), "Failed");
+    assert.equal(deliveryEventLabel({ type: "DeliveryReturned" }), "Parcel returned to sender");
     assert.equal(deliveryStatusLabel("PICKING_UP"), "Picking up");
     assert.equal(
         deliveryEventLabel({ type: "DeliveryPickupStarted" }),

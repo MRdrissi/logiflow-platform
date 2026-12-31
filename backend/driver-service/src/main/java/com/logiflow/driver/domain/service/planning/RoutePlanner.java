@@ -85,7 +85,7 @@ public final class RoutePlanner {
         return insert(depot, stops, added, travel, now, BEST);
     }
 
-    // The stops to do again: the pickup with its drop-off, or the drop-off alone.
+    // The stops to do again: the pickup with its drop-off, the drop-off alone or the return.
     public static Plan reschedule(
             Position depot, List<PlannedStop> stops, List<PlannedStop> retried, Travel travel, Instant now
     ) {

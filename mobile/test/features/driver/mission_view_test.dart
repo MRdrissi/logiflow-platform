@@ -234,6 +234,17 @@ void main() {
     expect(gateway.requests, hasLength(reads));
   });
 
+  testWidgets('A failed mission is closed and has no action', (tester) async {
+    await openMission(tester);
+    await tap(tester, find.text('Acknowledge'));
+    gateway.failMission(id);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Closed '), findsOneWidget);
+    expect(find.text('Failed'), findsOneWidget);
+    expect(find.textContaining('Report an incident'), findsNothing);
+  });
+
   testWidgets('A mission removed while it is open updates the view', (
     tester,
   ) async {

@@ -31,7 +31,9 @@ import java.util.UUID;
 
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 
 // The sender or the recipient is absent: ten minutes, two attempts, on the same day.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
@@ -43,21 +45,6 @@ class AbsenceIT extends DeliveryScenario {
 
     private static final Instant ABSENT = Instant.parse("2027-01-11T11:10:00Z");
     private static final Instant NEXT = ABSENT.plus(Duration.ofMinutes(30));
-
-    // The driver reports, then the delivery service answers with the failed attempt.
-    private Incident absent(Map<String, Object> assignment, String operation, int attempt, int version, Instant at) {
-        UUID key = randomUUID();
-        new ReportIncidentHandler(drivers, missions, routes, incidents, mock(IncidentEvents.class), activity,
-                transactions, Clock.fixed(at, ZoneOffset.UTC)).handle(omar.toString(),
-                new ReportIncident(key, IncidentScope.DELIVERY, "PICKUP".equals(operation)
-                        ? IncidentReason.SENDER_UNAVAILABLE : IncidentReason.RECIPIENT_UNAVAILABLE,
-                        null, delivery, null));
-        var body = new HashMap<>(assignment);
-        body.put("operation", operation);
-        body.put("attempt", attempt);
-        handle(delivery, "DeliveryAttemptFailed", version, body, at);
-        return incidents.find(key).orElseThrow();
-    }
 
     private void startDropOff(Instant at) {
         new StartDropOffHandler(drivers, missions, routes, transfers, activity, missionEvents, transactions,

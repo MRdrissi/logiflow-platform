@@ -225,6 +225,11 @@ test("parses a scheduled delivery and its assignment history", () => {
         deliveryId: requested.id,
         events: [
             ["DeliveryCompleted", "DELIVERED"],
+            ["DeliveryFailed", "FAILED"],
+            ["DeliveryReturned", "IN_TRANSIT"],
+            ["DeliveryReturnReached", "IN_TRANSIT"],
+            ["DeliveryReturnStarted", "IN_TRANSIT"],
+            ["DeliveryReturnRequired", "IN_TRANSIT"],
             ["DeliveryRecipientVerified", "IN_TRANSIT"],
             ["DeliveryDropOffReached", "IN_TRANSIT"],
             ["DeliveryDropOffStarted", "IN_TRANSIT"],
@@ -236,7 +241,7 @@ test("parses a scheduled delivery and its assignment history", () => {
             ["DeliveryReassigned", "SCHEDULED"],
             ["DeliveryAssigned", "SCHEDULED"],
         ].map(([type, status], index) => ({
-            type, status, version: 12 - index,
+            type, status, version: 17 - index,
             occurredAt: requested.updatedAt,
         })),
     };
@@ -244,14 +249,16 @@ test("parses a scheduled delivery and its assignment history", () => {
 
     const failed = {
         type: "DeliveryAttemptFailed", status: "IN_TRANSIT", version: 8,
-        occurredAt: requested.updatedAt, attempt: 1,
+        occurredAt: requested.updatedAt, operation: "RETURN", attempt: 1,
     };
     const history = { deliveryId: requested.id, events: [failed] };
     assert.deepEqual(parseDeliveryHistory(history), history);
-    assert.equal(
-        parseDeliveryHistory({ ...history, events: [{ ...failed, attempt: undefined }] }),
-        null
-    );
+    for (const missing of ["operation", "attempt"]) {
+        assert.equal(
+            parseDeliveryHistory({ ...history, events: [{ ...failed, [missing]: undefined }] }),
+            null
+        );
+    }
 
     const resumed = {
         type: "DeliveryResumed", status: "IN_TRANSIT", version: 7,

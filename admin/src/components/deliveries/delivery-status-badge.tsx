@@ -12,6 +12,7 @@ const statusStyles: Record<DeliveryStatus, string> = {
     PICKING_UP: "border-primary bg-primary text-white",
     IN_TRANSIT: "border-primary bg-primary text-white",
     DELIVERED: "border-border bg-background text-foreground",
+    FAILED: "border-error bg-background text-error",
     CANCELLED: "border-border bg-background text-muted",
 };
 

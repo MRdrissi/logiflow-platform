@@ -182,6 +182,7 @@ void main() {
           'PICKING_UP',
           'IN_TRANSIT',
           'DELIVERED',
+          'FAILED',
           'CANCELLED',
         ],
         'search': ['Salé + A&B'],

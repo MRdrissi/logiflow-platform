@@ -80,9 +80,33 @@ Update the administration and both services together, as for SDA-195: each servi
 
 `AbsenceIT` plays both operations against Oracle, inside `driver-service`.
 
+## ST-04-03-04 — Failure and return (SDA-197)
+
+```text
+Not collected: second absence → DeliveryAttemptsExhausted → DeliveryFailed, by the system
+On board: second absence, or refusal → DeliveryReturnRequired → return stop in the route
+  → departure → arrival (SMS to the sender) → code → DeliveryReturned + DeliveryFailed
+```
+
+The rules are in the [driver contract](../../contracts/driver-service/v1.md#623-closure-and-return--drv-06), the return routes in the [delivery contract](../../contracts/delivery-service/v2.md#69-return-to-the-sender--drv-06).
+
+| Choice | Reason |
+| --- | --- |
+| The parcel goes back to its sender, at the pickup address | Open question of the SFD, decided with the product owner. The sender is known, a depot would need its own reception. |
+| The return is a stop of the route, without an immediate U-turn | The driver has other parcels. The stop is placed on the way. |
+| The proof is an SMS code of the sender | Same proof as the pickup and the drop-off. A driver alone cannot close the delivery. |
+| `driver-service` says that no attempt is left, `delivery-service` closes | Only the route knows whether another attempt fits in the day. Only the delivery records its status. |
+| A refusal has no second attempt | The recipient has answered. |
+| The return has no last attempt | The parcel must not be lost. After two failures, or on the next day, the administration is alerted. |
+| The return keeps its own address | After a transfer, the pickup of the new mission is the meeting point, not the sender. |
+| No other driver is sought between the last failed attempt and the decision to return | The new driver would get a drop-off instead of a return. |
+
+`delivery-service` has migration V15 (return codes) and `driver-service` migration V19 (return steps and address, `FAILED` missions, `RETURN` stops). Update the administration, Flutter and both services together.
+
+`ReturnIT` plays INC-018 against Oracle inside `driver-service`, `ReturnTransferIT` a return combined with a breakdown and a transfer, and `DropOffHandlerIT` the code of the sender inside `delivery-service`.
+
 ### Left for the next tickets
 
-- Confirm the transfer and update both loads: SDA-200. Resume the delivery and tell the client about the delay: SDA-201. Until then, a parcel on board stays interrupted.
-- Play the breakdown and the absences through the Gateway with both services: SDA-198.
-- Close a delivery as `Failed` and return the parcel: SDA-197. Until then, a delivery without another attempt stays open, and a breakdown reported for the route does not list it.
+- Play the breakdown, the absences and the return through the Gateway with both services: SDA-198.
+- Decide what follows `PARCEL_NOT_COMPLIANT` and `HANDOVER_FAILED`: they are recorded and change nothing yet.
 - Screens: SDA-212 for the driver, SDA-220 for the administrator.

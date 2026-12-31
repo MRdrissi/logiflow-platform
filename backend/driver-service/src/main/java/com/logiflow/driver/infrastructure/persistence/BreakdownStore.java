@@ -90,9 +90,12 @@ public class BreakdownStore {
                         rs.getBigDecimal(2), rs.getBigDecimal(3)), breakdown.incident().toString());
         if (!known.isEmpty()) return known.get(0);
         return jdbc.queryForObject("""
-                SELECT CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_STREET ELSE m.DESTINATION_STREET END,
-                    CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LATITUDE ELSE m.DESTINATION_LATITUDE END,
-                    CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LONGITUDE ELSE m.DESTINATION_LONGITUDE END
+                SELECT CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_STREET WHEN 'RETURN' THEN m.RETURN_STREET
+                        ELSE m.DESTINATION_STREET END,
+                    CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LATITUDE WHEN 'RETURN' THEN m.RETURN_LATITUDE
+                        ELSE m.DESTINATION_LATITUDE END,
+                    CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LONGITUDE WHEN 'RETURN' THEN m.RETURN_LONGITUDE
+                        ELSE m.DESTINATION_LONGITUDE END
                 FROM ROUTE_STOPS s JOIN MISSIONS m ON m.MISSION_ID = s.MISSION_ID
                 WHERE s.ROUTE_REFERENCE = ? AND s.COMPLETED_AT IS NOT NULL
                 ORDER BY s.STOP_RANK DESC
@@ -112,6 +115,11 @@ public class BreakdownStore {
         if (opened == 1) {
             addStep(breakdown.incident(), IncidentStepType.TRANSFER_OPENED, delivery, null, at);
         }
+    }
+
+    boolean hasTransfer(UUID from) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM TRANSFERS WHERE FROM_MISSION_ID = ?",
+                Integer.class, from.toString()) > 0;
     }
 
     void assignTransfer(UUID from, UUID to, UUID delivery, UUID driver, Instant at) {
@@ -165,17 +173,27 @@ public class BreakdownStore {
                 "SELECT INCIDENT_ID FROM TRANSFERS WHERE FROM_MISSION_ID = ?", String.class, from.toString()));
     }
 
-    // The absence reported for this mission. The next attempt is null when none is planned.
-    void addAttempt(UUID mission, UUID delivery, int attempt, Instant next, Instant at) {
-        jdbc.query("""
+    // The next attempt is null when none is planned.
+    void addAttempt(UUID delivery, int attempt, Instant next, Instant at) {
+        lastFailure(delivery).ifPresent(incident -> addStep(incident,
+                next == null ? IncidentStepType.ATTEMPTS_EXHAUSTED : IncidentStepType.ATTEMPT_RESCHEDULED,
+                delivery, null, attempt, next, at));
+    }
+
+    // The consequence of the last absence or refusal, even if another driver reported it.
+    void addOutcome(UUID delivery, IncidentStepType type, Instant at) {
+        lastFailure(delivery).ifPresent(incident -> addStep(incident, type, delivery, null, at));
+    }
+
+    private Optional<UUID> lastFailure(UUID delivery) {
+        return jdbc.query("""
                 SELECT i.INCIDENT_ID FROM INCIDENTS i
                 JOIN INCIDENT_OPERATIONS o ON o.INCIDENT_ID = i.INCIDENT_ID
-                WHERE o.MISSION_ID = ? AND i.REASON IN ('SENDER_UNAVAILABLE', 'RECIPIENT_UNAVAILABLE')
+                JOIN MISSIONS m ON m.MISSION_ID = o.MISSION_ID
+                WHERE m.DELIVERY_ID = ? AND i.REASON IN ('SENDER_UNAVAILABLE', 'RECIPIENT_UNAVAILABLE', 'PARCEL_REFUSED')
                 ORDER BY i.REPORTED_AT DESC, i.INCIDENT_ID
                 FETCH FIRST 1 ROW ONLY
-                """, (rs, n) -> UUID.fromString(rs.getString(1)), mission.toString()).stream().findFirst()
-                .ifPresent(incident -> addStep(incident, next == null ? IncidentStepType.ATTEMPTS_EXHAUSTED
-                        : IncidentStepType.ATTEMPT_RESCHEDULED, delivery, null, attempt, next, at));
+                """, (rs, n) -> UUID.fromString(rs.getString(1)), delivery.toString()).stream().findFirst();
     }
 
     void addStep(UUID incident, IncidentStepType type, UUID delivery, UUID driver, Instant at) {

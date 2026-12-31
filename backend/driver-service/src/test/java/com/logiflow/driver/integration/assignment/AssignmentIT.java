@@ -92,7 +92,7 @@ class AssignmentIT {
                 INSERT INTO DEPOTS (CODE, NAME, CITY, LATITUDE, LONGITUDE)
                 VALUES (?, 'Test depot', ?, 34.0209, -6.8416)
                 """, city, city);
-        handler = new DeliveryAssignmentHandler(assignments, proposer(NOW), activity,
+        handler = new DeliveryAssignmentHandler(assignments, proposer(NOW), activity, events,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

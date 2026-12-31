@@ -68,7 +68,8 @@ class MissionIT {
 
         Mission expected = new Mission(delivery, MISSION.reference(), MISSION.status(),
                 MISSION.route(), MISSION.pickup(), MISSION.destination(), MISSION.parcel(),
-                MISSION.assignedAt(), null, null, null, null, null, null, null, null, null, 0, null);
+                MISSION.assignedAt(), null, null, null, null, null, null, null,
+                null, null, null, null, null, null, 0, null);
 
         assertEquals(expected, missions.find(youssef, delivery).orElseThrow());
         assertEquals(List.of(expected), missions.findCurrent(youssef, ROUTE_DATE));
