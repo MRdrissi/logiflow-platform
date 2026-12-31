@@ -138,7 +138,8 @@ class TransferControllerTest {
                     },
                     "openedAt": "2027-01-11T10:21:00Z",
                     "handedOverAt": null,
-                    "receivedAt": null
+                    "receivedAt": null,
+                    "resumedAt": null
                   }
                 ]
                 """, JsonCompareMode.STRICT));
