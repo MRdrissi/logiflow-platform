@@ -10,6 +10,7 @@ import 'package:mobile/features/driver/data/driver_repository.dart';
 import 'package:mobile/features/driver/domain/driver.dart';
 import 'package:mobile/features/driver/domain/driver_route.dart';
 import 'package:mobile/features/driver/domain/mission.dart';
+import 'package:mobile/features/driver/presentation/driver_labels.dart';
 
 import 'driver_fixtures.dart' as fixtures;
 import 'simulated_driver_gateway.dart';
@@ -130,6 +131,33 @@ void main() {
     expect(mission.parcel.category, ParcelCategory.documents);
     expect(mission.parcel.weightKg, 0.5);
     expect(mission.parcel.fragile, isFalse);
+  });
+
+  test('Reads a past mission and a past route with the cities only', () {
+    Json cityOnly(Json point) => {
+      ...point,
+      'address': {
+        ...point['address'] as Json,
+        for (final field in ['street', 'postalCode', 'latitude', 'longitude'])
+          field: null,
+      },
+    };
+    final mission = Mission.fromJson({
+      ...fixtures.mission,
+      'pickup': cityOnly(fixtures.pickup),
+      'destination': cityOnly(fixtures.destination),
+    });
+    expect(addressLabel(mission.pickup.address), 'Rabat');
+    expect(addressLabel(mission.destination.address), 'Salé');
+
+    final route = DriverRoute.fromJson({
+      ...fixtures.startedRoute,
+      'stops': [
+        for (final stop in fixtures.startedRoute['stops'] as List)
+          cityOnly(stop as Json),
+      ],
+    });
+    expect(route.stops.first.address.street, isEmpty);
   });
 
   test('An empty mission list is not an error', () async {

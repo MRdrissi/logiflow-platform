@@ -41,7 +41,8 @@ class DeliveryAddress {
   });
 
   factory DeliveryAddress.fromJson(Json json) => DeliveryAddress(
-    street: json['street'] as String,
+    // The server no longer gives the street of a past mission to its driver.
+    street: json['street'] as String? ?? '',
     city: json['city'] as String,
     postalCode: json['postalCode'] as String?,
     countryCode: json['countryCode'] as String,
