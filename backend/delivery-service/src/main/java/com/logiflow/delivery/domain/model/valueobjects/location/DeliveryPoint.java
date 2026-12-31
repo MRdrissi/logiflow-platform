@@ -55,5 +55,10 @@ public record DeliveryPoint(
                 throw new InvalidTimeWindowException("A time window must span exactly 30 minutes");
             }
         }
+
+        // Full minutes after the end of the window, 0 when on time.
+        public int minutesLate(Instant arrival) {
+            return (int) Math.max(0, Duration.between(endAt, arrival).toMinutes());
+        }
     }
 }

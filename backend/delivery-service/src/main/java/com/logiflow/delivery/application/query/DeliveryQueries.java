@@ -42,7 +42,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -141,8 +140,8 @@ public class DeliveryQueries {
             var estimated = row.getObject("ESTIMATED_ARRIVAL_AT", OffsetDateTime.class);
             Instant arrival = estimated == null ? null : estimated.toInstant();
             // The window agreed with the recipient does not concern a return.
-            Integer delay = arrival == null ? null : returning ? Integer.valueOf(0) : delayMinutes(arrival, JSON.readValue(
-                    row.getString("DESTINATION_JSON"), DeliveryPoint.class).timeWindow().endAt());
+            Integer delay = arrival == null ? null : returning ? Integer.valueOf(0) : JSON.readValue(
+                    row.getString("DESTINATION_JSON"), DeliveryPoint.class).timeWindow().minutesLate(arrival);
             return steps.add(new Step(type, status, row.getInt("AGGREGATE_VERSION"),
                     row.getObject("OCCURRED_AT", OffsetDateTime.class).toInstant(),
                     operation, attempt, arrival, delay));
@@ -152,11 +151,6 @@ public class DeliveryQueries {
         }
         Collections.reverse(steps);
         return new History(id, List.copyOf(steps));
-    }
-
-    // Compared with the end of the agreed window, which does not move.
-    private static int delayMinutes(Instant arrival, Instant windowEnd) {
-        return (int) Math.max(0, Duration.between(windowEnd, arrival).toMinutes());
     }
 
     // Both SQL statements see the same Oracle snapshot even during concurrent cancellations.

@@ -37,6 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.logiflow.delivery.DeliveryFixtures.*;
@@ -431,7 +432,9 @@ abstract class DeliveryCqrsContract {
         var assignment = assign(id);
         execute(id, assignment, "DeliveryPickupStarted", "DeliveryPickupReached");
         absent(id, assignment, DeliveryOperation.PICKUP);
+        assertEquals("ABSENCE", alert(id));
         execute(id, assignment, "DeliveryFailed");
+        assertNull(alert(id));
         mvc.perform(get(BASE).with(client).param("tab", "HISTORY").param("statuses", "FAILED"))
                 .andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(get(BASE + "/" + id + "/history").with(client)).andExpect(status().isOk())
@@ -531,15 +534,113 @@ abstract class DeliveryCqrsContract {
     void anEngagedPickupTakenOverByAnotherDriverStaysEngaged() throws Exception {
         UUID id = UUID.fromString(createOrder().get("id").asString());
         execute(id, assign(id), "DeliveryPickupStarted", "DeliveryInterrupted");
+        assertEquals("INTERRUPTED", alert(id));
         var replacement = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
         store.append(store.load(id).orElseThrow().reassign(
                 new ReassignDelivery(UUID.randomUUID(), id, 4, replacement), UUID.randomUUID(), Instant.now()));
+        assertNull(alert(id));
         replay.rebuild();
         mvc.perform(get(BASE + "/" + id).with(client)).andExpect(jsonPath("$.status").value("PICKING_UP"))
                 .andExpect(jsonPath("$.assignment.driverId").value(replacement.driverId().toString()));
         mvc.perform(get(BASE + "/" + id + "/history").with(client)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.events[0].type").value("DeliveryReassigned"))
                 .andExpect(jsonPath("$.events[0].status").value("PICKING_UP"));
+    }
+
+    private String alert(UUID id) {
+        return jdbc.queryForObject("SELECT CURRENT_ALERT FROM DELIVERY_READ_MODEL WHERE DELIVERY_ID = ?",
+                String.class, id.toString());
+    }
+
+    private List<Map<String, Object>> projected(UUID id) {
+        return jdbc.queryForList("""
+                SELECT d.STATUS, d.AGGREGATE_VERSION, d.DRIVER_ID, d.CURRENT_ALERT,
+                    t.AGGREGATE_VERSION AS STEP, t.EVENT_TYPE, t.OCCURRED_AT, t.DRIVER_ID AS STEP_DRIVER
+                FROM DELIVERY_READ_MODEL d JOIN DELIVERY_TIMELINE t ON t.DELIVERY_ID = d.DELIVERY_ID
+                WHERE d.DELIVERY_ID = ? ORDER BY t.AGGREGATE_VERSION
+                """, id.toString());
+    }
+
+    // The live projection and a rebuild must agree at each moment, not only at the end.
+    private void assertAlert(String expected, UUID id) {
+        assertEquals(expected, alert(id));
+        var live = projected(id);
+        assertEquals(store.load(id).orElseThrow().version(), live.size());
+        replay.rebuild();
+        assertEquals(live.toString(), projected(id).toString());
+    }
+
+    private DeliveryAssignment resumeLate(UUID id, DeliveryAssignment previous) {
+        var receiver = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+        var interrupted = store.load(id).orElseThrow();
+        store.append(interrupted.resume(new ResumeDelivery(UUID.randomUUID(), id, interrupted.version(), previous,
+                receiver, interrupted.destination().timeWindow().endAt().plusSeconds(480)),
+                UUID.randomUUID(), Instant.now()));
+        return receiver;
+    }
+
+    @Test
+    @Transactional
+    void theProjectionFollowsTheAlertsAndKeepsTheDriverOfEachStep() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        var omar = assign(id);
+        execute(id, omar, "DeliveryPickupStarted", "DeliveryPickupReached");
+        assertAlert(null, id);
+        absent(id, omar, DeliveryOperation.PICKUP);
+        assertAlert("ABSENCE", id);
+        execute(id, omar, "DeliveryPickupStarted");
+        assertAlert(null, id);
+        execute(id, omar, "DeliveryPickupReached", "DeliveryCollected", "DeliveryInterrupted");
+        assertAlert("INTERRUPTED", id);
+
+        var sara = resumeLate(id, omar);
+        assertAlert("DELAYED", id);
+        // The departure ends an absence, not a delay.
+        execute(id, sara, "DeliveryDropOffStarted", "DeliveryDropOffReached");
+        assertAlert("DELAYED", id);
+        absent(id, sara, DeliveryOperation.DROP_OFF);
+        assertAlert("ABSENCE", id);
+        execute(id, sara, "DeliveryDropOffStarted", "DeliveryDropOffReached", "DeliveryRecipientVerified",
+                "DeliveryCompleted");
+        assertAlert(null, id);
+
+        // The delivery no longer has a driver, but its steps do.
+        var steps = projected(id);
+        assertNull(steps.get(0).get("DRIVER_ID"));
+        assertNull(steps.get(0).get("STEP_DRIVER"));
+        for (var step : steps.subList(1, steps.size())) {
+            boolean before = ((Number) step.get("STEP")).intValue() < 10;
+            assertEquals((before ? omar : sara).driverId().toString(), step.get("STEP_DRIVER"));
+        }
+    }
+
+    @Test
+    @Transactional
+    void aDelaySurvivesAMissingProjectionAndAReturnLastsUntilTheEnd() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        var omar = assign(id);
+        execute(id, omar, "DeliveryPickupStarted", "DeliveryPickupReached", "DeliveryCollected",
+                "DeliveryInterrupted");
+        var sara = resumeLate(id, omar);
+        jdbc.update("DELETE FROM DELIVERY_READ_MODEL WHERE DELIVERY_ID = ?", id.toString());
+        execute(id, sara, "DeliveryDropOffStarted");
+        assertAlert("DELAYED", id);
+
+        execute(id, sara, "DeliveryDropOffReached", "DeliveryReturnRequired");
+        assertAlert("RETURN", id);
+        // Another transfer during the return is never late.
+        execute(id, sara, "DeliveryInterrupted");
+        assertAlert("INTERRUPTED", id);
+        var karim = resumeLate(id, sara);
+        assertAlert("RETURN", id);
+        execute(id, karim, "DeliveryReturnStarted", "DeliveryReturnReached");
+        assertAlert("RETURN", id);
+        absent(id, karim, DeliveryOperation.RETURN);
+        assertAlert("ABSENCE", id);
+        execute(id, karim, "DeliveryReturnStarted", "DeliveryReturnReached", "DeliveryReturned");
+        assertAlert("RETURN", id);
+        execute(id, karim, "DeliveryFailed");
+        assertAlert(null, id);
     }
 
     // SFD DRV-07: expected at 10:38 for a window that ends at 10:30.
