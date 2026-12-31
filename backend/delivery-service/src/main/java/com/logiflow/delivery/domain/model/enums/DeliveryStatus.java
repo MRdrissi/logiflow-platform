@@ -8,6 +8,10 @@ public enum DeliveryStatus {
     IN_TRANSIT,
     DELIVERED,
     FAILED,
-    CANCELLED
+    CANCELLED;
 
+    // Until the driver leaves for the pickup.
+    public boolean isCancellable() {
+        return this == REQUESTED || this == SCHEDULED;
+    }
 }

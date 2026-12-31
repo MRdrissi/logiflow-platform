@@ -522,7 +522,7 @@ public final class Delivery {
     }
 
     private void requireCancellable() {
-        if (status != DeliveryStatus.REQUESTED && status != DeliveryStatus.SCHEDULED) {
+        if (!status.isCancellable()) {
             throw new InvalidDeliveryStateException("Only requested or scheduled deliveries can be cancelled");
         }
     }

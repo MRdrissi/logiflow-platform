@@ -36,6 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -211,7 +212,7 @@ abstract class DeliveryCqrsContract {
 
     @Test
     void rejectsMalformedFiltersHeadersAndCommands() throws Exception {
-        for (String query : new String[]{"size=101", "page=-1", "sort=status", "tab=BAD",
+        for (String query : new String[]{"size=101", "page=-1", "sort=status", "tab=BAD", "alerts=BAD",
                 "statuses=BAD", "createdFrom=2030-01-01T00:00:00Z&createdTo=2029-01-01T00:00:00Z"}) {
             mvc.perform(get(BASE + "?" + query).with(client)).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
@@ -289,7 +290,7 @@ abstract class DeliveryCqrsContract {
         mvc.perform(get(path).with(stranger)).andExpect(status().isNotFound());
         mvc.perform(get(path + "/history").with(stranger)).andExpect(status().isNotFound());
         mvc.perform(get(path + "/history").with(driver)).andExpect(status().isForbidden());
-        var history = body(mvc.perform(get(path + "/history").with(admin))
+        var history = body(mvc.perform(get(path + "/history").with(client))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.events.length()").value(2))
                 .andExpect(jsonPath("$.events[0].type").value("DeliveryAssigned"))
                 .andExpect(jsonPath("$.events[0].status").value("SCHEDULED"))
@@ -345,7 +346,7 @@ abstract class DeliveryCqrsContract {
         org.mockito.Mockito.verifyNoInteractions(publisher);
         assertEquals(events, store.loadEvents(id));
         assertEquals(result, body(mvc.perform(get(path).with(client)).andExpect(status().isOk())));
-        assertEquals(history, body(mvc.perform(get(path + "/history").with(admin)).andExpect(status().isOk())));
+        assertEquals(history, body(mvc.perform(get(path + "/history").with(client)).andExpect(status().isOk())));
     }
 
     @Test
@@ -692,6 +693,103 @@ abstract class DeliveryCqrsContract {
         replay.rebuild();
         assertEquals(first, body(mvc.perform(get(path).with(user("omar", "DRIVER")))));
         assertEquals(second, body(mvc.perform(get(path).with(user("sara", "DRIVER")))));
+    }
+
+    private List<String> actions(String path, RequestPostProcessor actor) throws Exception {
+        var node = body(mvc.perform(get(path).with(actor)).andExpect(status().isOk())).get("allowedActions");
+        List<String> actions = new ArrayList<>();
+        node.forEach(action -> actions.add(action.asString()));
+        return actions;
+    }
+
+    @Test
+    @Transactional
+    void theAllowedActionsFollowTheDelivery() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id;
+        assertEquals(List.of("CANCEL"), actions(path, client));
+        var assignment = assign(id);
+        // Nobody to call until the contact is received.
+        assertEquals(List.of("CANCEL"), actions(path, client));
+        contacts.save(new DriverContact(assignment.driverId(), 1, "Youssef", "Alami",
+                "+212600000004", "Renault", "Kangoo", "driver"));
+        assertEquals(List.of("CANCEL", "CONTACT_DRIVER"), actions(path, client));
+        assertEquals(List.of(), actions(path, admin));
+        // The list of the client does not contain the contact.
+        mvc.perform(get(BASE).with(client)).andExpect(jsonPath("$.content[0].allowedActions.length()").value(1))
+                .andExpect(jsonPath("$.content[0].allowedActions[0]").value("CANCEL"));
+
+        execute(id, assignment, "DeliveryPickupStarted");
+        assertEquals(List.of("CONTACT_DRIVER"), actions(path, client));
+        execute(id, assignment, "DeliveryPickupReached", "DeliveryCollected");
+        assertEquals(List.of("CONTACT_DRIVER"), actions(path, client));
+        execute(id, assignment, "DeliveryDropOffStarted", "DeliveryDropOffReached",
+                "DeliveryRecipientVerified", "DeliveryCompleted");
+        assertEquals(List.of(), actions(path, client));
+    }
+
+    // SFD ADM-03: Omar breaks down, Sara takes over and will be late.
+    @Test
+    @Transactional
+    void anAdministratorFindsTheAlertAndTheDriverOfEachStep() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id;
+        createOrder();
+        var omar = assign(id);
+        contacts.save(new DriverContact(omar.driverId(), 1, "Omar", "Idrissi",
+                "+212600000004", "Renault", "Kangoo", "omar"));
+        execute(id, omar, "DeliveryPickupStarted", "DeliveryPickupReached", "DeliveryCollected",
+                "DeliveryInterrupted");
+        mvc.perform(get(BASE).with(admin).param("clientId", owner).param("alerts", "INTERRUPTED"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].alert").value("INTERRUPTED"));
+        var sara = resumeLate(id, omar);
+
+        mvc.perform(get(BASE).with(admin).param("clientId", owner).param("alerts", "INTERRUPTED"))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(BASE).with(admin).param("clientId", owner).param("alerts", "ABSENCE", "DELAYED")
+                        .param("driverId", omar.driverId().toString()).param("statuses", "IN_TRANSIT")
+                        .param("size", "1"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(id.toString()))
+                .andExpect(jsonPath("$.content[0].assignment.driverId").value(sara.driverId().toString()));
+        mvc.perform(get(BASE).with(admin).param("clientId", owner))
+                .andExpect(jsonPath("$.totalElements").value(2));
+        mvc.perform(get(BASE).with(client).param("alerts", "DELAYED")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        mvc.perform(get(path + "/history").with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events.length()").value(7))
+                .andExpect(jsonPath("$.events[0].driver.id").value(sara.driverId().toString()))
+                // The contact of Sara has not been received yet.
+                .andExpect(jsonPath("$.events[0].driver.name").doesNotExist())
+                .andExpect(jsonPath("$.events[1].type").value("DeliveryInterrupted"))
+                .andExpect(jsonPath("$.events[1].driver.length()").value(2))
+                .andExpect(jsonPath("$.events[1].driver.name").value("Omar Idrissi"))
+                .andExpect(jsonPath("$.events[5].driver.id").value(omar.driverId().toString()))
+                .andExpect(jsonPath("$.events[6].driver").doesNotExist());
+
+        // The client sees the delay, but neither the drivers of the steps nor a raw payload.
+        mvc.perform(get(path).with(client)).andExpect(jsonPath("$.alert").value("DELAYED"));
+        mvc.perform(get(BASE).with(client).param("tab", "ACTIVE").param("statuses", "IN_TRANSIT"))
+                .andExpect(jsonPath("$.content[0].alert").value("DELAYED"));
+        String visible = body(mvc.perform(get(path + "/history").with(client)).andExpect(status().isOk()))
+                .toString();
+        for (String hidden : List.of("driver", "Omar", "Idrissi", "routeId", "payload", "actorId",
+                omar.driverId().toString(), sara.driverId().toString())) {
+            assertFalse(visible.contains(hidden), hidden);
+        }
+
+        execute(id, sara, "DeliveryDropOffStarted", "DeliveryDropOffReached", "DeliveryRecipientVerified",
+                "DeliveryCompleted");
+        replay.rebuild();
+        mvc.perform(get(path).with(client)).andExpect(jsonPath("$.alert").doesNotExist());
+        // Closed, and still among the deliveries of both drivers.
+        for (var assignment : List.of(omar, sara)) {
+            mvc.perform(get(BASE).with(admin).param("driverId", assignment.driverId().toString())
+                            .param("tab", "HISTORY")).andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.content[0].id").value(id.toString()));
+        }
     }
 
     // SFD DRV-07: expected at 10:38 for a window that ends at 10:30.
