@@ -792,6 +792,42 @@ abstract class DeliveryCqrsContract {
         }
     }
 
+    // The codes only exist in the SMS and as a hash. Contacts and addresses stay in the detail.
+    @Test
+    @Transactional
+    void noReadGivesACodeAndNoHistoryGivesAnAddress() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id;
+        arriveAtTheDropOff(id);
+        verify(id, driver, "654321").andExpect(status().isOk());
+        mvc.perform(post(path + "/drop-off/confirmation").with(driver)).andExpect(status().isOk());
+        replay.rebuild();
+
+        List<String> histories = List.of(
+                read(path + "/history", client), read(path + "/history", admin),
+                read(path + "/driver-history", driver));
+        List<String> reads = new ArrayList<>(histories);
+        reads.addAll(List.of(read(path, client), read(path, admin), read(BASE, client),
+                read(BASE + "?clientId=" + owner, admin)));
+        // The stored events are the source of every rebuild.
+        store.loadEvents(id).forEach(event -> reads.add(new DeliveryEventSerializer().serialize(event)));
+        for (String read : reads) {
+            for (String hidden : List.of("\"code\"", "codeHash", "123456", "654321")) {
+                assertFalse(read.contains(hidden), hidden);
+            }
+        }
+        for (String history : histories) {
+            for (String hidden : List.of("street", "latitude", "phoneNumber", "+212",
+                    PICKUP.address().street(), DESTINATION.contact().fullName())) {
+                assertFalse(history.contains(hidden), hidden);
+            }
+        }
+    }
+
+    private String read(String path, RequestPostProcessor actor) throws Exception {
+        return body(mvc.perform(get(path).with(actor)).andExpect(status().isOk())).toString();
+    }
+
     // SFD DRV-07: expected at 10:38 for a window that ends at 10:30.
     @Test
     @Transactional
