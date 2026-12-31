@@ -53,10 +53,36 @@ Update both services together: see the messaging contract, section 4.6. Flutter 
 
 `BreakdownIT` plays INC-014 against Oracle, inside `driver-service`: Omar breaks down with the parcel, Sara gets the meeting and the drop-off in her route, without any administrator.
 
+## ST-04-03-03 — Absences and attempts (SDA-196)
+
+```text
+Arrival → 10 min → absence reported → IncidentReported → DeliveryAttemptFailed (attempt 1 of 2)
+  Possible today → new attempt in the route, 30 min later at the earliest
+  Second failure, or too late today → the stops leave the route, the delivery stays open
+```
+
+The rules are in the [driver contract](../../contracts/driver-service/v1.md#620-processing-of-an-absence--drv-06), the event in the [messaging contract](../../contracts/messaging/v1.md#33-deliveryassigned-and-deliveryreassigned).
+
+| Choice | Reason |
+| --- | --- |
+| The report is refused before ten minutes | Two reports in a row would let a driver force the failure. After ten minutes, the driver is free to leave. |
+| Nothing happens without a report | The SFD: the elapsed time is not a failure. |
+| `delivery-service` counts the attempts | Its history is the only one that follows the delivery from one driver to another. |
+| The attempt number is in the history of the delivery and in the timeline of the incident | Criterion of the ticket, for the client, the administrator and the driver. |
+| The second attempt comes 30 minutes later at the earliest, on the same day | The SFD gives no delay. An immediate attempt would find the same absence, and another day needs a new agreement. |
+| The other stops may go first | The driver does not stay idle in front of a closed door. |
+| Without another attempt, the stops leave the route | No stop can be skipped: the driver would be blocked. |
+| The route stays open | The parcel, or the closure, still has to be handled: SDA-197. |
+
+Migration V16 of `driver-service` adds the attempts to `MISSIONS` and `INCIDENT_STEPS`. `delivery-service` has no migration.
+
+Update the administration and both services together, as for SDA-195: each service now sends what the older version of the other does not handle.
+
+`AbsenceIT` plays both operations against Oracle, inside `driver-service`.
+
 ### Left for the next tickets
 
 - Confirm the transfer and update both loads: SDA-200. Resume the delivery and tell the client about the delay: SDA-201. Until then, a parcel on board stays interrupted.
-- Play the breakdown through the Gateway with both services: SDA-198.
-- Check the wait and count the attempts after an absence: SDA-196. For now, the reason is not compared with the progress of the delivery.
-- Close a delivery as `Failed` and return the parcel: SDA-197.
+- Play the breakdown and the absences through the Gateway with both services: SDA-198.
+- Close a delivery as `Failed` and return the parcel: SDA-197. Until then, a delivery without another attempt stays open, and a breakdown reported for the route does not list it.
 - Screens: SDA-212 for the driver, SDA-220 for the administrator.

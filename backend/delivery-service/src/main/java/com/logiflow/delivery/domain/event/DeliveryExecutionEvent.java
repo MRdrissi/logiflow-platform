@@ -9,7 +9,7 @@ import java.util.Objects;
 public sealed interface DeliveryExecutionEvent extends DeliveryEvent
         permits DeliveryPickupStarted, DeliveryPickupReached, DeliveryCollected,
         DeliveryDropOffStarted, DeliveryDropOffReached, DeliveryRecipientVerified,
-        DeliveryCompleted, DeliveryInterrupted, DeliveryFailed {
+        DeliveryAttemptFailed, DeliveryCompleted, DeliveryInterrupted, DeliveryFailed {
 
     DeliveryAssignment assignment();
 

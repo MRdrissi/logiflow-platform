@@ -44,6 +44,7 @@ const DELIVERY_EVENT_TYPES = [
     "DeliveryDropOffStarted",
     "DeliveryDropOffReached",
     "DeliveryRecipientVerified",
+    "DeliveryAttemptFailed",
     "DeliveryInterrupted",
     "DeliveryCompleted",
     "DeliveryCancelled",
@@ -137,6 +138,8 @@ export type DeliveryEvent = {
     status: DeliveryStatus;
     version: number;
     occurredAt: string;
+    // Only for a failed attempt.
+    attempt?: number;
 };
 
 export type DeliveryHistory = {
@@ -278,7 +281,7 @@ export function parseDeliveryHistory(
 }
 
 function parseEvent(body: unknown): DeliveryEvent | null {
-    const { type, status, version, occurredAt } = asRecord(body);
+    const { type, status, version, occurredAt, attempt } = asRecord(body);
 
     if (
         !isOneOf(DELIVERY_EVENT_TYPES, type) ||
@@ -289,7 +292,13 @@ function parseEvent(body: unknown): DeliveryEvent | null {
         return null;
     }
 
-    return { type, status, version, occurredAt };
+    if (type !== "DeliveryAttemptFailed") {
+        return { type, status, version, occurredAt };
+    }
+
+    return isNumber(attempt)
+        ? { type, status, version, occurredAt, attempt }
+        : null;
 }
 
 function parsePoint(body: unknown): DeliveryPoint | null {

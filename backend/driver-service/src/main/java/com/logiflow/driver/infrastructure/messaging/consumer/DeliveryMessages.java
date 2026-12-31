@@ -55,6 +55,17 @@ final class DeliveryMessages {
                 id(event, "driverId");
                 id(event, "routeId");
             }
+            case "DeliveryAttemptFailed" -> {
+                String operation = text(event.payload(), "operation");
+                var attempt = event.payload().path("attempt");
+                boolean pickup = "PICKUP".equals(operation);
+                if (!pickup && !"DROP_OFF".equals(operation) || version < (pickup ? 5 : 8)
+                        || !attempt.isIntegralNumber() || attempt.intValue() < 1 || attempt.intValue() > 2) {
+                    throw invalid();
+                }
+                id(event, "driverId");
+                id(event, "routeId");
+            }
             case "DeliveryCancelled" -> {
                 if (version < 2 || text(event.payload(), "reason").isBlank()) throw invalid();
             }

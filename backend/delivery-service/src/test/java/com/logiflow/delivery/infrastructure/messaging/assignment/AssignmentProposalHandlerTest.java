@@ -7,10 +7,12 @@ import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryDropOffStarted;
+import com.logiflow.delivery.domain.event.DeliveryAttemptFailed;
 import com.logiflow.delivery.domain.event.DeliveryInterrupted;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.DriverContact;
@@ -258,7 +260,32 @@ class AssignmentProposalHandlerTest {
     }
 
     @Test
-    void anIncidentIsCheckedAndOnlyABreakdownChangesDeliveries() {
+    void anAbsenceClosesTheAttemptOfAnArrivedDriverOnce() {
+        var started = started(driver);
+        var reached = started.apply(started.reachPickup(
+                new ReachPickup(randomUUID(), id, 3, driver), randomUUID(), now));
+        var absence = incident("SENDER_UNAVAILABLE", 1, List.of(Map.of("deliveryId", id, "parcelOnBoard", false)));
+        when(store.load(id)).thenReturn(Optional.of(reached));
+        handler.handle(absence);
+        var captured = ArgumentCaptor.forClass(DeliveryAttemptFailed.class);
+        verify(store).append(captured.capture());
+        assertEquals(DeliveryOperation.PICKUP, captured.getValue().operation());
+        assertEquals(1, captured.getValue().attempt());
+        assertEquals(correlation, captured.getValue().metadata().commandId());
+
+        when(store.load(id)).thenReturn(Optional.of(reached.apply(captured.getValue())));
+        handler.handle(absence);
+        // The other operation, and a driver who no longer has the delivery.
+        when(store.load(id)).thenReturn(Optional.of(reached));
+        handler.handle(incident("RECIPIENT_UNAVAILABLE", 1,
+                List.of(Map.of("deliveryId", id, "parcelOnBoard", false))));
+        when(store.load(id)).thenReturn(Optional.of(started(randomUUID())));
+        handler.handle(absence);
+        verify(store, times(1)).append(any());
+    }
+
+    @Test
+    void theOtherIncidentsAreOnlyChecked() {
         handler.handle(incident("PARCEL_REFUSED", 1, List.of(Map.of("deliveryId", id, "parcelOnBoard", true))));
 
         for (var invalid : List.of(

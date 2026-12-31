@@ -241,6 +241,17 @@ test("parses a scheduled delivery and its assignment history", () => {
         })),
     };
     assert.deepEqual(parseDeliveryHistory(steps), steps);
+
+    const failed = {
+        type: "DeliveryAttemptFailed", status: "IN_TRANSIT", version: 8,
+        occurredAt: requested.updatedAt, attempt: 1,
+    };
+    const history = { deliveryId: requested.id, events: [failed] };
+    assert.deepEqual(parseDeliveryHistory(history), history);
+    assert.equal(
+        parseDeliveryHistory({ ...history, events: [{ ...failed, attempt: undefined }] }),
+        null
+    );
 });
 
 test("parses deliveries without a driver", () => {

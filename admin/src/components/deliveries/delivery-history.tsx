@@ -62,7 +62,7 @@ export function DeliveryHistorySection({
                                 {formatInstant(event.occurredAt)}
                             </time>
 
-                            {deliveryEventLabel(event.type)}
+                            {deliveryEventLabel(event)}
                         </li>
                     ))}
                 </ol>

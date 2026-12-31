@@ -1,6 +1,7 @@
 package com.logiflow.delivery.application.query;
 
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
+import com.logiflow.delivery.domain.event.DeliveryAttemptFailed;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCollected;
 import com.logiflow.delivery.domain.event.DeliveryCompleted;
@@ -23,6 +24,8 @@ import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
 import com.logiflow.delivery.dto.AssignedDriver;
 import com.logiflow.delivery.dto.DeliveryView;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -67,7 +70,9 @@ public class DeliveryQueries {
     }
     public record Page(List<DeliveryView> content, int page, int size,
                        long totalElements, long totalPages) {}
-    public record Step(String type, DeliveryStatus status, int version, Instant occurredAt) {}
+    // The attempt is present only for a failed one. The status tells the operation.
+    public record Step(String type, DeliveryStatus status, int version, Instant occurredAt,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) Integer attempt) {}
     public record History(UUID deliveryId, List<Step> events) {}
 
     public DeliveryView detail(Reader reader, UUID id) {
@@ -104,15 +109,20 @@ public class DeliveryQueries {
                 case DeliveryPickupStarted.TYPE, DeliveryPickupReached.TYPE -> DeliveryStatus.PICKING_UP;
                 case DeliveryCollected.TYPE, DeliveryDropOffStarted.TYPE, DeliveryDropOffReached.TYPE,
                      DeliveryRecipientVerified.TYPE -> DeliveryStatus.IN_TRANSIT;
-                // Both keep the status of the step before them.
-                case DeliveryReassigned.TYPE, DeliveryInterrupted.TYPE -> steps.get(steps.size() - 1).status();
+                // They keep the status of the step before them.
+                case DeliveryReassigned.TYPE, DeliveryInterrupted.TYPE, DeliveryAttemptFailed.TYPE ->
+                         steps.get(steps.size() - 1).status();
                 case DeliveryCompleted.TYPE -> DeliveryStatus.DELIVERED;
                 case DeliveryFailed.TYPE -> DeliveryStatus.FAILED;
                 case DeliveryCancelled.TYPE -> DeliveryStatus.CANCELLED;
                 default -> throw new IllegalStateException("Unknown timeline event");
             };
+            // The attempts of the pickup and of the drop-off are counted apart.
+            Integer attempt = !DeliveryAttemptFailed.TYPE.equals(type) ? null
+                    : 1 + (int) steps.stream().filter(step -> step.attempt() != null
+                            && step.status() == status).count();
             return steps.add(new Step(type, status, row.getInt("AGGREGATE_VERSION"),
-                    row.getObject("OCCURRED_AT", OffsetDateTime.class).toInstant()));
+                    row.getObject("OCCURRED_AT", OffsetDateTime.class).toInstant(), attempt));
         }, args);
         if (steps.isEmpty()) {
             throw new DeliveryNotFoundException(id);

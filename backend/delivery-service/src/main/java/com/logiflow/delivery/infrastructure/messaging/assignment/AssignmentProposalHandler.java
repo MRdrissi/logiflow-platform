@@ -1,10 +1,12 @@
 package com.logiflow.delivery.infrastructure.messaging.assignment;
 
 import com.logiflow.delivery.domain.command.AssignDelivery;
+import com.logiflow.delivery.domain.command.FailAttempt;
 import com.logiflow.delivery.domain.command.InterruptDelivery;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
 import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
+import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.enums.ExecutionStep;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
@@ -29,7 +31,6 @@ import java.util.UUID;
 public class AssignmentProposalHandler implements MessageHandler {
     private static final Set<String> PROFILES = Set.of(
             "DriverCreated", "DriverUpdated", "DriverAvailabilityChanged");
-    private static final String BREAKDOWN = "VEHICLE_BREAKDOWN";
     private final DeliveryEventStore store;
     private final DriverContactStore contacts;
     private final Clock clock;
@@ -81,7 +82,13 @@ public class AssignmentProposalHandler implements MessageHandler {
         if ("IncidentReported".equals(event.type())) {
             if (!"Incident".equals(aggregate.type()) || aggregate.version() != 1) throw invalid();
             checkIncident(event);
-            if (BREAKDOWN.equals(text(event.payload(), "reason"))) interruptAll(event);
+            switch (text(event.payload(), "reason")) {
+                case "VEHICLE_BREAKDOWN" -> interruptAll(event);
+                case "SENDER_UNAVAILABLE" -> failAttempt(event, DeliveryOperation.PICKUP);
+                case "RECIPIENT_UNAVAILABLE" -> failAttempt(event, DeliveryOperation.DROP_OFF);
+                // The other reasons are only reported for now.
+                default -> { }
+            }
             return;
         }
         if (PROFILES.contains(event.type()) && "Driver".equals(aggregate.type())) {
@@ -122,7 +129,7 @@ public class AssignmentProposalHandler implements MessageHandler {
         var delivery = store.load(id(event, "deliveryId")).orElseThrow(AssignmentProposalHandler::invalid);
         // A cancellation or a reassignment saved first wins, and its own event tells the driver.
         // A repeated request finds the pickup already started.
-        if (!delivery.awaitsDeparture()
+        if (!delivery.awaitsDeparture() || delivery.attemptsExhausted()
                 || !assignment.equals(delivery.assignment())) return;
 
         var command = new StartPickup(
@@ -138,6 +145,7 @@ public class AssignmentProposalHandler implements MessageHandler {
         // A repeated request finds the drop-off already started. An interruption or another
         // driver saved first wins.
         if (delivery.step() != ExecutionStep.COLLECTED || delivery.interrupted()
+                || delivery.attemptsExhausted()
                 || !assignment.equals(delivery.assignment())) return;
 
         var command = new StartDropOff(
@@ -159,6 +167,21 @@ public class AssignmentProposalHandler implements MessageHandler {
             var command = new InterruptDelivery(
                     event.correlationId(), delivery.id(), delivery.version(), assignment);
             store.append(delivery.interrupt(command, UUID.randomUUID(), clock.instant()));
+        }
+    }
+
+    // The driver service has checked the wait. The driver may have been let in meanwhile,
+    // or may have reported the same absence twice: the current step decides.
+    private void failAttempt(MessageEnvelope event, DeliveryOperation operation) {
+        var assignment = new DeliveryAssignment(id(event, "driverId"), id(event, "routeId"));
+        for (var reported : event.payload().path("deliveries")) {
+            var delivery = store.load(id(reported, "deliveryId"))
+                    .orElseThrow(AssignmentProposalHandler::invalid);
+            if (!delivery.hasArrivedFor(operation) || !assignment.equals(delivery.assignment())) continue;
+
+            var command = new FailAttempt(
+                    event.correlationId(), delivery.id(), delivery.version(), assignment, operation);
+            store.append(delivery.failAttempt(command, UUID.randomUUID(), clock.instant()));
         }
     }
 

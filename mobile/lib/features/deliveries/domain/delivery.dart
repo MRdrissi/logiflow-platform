@@ -207,13 +207,17 @@ class DeliveryEvent {
   final int? version;
   final DateTime? occurredAt;
 
+  /// Rank of a failed attempt, for the pickup or the drop-off.
+  final int? attempt;
+
   DeliveryEvent.fromJson(Json json)
     : type = json['type'] as String,
       status = json['status'] == null
           ? null
           : _status(json['status'] as String),
       version = json['version'] as int?,
-      occurredAt = _instant(json['occurredAt'] as String?);
+      occurredAt = _instant(json['occurredAt'] as String?),
+      attempt = json['attempt'] as int?;
 }
 
 class DeliveryHistory {

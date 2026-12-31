@@ -19,6 +19,7 @@ import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -40,6 +41,7 @@ class RouteStopWriter {
                     ELSE COALESCE(m.DROP_OFF_STARTED_AT, m.DROP_OFF_REQUESTED_AT) END AS DEPARTED_AT,
                 CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_START_AT ELSE m.DESTINATION_START_AT END AS START_AT,
                 CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_END_AT ELSE m.DESTINATION_END_AT END AS END_AT,
+                m.NEXT_ATTEMPT_AT,
                 CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LATITUDE ELSE m.DESTINATION_LATITUDE END AS LATITUDE,
                 CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LONGITUDE ELSE m.DESTINATION_LONGITUDE END AS LONGITUDE
             FROM ROUTES r JOIN ROUTE_STOPS s ON s.ROUTE_REFERENCE = r.ROUTE_REFERENCE
@@ -47,6 +49,8 @@ class RouteStopWriter {
             WHERE %s
             ORDER BY s.STOP_RANK
             """;
+
+    private static final Duration RETRY_WINDOW = Duration.ofHours(4);
 
     private final JdbcTemplate jdbc;
     private final TravelEstimator travelEstimator;
@@ -100,7 +104,8 @@ class RouteStopWriter {
                 """, Integer.class, mission.toString(), type.name()) > 0;
     }
 
-    // The route was started and none of its stops remains.
+    // The route was started and none of its stops remains. A mission without another
+    // attempt keeps it open: the system must still close it or return the parcel.
     boolean ended(String reference) {
         return jdbc.queryForObject("""
                 SELECT COUNT(*) FROM ROUTES r WHERE r.ROUTE_REFERENCE = ?
@@ -108,7 +113,44 @@ class RouteStopWriter {
                       WHERE s.ROUTE_REFERENCE = r.ROUTE_REFERENCE AND s.COMPLETED_AT IS NOT NULL)
                   AND NOT EXISTS (SELECT 1 FROM ROUTE_STOPS s
                       WHERE s.ROUTE_REFERENCE = r.ROUTE_REFERENCE AND s.COMPLETED_AT IS NULL)
+                  AND NOT EXISTS (SELECT 1 FROM MISSIONS m
+                      WHERE m.ROUTE_REFERENCE = r.ROUTE_REFERENCE AND m.STATUS = 'ACKNOWLEDGED'
+                        AND m.FAILED_ATTEMPTS > 0 AND m.NEXT_ATTEMPT_AT IS NULL)
                 """, Integer.class, reference) > 0;
+    }
+
+    // Plans the remaining stops of the mission again, from its next attempt. Returns false,
+    // without any change, when they cannot all be reached before the limit.
+    boolean reschedule(String reference, UUID mission, Instant limit) {
+        lock(reference);
+        var all = stops("r.ROUTE_REFERENCE = ?", reference);
+        var retried = all.stream().filter(stop -> remains(stop, mission)).toList();
+        var others = all.stream().filter(stop -> !remains(stop, mission)).toList();
+        var depot = depot(reference);
+        Plan plan = RoutePlanner.reschedule(depot, others, retried, travel(depot, all, List.of()), clock.instant());
+        if (plan.visits().stream().anyMatch(visit -> retried.contains(visit.stop())
+                && !visit.arrivalAt().isBefore(limit))) {
+            return false;
+        }
+        replace(reference, plan);
+        return true;
+    }
+
+    // What remains of the mission leaves the route. A collected parcel stays on board.
+    void suspend(String reference, UUID mission) {
+        lock(reference);
+        jdbc.update("""
+                DELETE FROM ROUTE_STOPS
+                WHERE ROUTE_REFERENCE = ? AND MISSION_ID = ? AND COMPLETED_AT IS NULL
+                """, reference, mission.toString());
+        var stops = stops("r.ROUTE_REFERENCE = ?", reference);
+        var depot = depot(reference);
+        replace(reference, RoutePlanner.schedule(
+                depot, stops, travel(depot, stops, List.of()), clock.instant()));
+    }
+
+    private static boolean remains(PlannedStop stop, UUID mission) {
+        return stop.completedAt() == null && stop.mission().equals(mission.toString());
     }
 
     private void increaseVersion(String reference) {
@@ -136,12 +178,26 @@ class RouteStopWriter {
     }
 
     private List<PlannedStop> stops(String condition, Object... arguments) {
-        return jdbc.query(SELECT.formatted(condition), (rs, n) -> new PlannedStop(
+        return jdbc.query(SELECT.formatted(condition), (rs, n) -> {
+            Instant start = instant(rs, "START_AT");
+            Instant end = instant(rs, "END_AT");
+            Instant retry = instant(rs, "NEXT_ATTEMPT_AT");
+            if (retry != null) {
+                // The window was missed: the new attempt has its own.
+                start = later(start, retry);
+                end = later(end, retry.plus(RETRY_WINDOW));
+            }
+            return new PlannedStop(
                     rs.getString("MISSION_ID"), StopType.valueOf(rs.getString("STOP_TYPE")),
                     new Position(rs.getBigDecimal("LATITUDE"), rs.getBigDecimal("LONGITUDE")),
-                    instant(rs, "START_AT"), instant(rs, "END_AT"),
+                    start, end,
                     rs.getBigDecimal("PARCEL_WEIGHT_KG"), rs.getBigDecimal("PARCEL_VOLUME_M3"),
-                    instant(rs, "DEPARTED_AT"), instant(rs, "COMPLETED_AT")), arguments);
+                    instant(rs, "DEPARTED_AT"), instant(rs, "COMPLETED_AT"));
+        }, arguments);
+    }
+
+    private static Instant later(Instant a, Instant b) {
+        return a.isBefore(b) ? b : a;
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

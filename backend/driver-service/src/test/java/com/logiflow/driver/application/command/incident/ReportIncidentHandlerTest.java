@@ -4,9 +4,11 @@ import com.logiflow.driver.application.command.shift.DriverActivityHandler;
 import com.logiflow.driver.domain.command.ReportIncident;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.incident.IdempotencyConflictException;
+import com.logiflow.driver.domain.exception.mission.DriverNotArrivedException;
 import com.logiflow.driver.domain.exception.mission.MissionCompletedException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
+import com.logiflow.driver.domain.exception.mission.WaitNotOverException;
 import com.logiflow.driver.domain.exception.route.RouteNotFoundException;
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
@@ -122,6 +124,41 @@ class ReportIncidentHandlerTest {
                 Set.of(DELIVERY_ID), Set.of(DELIVERY_ID), NOW)).thenReturn(incident);
 
         assertEquals(incident, handler.handle("account-1", refusal));
+        verify(events).reported(incident);
+        verifyNoInteractions(activity);
+    }
+
+    private void reachedDropOff(Instant at) {
+        Mission mission = mock(Mission.class);
+        when(mission.route()).thenReturn(MISSION.route());
+        when(mission.pickupReachedAt()).thenReturn(NOW.minusSeconds(3600));
+        when(mission.dropOffReachedAt()).thenReturn(at);
+        when(missions.find(DRIVER_ID, DELIVERY_ID)).thenReturn(Optional.of(mission));
+        when(routes.find(DRIVER_ID, "RT-038")).thenReturn(Optional.of(route()));
+    }
+
+    private static ReportIncident absence(IncidentReason reason) {
+        return new ReportIncident(KEY, IncidentScope.DELIVERY, reason, null, DELIVERY_ID, null);
+    }
+
+    @Test
+    void anAbsenceNeedsAnArrivalAndTenMinutes() {
+
+        ReportIncident recipient = absence(IncidentReason.RECIPIENT_UNAVAILABLE);
+        reachedDropOff(null);
+        assertThrows(DriverNotArrivedException.class, () -> handler.handle("account-1", recipient));
+        reachedDropOff(NOW.minusSeconds(599));
+        assertThrows(WaitNotOverException.class, () -> handler.handle("account-1", recipient));
+        // The parcel is collected: the sender is no longer expected.
+        reachedDropOff(NOW.minusSeconds(600));
+        assertThrows(DriverNotArrivedException.class,
+                () -> handler.handle("account-1", absence(IncidentReason.SENDER_UNAVAILABLE)));
+        assertNothingSaved();
+
+        Incident incident = saved(recipient, DRIVER_ID);
+        when(incidents.insert(recipient, DRIVER_ID, "RT-038",
+                Set.of(DELIVERY_ID), Set.of(DELIVERY_ID), NOW)).thenReturn(incident);
+        assertEquals(incident, handler.handle("account-1", recipient));
         verify(events).reported(incident);
         verifyNoInteractions(activity);
     }

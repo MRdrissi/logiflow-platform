@@ -64,6 +64,15 @@ class RoutePlannerTest {
     }
 
     @Test
+    void aNewAttemptWaitsWhileTheOtherStopsAreDone() {
+        var others = job("B", 12, 28, 0, 600, "1", "1");
+        // A is possible again from minute 120, at the place where the driver already is.
+        var plan = RoutePlanner.reschedule(DEPOT, others,
+                List.of(stop("A", StopType.DROP_OFF, 1, 120, 360, "1", "1")), TRAVEL, NINE);
+        assertEquals("+B -B -A", order(plan));
+    }
+
+    @Test
     void weightAndVolumeAreCheckedBetweenStops() {
         var first = job("A", 10, 30, 0, 600, "200", "1");
         // Each parcel fits alone, so they are carried one after the other.

@@ -82,6 +82,19 @@ class DeliveryMessagesTest {
     }
 
     @Test
+    void aFailedAttemptNeedsItsOperationAndItsNumber() {
+        var payload = json.createObjectNode().put("driverId", randomUUID().toString())
+                .put("routeId", randomUUID().toString()).put("operation", "PICKUP").put("attempt", 2);
+        assertDoesNotThrow(() -> DeliveryMessages.validate(pickup("DeliveryAttemptFailed", 5, payload)));
+        for (var invalid : java.util.List.of(payload.deepCopy().put("attempt", 3),
+                payload.deepCopy().put("operation", "RETURN"),
+                payload.deepCopy().put("operation", "DROP_OFF"))) {
+            assertThrows(IllegalArgumentException.class, () ->
+                    DeliveryMessages.validate(pickup("DeliveryAttemptFailed", 5, invalid)));
+        }
+    }
+
+    @Test
     void theDropOffFollowsTheCollection() {
         var payload = json.createObjectNode().put("driverId", randomUUID().toString())
                 .put("routeId", randomUUID().toString());

@@ -69,7 +69,7 @@ public class JdbcIncidentStore implements IncidentStore {
 
     private static final String SELECT_STEPS = """
             SELECT s.INCIDENT_ID, s.STEP_TYPE, s.OCCURRED_AT, s.DELIVERY_ID,
-                s.DRIVER_ID, d.FIRST_NAME, d.LAST_NAME
+                s.DRIVER_ID, d.FIRST_NAME, d.LAST_NAME, s.ATTEMPT, s.NEXT_ATTEMPT_AT
             FROM INCIDENT_STEPS s
             LEFT JOIN DRIVERS d ON d.DRIVER_ID = s.DRIVER_ID
             WHERE s.INCIDENT_ID IN (%s)
@@ -195,7 +195,9 @@ public class JdbcIncidentStore implements IncidentStore {
                             id(row.getString("DELIVERY_ID")),
                             row.getString("DRIVER_ID") == null ? null
                                     : new Incident.StepDriver(id(row.getString("DRIVER_ID")),
-                                            row.getString("FIRST_NAME"), row.getString("LAST_NAME"))));
+                                            row.getString("FIRST_NAME"), row.getString("LAST_NAME")),
+                            row.getObject("ATTEMPT") == null ? null : row.getInt("ATTEMPT"),
+                            optionalInstant(row, "NEXT_ATTEMPT_AT")));
         }, arguments);
 
         return jdbcTemplate.query(SELECT.formatted(identifiers), (row, index) -> {
@@ -230,6 +232,10 @@ public class JdbcIncidentStore implements IncidentStore {
 
     private static Instant instant(ResultSet row, String column) throws SQLException {
         return row.getObject(column, OffsetDateTime.class).toInstant();
+    }
+
+    private static Instant optionalInstant(ResultSet row, String column) throws SQLException {
+        return row.getObject(column) == null ? null : instant(row, column);
     }
 
     private static UUID id(String value) {

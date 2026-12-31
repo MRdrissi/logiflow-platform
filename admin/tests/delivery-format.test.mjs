@@ -19,24 +19,33 @@ import { formatInstant } from "../src/lib/format-instant.ts";
 test("labels statuses as in the contract", () => {
     assert.equal(deliveryStatusLabel("REQUESTED"), "Pending");
     assert.equal(deliveryStatusLabel("SCHEDULED"), "Scheduled");
-    assert.equal(deliveryEventLabel("DeliveryAssigned"), "Driver assigned");
-    assert.equal(deliveryEventLabel("DeliveryReassigned"), "Assignment updated");
-    assert.equal(deliveryEventLabel("DeliveryInterrupted"), "Delivery interrupted");
+    assert.equal(deliveryEventLabel({ type: "DeliveryAssigned" }), "Driver assigned");
+    assert.equal(deliveryEventLabel({ type: "DeliveryReassigned" }), "Assignment updated");
+    assert.equal(deliveryEventLabel({ type: "DeliveryInterrupted" }), "Delivery interrupted");
+    const failed = { type: "DeliveryAttemptFailed", attempt: 2 };
+    assert.equal(
+        deliveryEventLabel({ ...failed, status: "PICKING_UP" }),
+        "Sender unavailable (attempt 2 of 2)"
+    );
+    assert.equal(
+        deliveryEventLabel({ ...failed, status: "IN_TRANSIT" }),
+        "Recipient unavailable (attempt 2 of 2)"
+    );
     assert.equal(deliveryStatusLabel("PICKING_UP"), "Picking up");
     assert.equal(
-        deliveryEventLabel("DeliveryPickupStarted"),
+        deliveryEventLabel({ type: "DeliveryPickupStarted" }),
         "Pickup started"
     );
     assert.equal(
-        deliveryEventLabel("DeliveryPickupReached"),
+        deliveryEventLabel({ type: "DeliveryPickupReached" }),
         "Arrived at pickup"
     );
     assert.equal(deliveryStatusLabel("IN_TRANSIT"), "In transit");
     assert.equal(deliveryStatusLabel("DELIVERED"), "Delivered");
-    assert.equal(deliveryEventLabel("DeliveryCollected"), "Parcel collected");
-    assert.equal(deliveryEventLabel("DeliveryDropOffStarted"), "Drop-off started");
-    assert.equal(deliveryEventLabel("DeliveryDropOffReached"), "Arrived at drop-off");
-    assert.equal(deliveryEventLabel("DeliveryRecipientVerified"), "Recipient code verified");
+    assert.equal(deliveryEventLabel({ type: "DeliveryCollected" }), "Parcel collected");
+    assert.equal(deliveryEventLabel({ type: "DeliveryDropOffStarted" }), "Drop-off started");
+    assert.equal(deliveryEventLabel({ type: "DeliveryDropOffReached" }), "Arrived at drop-off");
+    assert.equal(deliveryEventLabel({ type: "DeliveryRecipientVerified" }), "Recipient code verified");
     assert.equal(deliveryStatusLabel("CANCELLED"), "Cancelled");
 });
 
@@ -75,11 +84,11 @@ test("formats a day without a time", () => {
 
 test("labels events, cancellation reasons and categories", () => {
     assert.equal(
-        deliveryEventLabel("DeliveryCreated"),
+        deliveryEventLabel({ type: "DeliveryCreated" }),
         "Delivery created"
     );
     assert.equal(
-        deliveryEventLabel("DeliveryCancelled"),
+        deliveryEventLabel({ type: "DeliveryCancelled" }),
         "Delivery cancelled"
     );
     assert.equal(

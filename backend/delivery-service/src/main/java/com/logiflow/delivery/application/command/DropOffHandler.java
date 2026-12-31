@@ -71,7 +71,7 @@ public class DropOffHandler {
         store.append(event);
 
         return view(new DropOff(delivery.apply(event), dropOff.startedAt(),
-                event.metadata().occurredAt(), null, null), codes.send(delivery, CodePurpose.DROP_OFF));
+                event.metadata().occurredAt(), null, null), codes.start(delivery, CodePurpose.DROP_OFF));
     }
 
     public DropOffView resendCode(String accountId, UUID deliveryId) {

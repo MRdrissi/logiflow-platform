@@ -1,6 +1,7 @@
 package com.logiflow.delivery.infrastructure.persistence.event;
 
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
+import com.logiflow.delivery.domain.event.DeliveryAttemptFailed;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCollected;
 import com.logiflow.delivery.domain.event.DeliveryCompleted;
@@ -17,6 +18,7 @@ import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
+import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
@@ -68,6 +70,12 @@ public class DeliveryEventSerializer {
             var current = reassigned.assignment();
             return jsonMapper.writeValueAsString(new ReassignedPayload(
                     previous.driverId(), previous.routeId(), current.driverId(), current.routeId()));
+        }
+
+        if (event instanceof DeliveryAttemptFailed failed) {
+            var current = failed.assignment();
+            return jsonMapper.writeValueAsString(new AttemptFailedPayload(
+                    current.driverId(), current.routeId(), failed.operation(), failed.attempt()));
         }
 
         if (event instanceof DeliveryExecutionEvent execution) {
@@ -133,6 +141,17 @@ public class DeliveryEventSerializer {
 
             case DeliveryInterrupted.TYPE ->
                     new DeliveryInterrupted(metadata, readAssignment(payload));
+
+            case DeliveryAttemptFailed.TYPE -> {
+                var data = read(payload, AttemptFailedPayload.class);
+                if (data == null || data.driverId() == null || data.routeId() == null
+                        || data.operation() == null || data.attempt() == null) {
+                    throw new IllegalArgumentException("Incomplete failed attempt payload");
+                }
+                yield new DeliveryAttemptFailed(metadata,
+                        new DeliveryAssignment(data.driverId(), data.routeId()),
+                        data.operation(), data.attempt());
+            }
 
             case DeliveryFailed.TYPE ->
                     new DeliveryFailed(metadata, readAssignment(payload));
@@ -231,6 +250,9 @@ public class DeliveryEventSerializer {
     }
 
     private record AssignedPayload(UUID driverId, UUID routeId) {}
+
+    private record AttemptFailedPayload(UUID driverId, UUID routeId,
+                                        DeliveryOperation operation, Integer attempt) {}
 
     private record ReassignedPayload(UUID previousDriverId, UUID previousRouteId,
                                      UUID driverId, UUID routeId) {}

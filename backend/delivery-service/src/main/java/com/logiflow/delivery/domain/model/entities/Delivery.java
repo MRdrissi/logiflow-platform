@@ -5,6 +5,7 @@ import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CollectParcel;
 import com.logiflow.delivery.domain.command.CompleteDelivery;
 import com.logiflow.delivery.domain.command.CreateDelivery;
+import com.logiflow.delivery.domain.command.FailAttempt;
 import com.logiflow.delivery.domain.command.InterruptDelivery;
 import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.ReachPickup;
@@ -13,6 +14,7 @@ import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.command.VerifyRecipient;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
+import com.logiflow.delivery.domain.event.DeliveryAttemptFailed;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCollected;
 import com.logiflow.delivery.domain.event.DeliveryCompleted;
@@ -31,6 +33,7 @@ import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryOwnershipException;
 import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
 import com.logiflow.delivery.domain.exception.event.DeliveryVersionConflictException;
+import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.enums.ExecutionStep;
 import com.logiflow.delivery.domain.model.valueobjects.CancellationDetails;
@@ -67,6 +70,8 @@ public final class Delivery {
     private final CancellationDetails cancellation;
     private final ExecutionStep step;
     private final boolean interrupted;
+    // Of the current operation: the pickup, then the drop-off.
+    private final int failedAttempts;
     private final int version;
     private final Instant createdAt;
     private final Instant updatedAt;
@@ -85,6 +90,7 @@ public final class Delivery {
             CancellationDetails cancellation,
             ExecutionStep step,
             boolean interrupted,
+            int failedAttempts,
             int version,
             Instant createdAt,
             Instant updatedAt
@@ -102,6 +108,7 @@ public final class Delivery {
         this.cancellation = cancellation;
         this.step = step;
         this.interrupted = interrupted;
+        this.failedAttempts = failedAttempts;
         this.version = version;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -250,6 +257,7 @@ public final class Delivery {
         requireTarget(command.deliveryId());
         requireVersion(command.expectedVersion());
         requireStep(ExecutionStep.COLLECTED);
+        requireAttemptLeft();
         requireDriver(command.assignment().driverId());
         return new DeliveryDropOffStarted(
                 nextMetadata(eventId, occurredAt, assignment.driverId().toString(), command.commandId()),
@@ -305,6 +313,21 @@ public final class Delivery {
         return new DeliveryInterrupted(
                 nextMetadata(eventId, occurredAt, EXECUTION_ACTOR, command.commandId()),
                 assignment
+        );
+    }
+
+    // The report of an absence closes the attempt, never the delivery.
+    public DeliveryAttemptFailed failAttempt(FailAttempt command, UUID eventId, Instant occurredAt) {
+        Objects.requireNonNull(command, "command");
+        requireTarget(command.deliveryId());
+        requireVersion(command.expectedVersion());
+        requireArrivedFor(command.operation());
+        if (!command.assignment().equals(assignment)) {
+            throw new InvalidDeliveryStateException("The delivery does not have this assignment");
+        }
+        return new DeliveryAttemptFailed(
+                nextMetadata(eventId, occurredAt, EXECUTION_ACTOR, command.commandId()),
+                assignment, command.operation(), failedAttempts + 1
         );
     }
 
@@ -364,6 +387,18 @@ public final class Delivery {
         }
     }
 
+    private void requireArrivedFor(DeliveryOperation operation) {
+        if (!hasArrivedFor(operation)) {
+            throw new InvalidDeliveryStateException("The driver is not waiting for this operation");
+        }
+    }
+
+    private void requireAttemptLeft() {
+        if (attemptsExhausted()) {
+            throw new InvalidDeliveryStateException("No attempt is left for this operation");
+        }
+    }
+
     private void requireDriver(UUID driverId) {
         if (!assignment.driverId().equals(driverId)) {
             throw new InvalidDeliveryStateException("Only the assigned driver can execute this step");
@@ -375,6 +410,7 @@ public final class Delivery {
         if (!awaitsDeparture() || !expected.equals(assignment)) {
             throw new InvalidDeliveryStateException("Only the assigned driver can start a waiting pickup");
         }
+        requireAttemptLeft();
     }
 
     private void requireCancellable() {
@@ -420,6 +456,7 @@ public final class Delivery {
                 null,
                 null,
                 false,
+                0,
                 metadata.aggregateVersion(),
                 metadata.occurredAt(),
                 metadata.occurredAt()
@@ -487,7 +524,8 @@ public final class Delivery {
         if (!event.assignment().equals(assignment)) {
             throw new InvalidDeliveryStateException("The delivery does not have this assignment");
         }
-        boolean systemDecision = event instanceof DeliveryInterrupted || event instanceof DeliveryFailed;
+        boolean systemDecision = event instanceof DeliveryInterrupted || event instanceof DeliveryFailed
+                || event instanceof DeliveryAttemptFailed;
         String actor = systemDecision ? EXECUTION_ACTOR : assignment.driverId().toString();
         if (!actor.equals(metadata.actorId())) {
             throw new IllegalArgumentException("Unexpected execution actor");
@@ -503,10 +541,12 @@ public final class Delivery {
         }
         if (event instanceof DeliveryCollected) {
             requireStep(ExecutionStep.PICKUP_REACHED);
-            return executing(metadata, DeliveryStatus.IN_TRANSIT, ExecutionStep.COLLECTED);
+            // The drop-off has its own attempts.
+            return next(metadata, DeliveryStatus.IN_TRANSIT, assignment, null, ExecutionStep.COLLECTED, false, 0);
         }
         if (event instanceof DeliveryDropOffStarted) {
             requireStep(ExecutionStep.COLLECTED);
+            requireAttemptLeft();
             return executing(metadata, DeliveryStatus.IN_TRANSIT, ExecutionStep.DROP_OFF_STARTED);
         }
         if (event instanceof DeliveryDropOffReached) {
@@ -525,6 +565,16 @@ public final class Delivery {
             requireStarted();
             // The status and the driver in charge stay the same during the interruption.
             return next(metadata, status, assignment, null, step, true);
+        }
+        if (event instanceof DeliveryAttemptFailed failed) {
+            requireArrivedFor(failed.operation());
+            if (failed.attempt() != failedAttempts + 1) {
+                throw new InvalidDeliveryStateException("Unexpected attempt number");
+            }
+            // The same driver leaves again: the operation goes back to its start.
+            return next(metadata, status, assignment, null,
+                    failed.operation() == DeliveryOperation.PICKUP ? null : ExecutionStep.COLLECTED,
+                    false, failed.attempt());
         }
         // Once collected, the parcel must first be returned. That step comes with the returns (SDA-197).
         if (status != DeliveryStatus.PICKING_UP) {
@@ -547,9 +597,18 @@ public final class Delivery {
             EventMetadata metadata, DeliveryStatus nextStatus, DeliveryAssignment nextAssignment,
             CancellationDetails nextCancellation, ExecutionStep nextStep, boolean nextInterrupted
     ) {
+        return next(metadata, nextStatus, nextAssignment, nextCancellation, nextStep, nextInterrupted,
+                failedAttempts);
+    }
+
+    private Delivery next(
+            EventMetadata metadata, DeliveryStatus nextStatus, DeliveryAssignment nextAssignment,
+            CancellationDetails nextCancellation, ExecutionStep nextStep, boolean nextInterrupted,
+            int nextFailedAttempts
+    ) {
         return new Delivery(
                 id, clientId, reference, pickup, destination, parcel, quoteId, price,
-                nextStatus, nextAssignment, nextCancellation, nextStep, nextInterrupted,
+                nextStatus, nextAssignment, nextCancellation, nextStep, nextInterrupted, nextFailedAttempts,
                 metadata.aggregateVersion(), createdAt, metadata.occurredAt()
         );
     }
@@ -661,6 +720,24 @@ public final class Delivery {
 
     public boolean interrupted() {
         return interrupted;
+    }
+
+    // The driver is waiting for the sender or the recipient. A verified recipient may
+    // still leave before the handover.
+    public boolean hasArrivedFor(DeliveryOperation operation) {
+        if (interrupted) {
+            return false;
+        }
+        return operation == DeliveryOperation.PICKUP ? step == ExecutionStep.PICKUP_REACHED
+                : step == ExecutionStep.DROP_OFF_REACHED || step == ExecutionStep.RECIPIENT_VERIFIED;
+    }
+
+    public int failedAttempts() {
+        return failedAttempts;
+    }
+
+    public boolean attemptsExhausted() {
+        return failedAttempts >= DeliveryAttemptFailed.MAX_ATTEMPTS;
     }
 
     public int version() {

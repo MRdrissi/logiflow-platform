@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.sql.Date;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -33,6 +34,9 @@ import java.util.UUID;
 @Transactional(propagation = Propagation.MANDATORY)
 public class AssignmentStore {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final int MAX_ATTEMPTS = 2;
+    // Time left to the sender or the recipient to come back.
+    private static final Duration RETRY_DELAY = Duration.ofMinutes(30);
     private final JdbcTemplate jdbc;
     private final DriverStore drivers;
     private final RouteStopWriter stops;
@@ -207,7 +211,16 @@ public class AssignmentStore {
     public void confirm(UUID delivery, UUID driver, UUID routeId, Instant assignedAt) {
         var job = job(delivery);
         drivers.lock(driver).orElseThrow();
-        plan(delivery, driver, route(driver, job.routeDate(), routeId), job, "ASSIGNED", assignedAt);
+        UUID mission = plan(delivery, driver, route(driver, job.routeDate(), routeId), job, "ASSIGNED", assignedAt);
+        // The attempts belong to the delivery: another driver does not start them again.
+        jdbc.update("""
+                UPDATE MISSIONS SET (FAILED_ATTEMPTS, NEXT_ATTEMPT_AT) = (
+                    SELECT p.FAILED_ATTEMPTS, p.NEXT_ATTEMPT_AT FROM MISSIONS p
+                    WHERE p.DELIVERY_ID = ? AND p.STATUS = 'REASSIGNED'
+                    ORDER BY p.REMOVED_AT DESC, p.MISSION_ID FETCH FIRST 1 ROW ONLY)
+                WHERE MISSION_ID = ? AND EXISTS (SELECT 1 FROM MISSIONS p
+                    WHERE p.DELIVERY_ID = ? AND p.STATUS = 'REASSIGNED')
+                """, delivery.toString(), mission.toString(), delivery.toString());
         assigned(delivery);
     }
 
@@ -339,6 +352,27 @@ public class AssignmentStore {
         recordStep("DROP_OFF_REACHED_AT", delivery, driver, route, at);
     }
 
+    // The sender or the recipient was absent. The same driver tries once more, later on the
+    // same day. Otherwise what remains leaves the route, so that the driver can go on.
+    public void failAttempt(UUID delivery, UUID driver, UUID route, boolean pickup, int attempt, Instant at) {
+        var mission = currentMission(delivery, driver, route);
+        drivers.lock(driver).orElseThrow();
+        Instant next = attempt < MAX_ATTEMPTS ? at.plus(RETRY_DELAY) : null;
+        String prefix = pickup ? "PICKUP" : "DROP_OFF";
+        jdbc.update("UPDATE MISSIONS SET " + prefix + "_REQUESTED_AT = NULL, " + prefix + "_STARTED_AT = NULL, "
+                        + prefix + "_REACHED_AT = NULL, FAILED_ATTEMPTS = ?, NEXT_ATTEMPT_AT = ? WHERE MISSION_ID = ?",
+                attempt, next == null ? null : utc(next), mission.id().toString());
+
+        var endOfDay = at.atZone(DeliveryJob.ROUTE_ZONE).toLocalDate().plusDays(1)
+                .atStartOfDay(DeliveryJob.ROUTE_ZONE).toInstant();
+        if (next == null || !stops.reschedule(mission.reference(), mission.id(), endOfDay)) {
+            next = null;
+            jdbc.update("UPDATE MISSIONS SET NEXT_ATTEMPT_AT = NULL WHERE MISSION_ID = ?", mission.id().toString());
+            stops.suspend(mission.reference(), mission.id());
+        }
+        breakdowns.addAttempt(mission.id(), delivery, attempt, next, at);
+    }
+
     private void recordStep(String column, UUID delivery, UUID driver, UUID route, Instant at) {
         jdbc.update("UPDATE MISSIONS SET " + column + " = ? WHERE MISSION_ID = ?",
                 utc(at), currentMission(delivery, driver, route).id().toString());
@@ -350,6 +384,9 @@ public class AssignmentStore {
         // Same lock as an assignment or a departure, which read the completed stops.
         drivers.lock(driver).orElseThrow();
         stops.complete(mission.reference(), mission.id(), StopType.PICKUP, at);
+        // The drop-off has its own attempts.
+        jdbc.update("UPDATE MISSIONS SET FAILED_ATTEMPTS = 0, NEXT_ATTEMPT_AT = NULL WHERE MISSION_ID = ?",
+                mission.id().toString());
     }
 
     // The parcel leaves the load and the mission is closed. Returns the driver when it was

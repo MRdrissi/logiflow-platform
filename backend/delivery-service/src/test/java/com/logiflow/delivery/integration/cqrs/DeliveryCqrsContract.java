@@ -1,9 +1,11 @@
 package com.logiflow.delivery.integration.cqrs;
 
 import com.logiflow.delivery.domain.command.AssignDelivery;
+import com.logiflow.delivery.domain.command.FailAttempt;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
+import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.DriverContact;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
@@ -431,6 +433,39 @@ abstract class DeliveryCqrsContract {
                 .andExpect(jsonPath("$.events[0].status").value("FAILED"))
                 .andExpect(jsonPath("$.events[1].type").value("DeliveryInterrupted"))
                 .andExpect(jsonPath("$.events[1].status").value("PICKING_UP"));
+    }
+
+    private void absent(UUID id, DeliveryAssignment assignment, DeliveryOperation operation) {
+        var delivery = store.load(id).orElseThrow();
+        store.append(delivery.failAttempt(new FailAttempt(UUID.randomUUID(), id, delivery.version(),
+                assignment, operation), UUID.randomUUID(), Instant.now()));
+    }
+
+    @Test
+    @Transactional
+    void theHistoryCountsTheAttemptsOfEachOperation() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        var assignment = assign(id);
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            execute(id, assignment, "DeliveryPickupStarted", "DeliveryPickupReached");
+            if (attempt == 1) absent(id, assignment, DeliveryOperation.PICKUP);
+        }
+        execute(id, assignment, "DeliveryCollected");
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            execute(id, assignment, "DeliveryDropOffStarted", "DeliveryDropOffReached");
+            absent(id, assignment, DeliveryOperation.DROP_OFF);
+        }
+        replay.rebuild();
+        mvc.perform(get(BASE + "/" + id).with(client)).andExpect(jsonPath("$.status").value("IN_TRANSIT"))
+                .andExpect(jsonPath("$.assignment.driverId").value(assignment.driverId().toString()));
+        mvc.perform(get(BASE + "/" + id + "/history").with(client)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryAttemptFailed"))
+                .andExpect(jsonPath("$.events[0].status").value("IN_TRANSIT"))
+                .andExpect(jsonPath("$.events[0].attempt").value(2))
+                .andExpect(jsonPath("$.events[1].attempt").doesNotExist())
+                .andExpect(jsonPath("$.events[3].attempt").value(1))
+                .andExpect(jsonPath("$.events[9].status").value("PICKING_UP"))
+                .andExpect(jsonPath("$.events[9].attempt").value(1));
     }
 
     @Test

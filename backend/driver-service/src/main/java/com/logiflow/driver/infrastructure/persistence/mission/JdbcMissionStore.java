@@ -158,7 +158,9 @@ public class JdbcMissionStore implements MissionStore {
                 instant(resultSet, "DROP_OFF_STARTED_AT"),
                 instant(resultSet, "DROP_OFF_REACHED_AT"),
                 instant(resultSet, "COMPLETED_AT"),
-                instant(resultSet, "REMOVED_AT"));
+                instant(resultSet, "REMOVED_AT"),
+                resultSet.getInt("FAILED_ATTEMPTS"),
+                instant(resultSet, "NEXT_ATTEMPT_AT"));
     }
 
     // Both stops have the same columns, with their own prefix.

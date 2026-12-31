@@ -81,6 +81,10 @@ public class DeliveryAssignmentHandler implements MessageHandler {
             case "DeliveryCompleted" -> store.complete(delivery,
                             id(event, "driverId"), id(event, "routeId"), event.occurredAt())
                     .ifPresent(activity::routeEnded);
+            case "DeliveryAttemptFailed" -> store.failAttempt(delivery,
+                    id(event, "driverId"), id(event, "routeId"),
+                    "PICKUP".equals(event.payload().get("operation").stringValue()),
+                    event.payload().get("attempt").intValue(), event.occurredAt());
             case "DeliveryInterrupted" -> interrupt(event, delivery);
             case "DeliveryAssigned", "DeliveryReassigned" -> {
                 if ("DeliveryReassigned".equals(event.type())) {

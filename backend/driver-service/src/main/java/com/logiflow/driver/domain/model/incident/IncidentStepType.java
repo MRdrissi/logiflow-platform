@@ -7,5 +7,9 @@ public enum IncidentStepType {
     // Collected: the driver keeps the parcel until another driver receives it.
     TRANSFER_OPENED,
     // Another driver will receive the parcel. The meeting is in the route of this driver.
-    TRANSFER_ASSIGNED
+    TRANSFER_ASSIGNED,
+    // Absence: another attempt is planned later in the same route.
+    ATTEMPT_RESCHEDULED,
+    // Absence: no other attempt is possible. The driver keeps any collected parcel.
+    ATTEMPTS_EXHAUSTED
 }

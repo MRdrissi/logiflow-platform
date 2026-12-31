@@ -1,10 +1,14 @@
 package com.logiflow.delivery.application.command;
 
+import com.logiflow.delivery.domain.event.DeliveryAttemptFailed;
+import com.logiflow.delivery.domain.event.DeliveryCollected;
 import com.logiflow.delivery.domain.event.DeliveryCompleted;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
+import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.domain.repository.DriverContactStore;
@@ -30,17 +34,24 @@ class DriverDeliveries {
     record Execution(Delivery delivery, List<DeliveryEvent> events) {
 
         // Null when the driver in charge has not recorded the step. The steps of a
-        // previous driver do not count.
+        // previous driver or of a failed attempt do not count.
         Instant timeOf(Class<? extends DeliveryEvent> type) {
             Instant found = null;
             for (DeliveryEvent event : events) {
-                if (event instanceof DeliveryReassigned) {
+                if (event instanceof DeliveryReassigned
+                        || event instanceof DeliveryAttemptFailed failed && !survives(type, failed)) {
                     found = null;
                 } else if (type.isInstance(event)) {
                     found = event.metadata().occurredAt();
                 }
             }
             return found;
+        }
+
+        // The pickup stays done after a failed drop-off.
+        private static boolean survives(Class<? extends DeliveryEvent> type, DeliveryAttemptFailed failed) {
+            return failed.operation() == DeliveryOperation.DROP_OFF
+                    && (type == DeliveryPickupReached.class || type == DeliveryCollected.class);
         }
     }
 

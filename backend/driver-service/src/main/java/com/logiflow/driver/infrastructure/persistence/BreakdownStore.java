@@ -40,6 +40,7 @@ public class BreakdownStore {
             JOIN ASSIGNMENT_REQUESTS a ON a.DELIVERY_ID = m.DELIVERY_ID
             WHERE m.STATUS IN ('ASSIGNED', 'ACKNOWLEDGED', 'INCOMING')
               AND a.STATE = 'ASSIGNED'
+              AND (m.FAILED_ATTEMPTS = 0 OR m.NEXT_ATTEMPT_AT IS NOT NULL)
               AND d.AVAILABILITY = 'OFFLINE'
               AND EXISTS (SELECT 1 FROM INCIDENTS i
                   WHERE i.ROUTE_ID = r.ROUTE_ID AND i.REASON = 'VEHICLE_BREAKDOWN')
@@ -118,15 +119,37 @@ public class BreakdownStore {
         jdbc.update("UPDATE TRANSFERS SET TO_MISSION_ID = NULL WHERE TO_MISSION_ID = ?", to.toString());
     }
 
-    // Deliveries of the same incident are handled in parallel: the incident gives the rank.
+    // The absence reported for this mission. The next attempt is null when none is planned.
+    void addAttempt(UUID mission, UUID delivery, int attempt, Instant next, Instant at) {
+        jdbc.query("""
+                SELECT i.INCIDENT_ID FROM INCIDENTS i
+                JOIN INCIDENT_OPERATIONS o ON o.INCIDENT_ID = i.INCIDENT_ID
+                WHERE o.MISSION_ID = ? AND i.REASON IN ('SENDER_UNAVAILABLE', 'RECIPIENT_UNAVAILABLE')
+                ORDER BY i.REPORTED_AT DESC, i.INCIDENT_ID
+                FETCH FIRST 1 ROW ONLY
+                """, (rs, n) -> UUID.fromString(rs.getString(1)), mission.toString()).stream().findFirst()
+                .ifPresent(incident -> addStep(incident, next == null ? IncidentStepType.ATTEMPTS_EXHAUSTED
+                        : IncidentStepType.ATTEMPT_RESCHEDULED, delivery, null, attempt, next, at));
+    }
+
     void addStep(UUID incident, IncidentStepType type, UUID delivery, UUID driver, Instant at) {
+        addStep(incident, type, delivery, driver, null, null, at);
+    }
+
+    // Deliveries of the same incident are handled in parallel: the incident gives the rank.
+    private void addStep(
+            UUID incident, IncidentStepType type, UUID delivery, UUID driver,
+            Integer attempt, Instant next, Instant at
+    ) {
         jdbc.queryForObject("SELECT INCIDENT_ID FROM INCIDENTS WHERE INCIDENT_ID = ? FOR UPDATE",
                 String.class, incident.toString());
         jdbc.update("""
-                INSERT INTO INCIDENT_STEPS (INCIDENT_ID, STEP_RANK, STEP_TYPE, OCCURRED_AT, DELIVERY_ID, DRIVER_ID)
-                SELECT ?, MAX(STEP_RANK) + 1, ?, ?, ?, ? FROM INCIDENT_STEPS WHERE INCIDENT_ID = ?
+                INSERT INTO INCIDENT_STEPS (INCIDENT_ID, STEP_RANK, STEP_TYPE, OCCURRED_AT,
+                    DELIVERY_ID, DRIVER_ID, ATTEMPT, NEXT_ATTEMPT_AT)
+                SELECT ?, MAX(STEP_RANK) + 1, ?, ?, ?, ?, ?, ? FROM INCIDENT_STEPS WHERE INCIDENT_ID = ?
                 """, incident.toString(), type.name(), utc(at), delivery.toString(),
-                driver == null ? null : driver.toString(), incident.toString());
+                driver == null ? null : driver.toString(), attempt,
+                next == null ? null : utc(next), incident.toString());
     }
 
     private static OffsetDateTime utc(Instant at) {

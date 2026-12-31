@@ -1,10 +1,14 @@
 package com.logiflow.driver.domain.model.mission;
 
+import com.logiflow.driver.domain.exception.mission.DriverNotArrivedException;
 import com.logiflow.driver.domain.exception.mission.MissionNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
+import com.logiflow.driver.domain.exception.mission.NextAttemptTooEarlyException;
+import com.logiflow.driver.domain.exception.mission.WaitNotOverException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -33,8 +37,14 @@ public record Mission(
         Instant dropOffReachedAt,
         // The handover to the recipient.
         Instant completedAt,
-        Instant removedAt
+        Instant removedAt,
+        // Of the current operation. After a failed one, no next attempt means that none is planned.
+        int failedAttempts,
+        Instant nextAttemptAt
 ) {
+
+    // The driver never has to wait longer, and may not give up sooner.
+    public static final Duration WAIT = Duration.ofMinutes(10);
 
     // Not named isRemoved: Jackson would add it to the body.
     public boolean removed() {
@@ -53,6 +63,23 @@ public record Mission(
         }
         if (status == MissionStatus.ASSIGNED) {
             throw new MissionNotAcknowledgedException();
+        }
+    }
+
+    // After the first attempt, the sender or the recipient gets some time to come back.
+    public void requireAttemptOpen(Instant now) {
+        if (nextAttemptAt != null && now.isBefore(nextAttemptAt)) {
+            throw new NextAttemptTooEarlyException();
+        }
+    }
+
+    // The elapsed time alone decides nothing: the driver must report the absence.
+    public static void requireWaited(Instant arrivedAt, Instant now) {
+        if (arrivedAt == null) {
+            throw new DriverNotArrivedException();
+        }
+        if (now.isBefore(arrivedAt.plus(WAIT))) {
+            throw new WaitNotOverException();
         }
     }
 

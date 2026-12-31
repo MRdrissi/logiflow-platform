@@ -67,96 +67,7 @@ import static org.mockito.Mockito.*;
         "routing.openrouteservice.api-key="
 })
 @Transactional
-class BreakdownIT {
-    @Autowired AssignmentStore assignments;
-    @Autowired BreakdownStore breakdowns;
-    @Autowired DriverSelection selection;
-    @Autowired DriverStore drivers;
-    @Autowired MissionStore missions;
-    @Autowired RouteStore routes;
-    @Autowired DepotStore depots;
-    @Autowired IncidentStore incidents;
-    @Autowired DriverActivityHandler activity;
-    @Autowired MissionEvents missionEvents;
-    @Autowired UnassignedDeliveryStore unassigned;
-    @Autowired TransactionOperations transactions;
-    @Autowired JdbcTemplate jdbc;
-
-    // The pickup window ends at 10:15 and the drop-off is planned from 10:45 to 11:15.
-    private static final Instant BREAKDOWN = Instant.parse("2027-01-11T10:20:00Z");
-    private static final Incident.Position HAY_RIAD =
-            new Incident.Position(new BigDecimal("34.01"), new BigDecimal("-6.85"));
-
-    private final AssignmentPublisher publisher = mock(AssignmentPublisher.class);
-    private final JsonMapper json = JsonMapper.builder().build();
-    private final UUID delivery = randomUUID();
-    private final String city = "TEST" + delivery.toString().substring(0, 10);
-    private UUID omar;
-
-    @BeforeEach
-    void setup() {
-        jdbc.update("""
-                INSERT INTO DEPOTS (CODE, NAME, CITY, LATITUDE, LONGITUDE)
-                VALUES (?, 'Test depot', ?, 34.0209, -6.8416)
-                """, city, city);
-        omar = driver("Omar");
-    }
-
-    private UUID driver(String name) {
-        var id = randomUUID();
-        var key = id.toString().substring(0, 13);
-        drivers.insert(Driver.create(id, new Driver.Identity(name, "Test", key + "@example.com",
-                "+212600000003"), depots.find(city).orElseThrow(),
-                new Vehicle(VehicleType.CAR, "Renault", "Kangoo", key), BREAKDOWN));
-        drivers.linkAccount(id, id.toString());
-        drivers.activate(id.toString());
-        drivers.update(drivers.lock(id).orElseThrow().startShift(BREAKDOWN));
-        return id;
-    }
-
-    private AssignmentProposer proposer(Instant now) {
-        return new AssignmentProposer(assignments, selection, publisher, Clock.fixed(now, ZoneOffset.UTC));
-    }
-
-    private void retryAt(Instant now) {
-        new AssignmentRetry(assignments, breakdowns, proposer(now), transactions,
-                Clock.fixed(now, ZoneOffset.UTC)).retryAll();
-    }
-
-    private void handle(UUID id, String type, int version, Object body, Instant at) {
-        var envelope = new DeliveryEnvelope(randomUUID(), type, 1,
-                new DeliveryEnvelope.Aggregate("Delivery", id, version), at, randomUUID(),
-                json.valueToTree(body));
-        new DeliveryAssignmentHandler(assignments, proposer(at), activity, Clock.fixed(at, ZoneOffset.UTC))
-                .handle(DeliveryEnvelope.parse(json.writeValueAsString(envelope)));
-    }
-
-    // Assigned to Omar, the only driver on shift, then acknowledged.
-    private Map<String, Object> assign(UUID id) {
-        var morning = BREAKDOWN.minus(Duration.ofHours(2));
-        clearInvocations(publisher);
-        handle(id, "DeliveryCreated", 1, Map.of("reference", "LF-" + id.toString().substring(0, 8),
-                "pickup", Map.of("address", Map.of("city", city, "street", "Street", "countryCode", "MA",
-                        "latitude", 34.016, "longitude", -6.835), "timeWindow", MISSION.pickup().timeWindow()),
-                "destination", MISSION.destination(),
-                "parcel", Map.of("lengthCm", 32, "widthCm", 24, "heightCm", 2, "fragile", false,
-                        "weightKg", 0.5, "category", "DOCUMENTS")), morning);
-        var route = ArgumentCaptor.forClass(UUID.class);
-        verify(publisher).propose(eq(id), any(), eq(omar), route.capture(), any());
-        Map<String, Object> assignment = Map.of("driverId", omar, "routeId", route.getValue());
-        handle(id, "DeliveryAssigned", 2, assignment, morning);
-        missions.acknowledge(omar, id, morning);
-        clearInvocations(publisher);
-        return assignment;
-    }
-
-    private void execute(UUID id, Map<String, Object> assignment, String... types) {
-        int version = 3;
-        for (String type : types) {
-            handle(id, type, version++, assignment, BREAKDOWN.minus(Duration.ofMinutes(10)));
-        }
-    }
-
+class BreakdownIT extends DeliveryScenario {
     private void breakDown(UUID driver, Incident.Position position) {
         new ReportIncidentHandler(drivers, missions, routes, incidents, mock(IncidentEvents.class), activity,
                 transactions, Clock.fixed(BREAKDOWN, ZoneOffset.UTC)).handle(driver.toString(),
@@ -168,14 +79,6 @@ class BreakdownIT {
         String id = jdbc.queryForObject("SELECT INCIDENT_ID FROM INCIDENTS WHERE DRIVER_ID = ?",
                 String.class, omar.toString());
         return incidents.find(UUID.fromString(id)).orElseThrow().timeline();
-    }
-
-    private Mission mission(UUID driver) {
-        return missions.find(driver, delivery).orElseThrow();
-    }
-
-    private Route route(UUID driver) {
-        return routes.find(driver, mission(driver).route().reference()).orElseThrow();
     }
 
     private String state(UUID id) {

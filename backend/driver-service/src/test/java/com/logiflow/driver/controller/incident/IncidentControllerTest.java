@@ -85,7 +85,9 @@ class IncidentControllerTest {
                   "type": "REPORTED",
                   "occurredAt": "2027-01-11T09:56:00Z",
                   "deliveryId": null,
-                  "driver": null
+                  "driver": null,
+                  "attempt": null,
+                  "nextAttemptAt": null
                 },
                 {
                   "type": "TRANSFER_ASSIGNED",
@@ -95,7 +97,17 @@ class IncidentControllerTest {
                     "driverId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
                     "firstName": "Sara",
                     "lastName": "Amrani"
-                  }
+                  },
+                  "attempt": null,
+                  "nextAttemptAt": null
+                },
+                {
+                  "type": "ATTEMPT_RESCHEDULED",
+                  "occurredAt": "2027-01-11T09:58:00Z",
+                  "deliveryId": "a18a512b-7f91-44ac-8f07-c5e29e2db311",
+                  "driver": null,
+                  "attempt": 1,
+                  "nextAttemptAt": "2027-01-11T10:28:00Z"
                 }
               ]
             }
@@ -107,10 +119,12 @@ class IncidentControllerTest {
             new Incident.Route(UUID.fromString("9f4e2b7c-6d1a-4c38-8b05-7e3f2a1d0c94"), "RT-032"),
             HAY_RIAD, REPORTED_AT,
             List.of(new Incident.Operation(DELIVERY, "LF-20270110-000001", true)),
-            List.of(new Incident.Step(IncidentStepType.REPORTED, REPORTED_AT, null, null),
+            List.of(new Incident.Step(IncidentStepType.REPORTED, REPORTED_AT, null, null, null, null),
                     new Incident.Step(IncidentStepType.TRANSFER_ASSIGNED, REPORTED_AT.plusSeconds(60), DELIVERY,
                             new Incident.StepDriver(UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7"),
-                                    "Sara", "Amrani"))));
+                                    "Sara", "Amrani"), null, null),
+                    new Incident.Step(IncidentStepType.ATTEMPT_RESCHEDULED, REPORTED_AT.plusSeconds(120), DELIVERY,
+                            null, 1, REPORTED_AT.plusSeconds(1920))));
 
     private static final ReportIncident COMMAND = new ReportIncident(KEY, IncidentScope.ROUTE,
             IncidentReason.VEHICLE_BREAKDOWN, "The van will not start.", null, HAY_RIAD);

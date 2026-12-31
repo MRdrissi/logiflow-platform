@@ -31,8 +31,11 @@ public record Incident(
     public record Operation(UUID deliveryId, String deliveryReference, boolean parcelOnBoard) {
     }
 
-    // The delivery and the driver are null for the report itself.
-    public record Step(IncidentStepType type, Instant occurredAt, UUID deliveryId, StepDriver driver) {
+    // Everything but the type and the time is null when the step does not concern it.
+    public record Step(
+            IncidentStepType type, Instant occurredAt, UUID deliveryId, StepDriver driver,
+            Integer attempt, Instant nextAttemptAt
+    ) {
     }
 
     // The driver who takes over the delivery.

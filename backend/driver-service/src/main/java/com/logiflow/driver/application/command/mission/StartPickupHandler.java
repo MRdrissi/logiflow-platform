@@ -77,6 +77,8 @@ public class StartPickupHandler {
                 throw new RouteNotStartedException();
             }
 
+            mission.requireAttemptOpen(now);
+
             // Refused when the driver is not on shift.
             activity.routeStarted(driverId);
 

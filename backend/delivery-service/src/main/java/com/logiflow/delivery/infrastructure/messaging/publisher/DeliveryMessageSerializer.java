@@ -1,6 +1,7 @@
 package com.logiflow.delivery.infrastructure.messaging.publisher;
 
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
+import com.logiflow.delivery.domain.event.DeliveryAttemptFailed;
 import com.logiflow.delivery.domain.event.DeliveryCancelled;
 import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
@@ -73,6 +74,12 @@ class DeliveryMessageSerializer {
                     current.driverId(), current.routeId());
         }
 
+        if (event instanceof DeliveryAttemptFailed failed) {
+            var current = failed.assignment();
+            return new AttemptFailedPayload(current.driverId(), current.routeId(),
+                    failed.operation().name(), failed.attempt());
+        }
+
         if (event instanceof DeliveryExecutionEvent execution) {
             var current = execution.assignment();
             return new AssignedPayload(current.driverId(), current.routeId());
@@ -98,6 +105,8 @@ class DeliveryMessageSerializer {
     }
 
     private record AssignedPayload(UUID driverId, UUID routeId) {}
+
+    private record AttemptFailedPayload(UUID driverId, UUID routeId, String operation, int attempt) {}
 
     private record ReassignedPayload(UUID previousDriverId, UUID previousRouteId,
                                      UUID driverId, UUID routeId) {}

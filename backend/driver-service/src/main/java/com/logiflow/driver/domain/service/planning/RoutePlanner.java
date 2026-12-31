@@ -25,6 +25,12 @@ public final class RoutePlanner {
             .thenComparingLong(Plan::travelSeconds)
             .thenComparing(Plan::finishAt);
 
+    // A new attempt waits: the other stops come first rather than an idle driver.
+    private static final Comparator<Plan> SOONEST = Comparator.comparing(Plan::overloaded)
+            .thenComparingLong(Plan::lateSeconds)
+            .thenComparing(Plan::finishAt)
+            .thenComparingLong(Plan::travelSeconds);
+
     private RoutePlanner() {
     }
 
@@ -76,6 +82,20 @@ public final class RoutePlanner {
     public static Plan insert(
             Position depot, List<PlannedStop> stops, List<PlannedStop> added, Travel travel, Instant now
     ) {
+        return insert(depot, stops, added, travel, now, BEST);
+    }
+
+    // The stops to do again: the pickup with its drop-off, or the drop-off alone.
+    public static Plan reschedule(
+            Position depot, List<PlannedStop> stops, List<PlannedStop> retried, Travel travel, Instant now
+    ) {
+        return insert(depot, stops, retried, travel, now, SOONEST);
+    }
+
+    private static Plan insert(
+            Position depot, List<PlannedStop> stops, List<PlannedStop> added, Travel travel, Instant now,
+            Comparator<Plan> order
+    ) {
         int first = 0;
         for (int i = 0; i < stops.size(); i++) {
             if (stops.get(i).completedAt() != null || stops.get(i).departedAt() != null) first = i + 1;
@@ -83,11 +103,11 @@ public final class RoutePlanner {
         Plan best = null;
         for (int pickup = first; pickup <= stops.size(); pickup++) {
             for (int dropOff = pickup; dropOff <= stops.size(); dropOff++) {
-                var order = new ArrayList<>(stops);
-                order.add(dropOff, added.get(1));
-                order.add(pickup, added.get(0));
-                Plan plan = schedule(depot, order, travel, now);
-                if (best == null || BEST.compare(plan, best) < 0) best = plan;
+                var places = new ArrayList<>(stops);
+                if (added.size() > 1) places.add(dropOff, added.get(1));
+                places.add(pickup, added.get(0));
+                Plan plan = schedule(depot, places, travel, now);
+                if (best == null || order.compare(plan, best) < 0) best = plan;
             }
         }
         return best;

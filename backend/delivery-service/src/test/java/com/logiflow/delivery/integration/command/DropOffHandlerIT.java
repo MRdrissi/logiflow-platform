@@ -3,6 +3,7 @@ package com.logiflow.delivery.integration.command;
 import com.logiflow.delivery.application.command.DropOffHandler;
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.CollectParcel;
+import com.logiflow.delivery.domain.command.FailAttempt;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
@@ -10,6 +11,8 @@ import com.logiflow.delivery.domain.event.DeliveryCompleted;
 import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
 import com.logiflow.delivery.domain.exception.code.CodeRefusedException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
+import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.DriverContact;
@@ -44,6 +47,7 @@ import static com.logiflow.delivery.DeliveryFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 
 // The transactions are really committed, so the test deletes its rows.
@@ -148,6 +152,28 @@ class DropOffHandlerIT {
 
         assertNotNull(second.get(30, TimeUnit.SECONDS).verifiedAt());
         assertEquals(8, store.loadEvents(id).size());
+    }
+
+    @Test
+    void shouldSendAnotherCodeForTheSecondAttempt() {
+
+        String first = arrive();
+        dropOff.verify(account, id, first);
+
+        var delivery = store.load(id).orElseThrow();
+        store.append(delivery.failAttempt(new FailAttempt(UUID.randomUUID(), id, delivery.version(),
+                delivery.assignment(), DeliveryOperation.DROP_OFF), UUID.randomUUID(), Instant.now()));
+        assertNull(dropOff.find(account, id).arrivedAt());
+        assertThrows(InvalidDeliveryStateException.class, () -> dropOff.confirm(account, id));
+
+        delivery = store.load(id).orElseThrow();
+        store.append(delivery.startDropOff(new StartDropOff(UUID.randomUUID(), id, delivery.version(),
+                delivery.assignment()), UUID.randomUUID(), Instant.now()));
+        clearInvocations(sms);
+        String second = arrive();
+        assertThrows(CodeRefusedException.class, () -> dropOff.verify(account, id, first));
+        assertNotNull(dropOff.verify(account, id, second).verifiedAt());
+        assertEquals(DeliveryStatus.DELIVERED, dropOff.confirm(account, id).status());
     }
 
     @Test

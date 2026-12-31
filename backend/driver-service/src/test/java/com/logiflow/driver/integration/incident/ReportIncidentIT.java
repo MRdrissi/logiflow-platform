@@ -172,7 +172,7 @@ class ReportIncidentIT {
         assertEquals(route, incident.route().id());
         assertEquals(breakdown(key).position(), incident.position());
         assertEquals(List.of(new Incident.Operation(delivery, "A", true)), incident.operations());
-        assertEquals(List.of(new Incident.Step(IncidentStepType.REPORTED, incident.reportedAt(), null, null)),
+        assertEquals(List.of(new Incident.Step(IncidentStepType.REPORTED, incident.reportedAt(), null, null, null, null)),
                 incident.timeline());
 
         assertEquals(incident, report.handle(accountId, breakdown(key)));

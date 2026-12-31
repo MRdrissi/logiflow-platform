@@ -1,5 +1,6 @@
 import type {
     CancellationReason,
+    DeliveryEvent,
     DeliveryEventType,
     DeliveryPoint,
     DeliveryStatus,
@@ -28,6 +29,7 @@ const EVENT_LABELS: Record<DeliveryEventType, string> = {
     DeliveryDropOffStarted: "Drop-off started",
     DeliveryDropOffReached: "Arrived at drop-off",
     DeliveryRecipientVerified: "Recipient code verified",
+    DeliveryAttemptFailed: "Attempt failed",
     DeliveryInterrupted: "Delivery interrupted",
     DeliveryCompleted: "Parcel handed over",
     DeliveryCancelled: "Delivery cancelled",
@@ -53,8 +55,13 @@ export function deliveryStatusLabel(
 }
 
 export function deliveryEventLabel(
-    type: DeliveryEventType
+    { type, status, attempt }: Pick<DeliveryEvent, "type"> & Partial<DeliveryEvent>
 ): string {
+    if (type === "DeliveryAttemptFailed") {
+        const absent = status === "PICKING_UP" ? "Sender" : "Recipient";
+        return `${absent} unavailable (attempt ${attempt} of 2)`;
+    }
+
     return EVENT_LABELS[type];
 }
 

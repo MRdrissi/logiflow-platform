@@ -68,6 +68,8 @@ public class StartDropOffHandler {
                     .filter(route -> route.nextIsDropOffOf(deliveryId))
                     .orElseThrow(StopNotNextException::new);
 
+            mission.requireAttemptOpen(now);
+
             // Refused when the driver is not on shift.
             activity.routeStarted(driverId);
 

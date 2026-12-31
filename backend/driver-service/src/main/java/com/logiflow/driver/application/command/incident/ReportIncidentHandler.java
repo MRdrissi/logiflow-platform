@@ -83,7 +83,7 @@ public class ReportIncidentHandler {
             Instant now = clock.instant();
             Route route = command.scope() == IncidentScope.ROUTE
                     ? currentRoute(driverId, now)
-                    : routeOf(driverId, command.deliveryId());
+                    : routeOf(driverId, command, now);
             Set<UUID> deliveries = command.scope() == IncidentScope.ROUTE
                     ? deliveries(route.stops().stream().filter(stop -> !stop.completed()).toList())
                     : Set.of(command.deliveryId());
@@ -107,8 +107,9 @@ public class ReportIncidentHandler {
                 .orElseThrow(RouteNotFoundException::new);
     }
 
-    private Route routeOf(UUID driverId, UUID deliveryId) {
+    private Route routeOf(UUID driverId, ReportIncident command, Instant now) {
 
+        UUID deliveryId = command.deliveryId();
         Mission mission = missions.find(driverId, deliveryId)
                 .orElseThrow(MissionNotFoundException::new);
 
@@ -119,8 +120,19 @@ public class ReportIncidentHandler {
             throw new MissionCompletedException();
         }
 
-        return routes.find(driverId, mission.route().reference())
+        Route route = routes.find(driverId, mission.route().reference())
                 .orElseThrow(RouteNotFoundException::new);
+
+        boolean onBoard = deliveries(route.parcelsOnBoard()).contains(deliveryId);
+        switch (command.reason()) {
+            // Once the parcel is collected, the sender is no longer expected.
+            case SENDER_UNAVAILABLE ->
+                    Mission.requireWaited(onBoard ? null : mission.pickupReachedAt(), now);
+            case RECIPIENT_UNAVAILABLE -> Mission.requireWaited(mission.dropOffReachedAt(), now);
+            default -> { }
+        }
+
+        return route;
     }
 
     private static Set<UUID> deliveries(List<RouteStop> stops) {

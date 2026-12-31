@@ -9,6 +9,7 @@ import com.logiflow.delivery.domain.event.DeliveryDropOffReached;
 import com.logiflow.delivery.domain.event.DeliveryDropOffStarted;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
 import com.logiflow.delivery.domain.event.DeliveryFailed;
+import com.logiflow.delivery.domain.event.DeliveryAttemptFailed;
 import com.logiflow.delivery.domain.event.DeliveryInterrupted;
 import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
@@ -16,6 +17,7 @@ import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.entities.Delivery;
+import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 
@@ -272,6 +274,17 @@ class DeliveryEventSerializerTest {
     private static EventMetadata stored(UUID deliveryId, int version, String actor) {
         return new EventMetadata(UUID.randomUUID(), deliveryId, version, 2,
                 Instant.parse("2026-12-09T10:00:00Z"), actor, UUID.randomUUID());
+    }
+
+    @Test
+    void aFailedAttemptKeepsItsOperationAndItsNumber() {
+        var event = new DeliveryAttemptFailed(metadata(8, 2),
+                new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID()), DeliveryOperation.DROP_OFF, 2);
+        String payload = serializer.serialize(event);
+        assertTrue(payload.endsWith("\"operation\":\"DROP_OFF\",\"attempt\":2}"), payload);
+        assertEquals(event, serializer.deserialize(event.eventType(), event.metadata(), payload));
+        assertThrows(IllegalArgumentException.class, () -> serializer.deserialize(
+                event.eventType(), event.metadata(), payload.replace("\"attempt\":2", "\"other\":2")));
     }
 
     @Test

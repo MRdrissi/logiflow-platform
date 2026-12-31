@@ -84,6 +84,30 @@ void main() {
     );
   });
 
+  testWidgets('Shows the failed attempts of each operation', (tester) async {
+    await _show(
+      tester,
+      events: [
+        for (final (status, attempt) in [
+          ('IN_TRANSIT', 1),
+          ('PICKING_UP', 2),
+          ('PICKING_UP', 1),
+        ])
+          DeliveryEvent.fromJson({
+            'type': 'DeliveryAttemptFailed',
+            'status': status,
+            'attempt': attempt,
+          }),
+        _history.last,
+      ],
+    );
+    await _toggle(tester);
+    expect(find.text('Recipient unavailable'), findsOneWidget);
+    expect(find.text('Sender unavailable'), findsNWidgets(2));
+    expect(find.text('Attempt 1 of 2.'), findsNWidgets(2));
+    expect(find.text('Attempt 2 of 2.'), findsOneWidget);
+  });
+
   testWidgets('Shows each step of the pickup and the drop-off', (tester) async {
     await _show(
       tester,

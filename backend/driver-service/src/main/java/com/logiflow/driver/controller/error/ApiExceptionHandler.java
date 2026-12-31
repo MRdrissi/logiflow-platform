@@ -7,10 +7,13 @@ import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.driver.RegistrationNumberAlreadyUsedException;
 import com.logiflow.driver.domain.exception.incident.IdempotencyConflictException;
 import com.logiflow.driver.domain.exception.incident.IncidentNotFoundException;
+import com.logiflow.driver.domain.exception.mission.DriverNotArrivedException;
 import com.logiflow.driver.domain.exception.mission.MissionCompletedException;
 import com.logiflow.driver.domain.exception.mission.MissionNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
+import com.logiflow.driver.domain.exception.mission.NextAttemptTooEarlyException;
+import com.logiflow.driver.domain.exception.mission.WaitNotOverException;
 import com.logiflow.driver.domain.exception.route.RouteNotFoundException;
 import com.logiflow.driver.domain.exception.route.RouteNotStartedException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
@@ -136,6 +139,30 @@ public class ApiExceptionHandler {
             MissionNotAcknowledgedException exception, HttpServletRequest request
     ) {
         return error(HttpStatus.CONFLICT, "MISSION_NOT_ACKNOWLEDGED",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(DriverNotArrivedException.class)
+    public ResponseEntity<ApiError> driverNotArrived(
+            DriverNotArrivedException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "DRIVER_NOT_ARRIVED",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(WaitNotOverException.class)
+    public ResponseEntity<ApiError> waitNotOver(
+            WaitNotOverException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "WAIT_NOT_OVER",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(NextAttemptTooEarlyException.class)
+    public ResponseEntity<ApiError> nextAttemptTooEarly(
+            NextAttemptTooEarlyException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "NEXT_ATTEMPT_TOO_EARLY",
                 exception.getMessage(), request);
     }
 

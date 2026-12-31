@@ -3,7 +3,9 @@ package com.logiflow.delivery.domain.model.entities;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CollectParcel;
 import com.logiflow.delivery.domain.command.CompleteDelivery;
+import com.logiflow.delivery.domain.command.FailAttempt;
 import com.logiflow.delivery.domain.command.InterruptDelivery;
+import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
@@ -13,6 +15,7 @@ import com.logiflow.delivery.domain.command.VerifyRecipient;
 import com.logiflow.delivery.domain.event.*;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
+import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 
@@ -275,6 +278,75 @@ class DeliveryExecutionTest {
             var cancel = new CancelDelivery(randomUUID(), id, OWNER, delivery.version(), CANCELLATION);
             assertThrows(InvalidDeliveryStateException.class, () -> delivery.cancel(cancel, randomUUID(), NOW));
         }
+    }
+
+    private Delivery absent(Delivery delivery, DeliveryOperation operation) {
+        var event = delivery.failAttempt(new FailAttempt(
+                randomUUID(), id, delivery.version(), assignment, operation), randomUUID(), NOW);
+        assertEquals(SYSTEM, event.metadata().actorId());
+        assertEquals(delivery.failedAttempts() + 1, event.attempt());
+        return delivery.apply(event);
+    }
+
+    private Delivery then(Delivery delivery, String... steps) {
+        for (String step : steps) {
+            delivery = delivery.apply(event(step, delivery.version() + 1));
+        }
+        return delivery;
+    }
+
+    @Test
+    void eachOperationHasTwoAttemptsAndAnAbsenceClosesNothing() {
+        Delivery first = absent(after("start", "reach"), DeliveryOperation.PICKUP);
+        assertEquals(PICKING_UP, first.status());
+        assertEquals(assignment, first.assignment());
+        assertTrue(first.awaitsDeparture());
+        assertFalse(first.attemptsExhausted());
+        assertThrows(InvalidDeliveryStateException.class, () -> first.cancel(
+                new CancelDelivery(randomUUID(), id, OWNER, first.version(), CANCELLATION), randomUUID(), NOW));
+
+        // The pickup succeeds at the second attempt: the drop-off starts its own count.
+        Delivery dropOff = absent(then(first, "start", "reach", "collect", "leave", "arrive", "verify"),
+                DeliveryOperation.DROP_OFF);
+        assertEquals(1, dropOff.failedAttempts());
+        assertEquals(IN_TRANSIT, dropOff.status());
+        Delivery exhausted = absent(then(dropOff, "leave", "arrive"), DeliveryOperation.DROP_OFF);
+        assertTrue(exhausted.attemptsExhausted());
+        assertEquals(IN_TRANSIT, exhausted.status());
+        assertEquals(assignment, exhausted.assignment());
+        assertThrows(InvalidDeliveryStateException.class, () -> then(exhausted, "leave"));
+        assertThrows(InvalidDeliveryStateException.class, () -> exhausted.startDropOff(
+                new StartDropOff(randomUUID(), id, exhausted.version(), assignment), randomUUID(), NOW));
+        assertEquals(DELIVERED, then(dropOff, "leave", "arrive", "verify", "complete").status());
+    }
+
+    @Test
+    void anotherDriverDoesNotStartTheAttemptsAgain() {
+        Delivery first = absent(after("start", "reach"), DeliveryOperation.PICKUP);
+        Delivery taken = first.apply(first.reassign(reassignment(first), randomUUID(), NOW));
+        assertEquals(1, taken.failedAttempts());
+        Delivery second = absent(then(first, "start", "reach"), DeliveryOperation.PICKUP);
+        assertTrue(second.attemptsExhausted());
+        assertThrows(InvalidDeliveryStateException.class, () -> then(second, "start"));
+        // The system may still close it.
+        assertEquals(FAILED, then(second, "fail").status());
+    }
+
+    @Test
+    void anAbsenceNeedsAnArrivalForTheSameOperation() {
+        for (String[] steps : new String[][]{{"start"}, {"start", "reach", "interrupt"},
+                {"start", "reach", "collect"}, {"start", "reach", "collect", "leave"}}) {
+            Delivery delivery = after(steps);
+            for (DeliveryOperation operation : DeliveryOperation.values()) {
+                assertThrows(InvalidDeliveryStateException.class, () -> absent(delivery, operation));
+            }
+        }
+        assertThrows(InvalidDeliveryStateException.class,
+                () -> absent(after("start", "reach"), DeliveryOperation.DROP_OFF));
+        assertThrows(InvalidDeliveryStateException.class, () -> after("start", "reach").apply(
+                new DeliveryAttemptFailed(metadata(5, SYSTEM), assignment, DeliveryOperation.PICKUP, 2)));
+        assertThrows(IllegalArgumentException.class, () -> after("start", "reach").apply(new DeliveryAttemptFailed(
+                metadata(5, assignment.driverId().toString()), assignment, DeliveryOperation.PICKUP, 1)));
     }
 
     private ReassignDelivery reassignment(Delivery delivery) {

@@ -57,8 +57,8 @@ public class OneTimeCodes {
         this.random = random;
     }
 
-    // The code of an arrival. After a breakdown, the code sent for the previous driver is
-    // replaced and its resends and errors are forgotten.
+    // The code of an arrival. The code of a previous driver or of a failed attempt is
+    // replaced, and its resends and errors are forgotten.
     public CodeStatus start(Delivery delivery, CodePurpose purpose) {
         return send(delivery, purpose, true);
     }
