@@ -38,7 +38,7 @@ public record Incident(
     ) {
     }
 
-    // The driver who takes over the delivery.
+    // The driver who takes over the delivery, or who confirms a transfer.
     public record StepDriver(UUID driverId, String firstName, String lastName) {
     }
 

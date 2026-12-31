@@ -1,6 +1,7 @@
 package com.logiflow.driver.application.command.mission;
 
 import com.logiflow.driver.application.command.shift.DriverActivityHandler;
+import com.logiflow.driver.domain.exception.delivery.DeliveryInterruptedException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
@@ -12,9 +13,11 @@ import com.logiflow.driver.domain.model.mission.MissionStatus;
 import com.logiflow.driver.domain.model.route.Route;
 import com.logiflow.driver.domain.model.route.RouteStop;
 import com.logiflow.driver.domain.model.route.StopType;
+import com.logiflow.driver.domain.model.transfer.Transfer;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.mission.MissionStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
+import com.logiflow.driver.domain.repository.transfer.TransferStore;
 import com.logiflow.driver.domain.service.MissionEvents;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -44,11 +47,12 @@ class StartDropOffHandlerTest {
     private final DriverStore drivers = mock(DriverStore.class);
     private final MissionStore missions = mock(MissionStore.class);
     private final RouteStore routes = mock(RouteStore.class);
+    private final TransferStore transfers = mock(TransferStore.class);
     private final DriverActivityHandler activity = mock(DriverActivityHandler.class);
     private final MissionEvents events = mock(MissionEvents.class);
 
     private final StartDropOffHandler handler = new StartDropOffHandler(
-            drivers, missions, routes, activity, events,
+            drivers, missions, routes, transfers, activity, events,
             TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -126,6 +130,18 @@ class StartDropOffHandlerTest {
         stored(mission(MissionStatus.REASSIGNED, NOW, NOW));
         assertThrows(MissionRemovedException.class, () -> handler.handle("account-1", DELIVERY_ID));
 
+        verifyNoInteractions(activity, events);
+    }
+
+    @Test
+    void waitsForTheResumptionAfterATransfer() {
+
+        stored(leavingForTheDropOff(null));
+        parcelOnBoard();
+        when(transfers.find(DRIVER_ID, DELIVERY_ID)).thenReturn(
+                Optional.of(transfer(Transfer.Role.RECEIVER, NOW, NOW)));
+
+        assertThrows(DeliveryInterruptedException.class, () -> handler.handle("account-1", DELIVERY_ID));
         verifyNoInteractions(activity, events);
     }
 

@@ -299,6 +299,30 @@ public class AssignmentStore {
         searchAgain(delivery, at);
     }
 
+    // The driver who holds the parcel stays in charge until the other one confirms.
+    public void handOver(UUID delivery, Instant at) {
+        var holder = currentMission(delivery).orElseThrow();
+        breakdowns.confirmHandover(holder.id(), delivery, holder.driver(), at);
+    }
+
+    // The parcel leaves one load for the other. The holder is closed first: a delivery has
+    // only one current mission.
+    public void takeOver(UUID delivery, Instant at) {
+        var holder = currentMission(delivery).orElseThrow();
+        var receiver = incomingMission(delivery).orElseThrow();
+        breakdowns.confirmReceipt(holder.id(), delivery, receiver.driver(), at);
+        // The holder broke down and is already off shift: no availability to change.
+        withdraw(holder, "REASSIGNED", at);
+        // The attempts belong to the delivery, as for a reassignment.
+        jdbc.update("""
+                UPDATE MISSIONS SET STATUS = 'ACKNOWLEDGED', ACKNOWLEDGED_AT = ?,
+                    (FAILED_ATTEMPTS, NEXT_ATTEMPT_AT) = (
+                        SELECT p.FAILED_ATTEMPTS, p.NEXT_ATTEMPT_AT FROM MISSIONS p WHERE p.MISSION_ID = ?)
+                WHERE MISSION_ID = ?
+                """, utc(at), holder.id().toString(), receiver.id().toString());
+        stops.complete(receiver.reference(), receiver.id(), StopType.PICKUP, at);
+    }
+
     // For the deliveries that need no interruption: their pickup has not started.
     public void release(UUID delivery, Instant now) {
         if (!breakdowns.isAbandoned(delivery)) return;

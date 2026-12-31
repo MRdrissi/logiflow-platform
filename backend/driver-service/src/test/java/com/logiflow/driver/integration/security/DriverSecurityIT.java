@@ -193,6 +193,8 @@ class DriverSecurityIT {
             "/api/drivers/incidents/a18a512b-7f91-44ac-8f07-c5e29e2db311, DRIVER",
             "/api/drivers/me/transfers, ADMIN",
             "/api/drivers/me/transfers, CLIENT",
+            "/api/drivers/me/transfers/a18a512b-7f91-44ac-8f07-c5e29e2db311/confirm-handover, ADMIN",
+            "/api/drivers/me/transfers/a18a512b-7f91-44ac-8f07-c5e29e2db311/confirm-receipt, CLIENT",
             "/api/drivers/me/route, ADMIN",
             "/api/drivers/me/routes/RT-038, CLIENT"
     })

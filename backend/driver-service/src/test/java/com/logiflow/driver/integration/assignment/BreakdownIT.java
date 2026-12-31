@@ -70,19 +70,6 @@ import static org.mockito.Mockito.*;
 })
 @Transactional
 class BreakdownIT extends DeliveryScenario {
-    private void breakDown(UUID driver, Incident.Position position) {
-        new ReportIncidentHandler(drivers, missions, routes, incidents, mock(IncidentEvents.class), activity,
-                transactions, Clock.fixed(BREAKDOWN, ZoneOffset.UTC)).handle(driver.toString(),
-                new ReportIncident(randomUUID(), IncidentScope.ROUTE, IncidentReason.VEHICLE_BREAKDOWN,
-                        null, null, position));
-    }
-
-    private List<Incident.Step> timeline() {
-        String id = jdbc.queryForObject("SELECT INCIDENT_ID FROM INCIDENTS WHERE DRIVER_ID = ?",
-                String.class, omar.toString());
-        return incidents.find(UUID.fromString(id)).orElseThrow().timeline();
-    }
-
     private String state(UUID id) {
         return jdbc.queryForObject("SELECT STATE FROM ASSIGNMENT_REQUESTS WHERE DELIVERY_ID = ?",
                 String.class, id.toString());
@@ -96,17 +83,6 @@ class BreakdownIT extends DeliveryScenario {
         var pending = transfers.findPending(driver);
         assertEquals(1, pending.size());
         return pending.get(0);
-    }
-
-    private void collect() {
-        execute(delivery, assign(delivery),
-                "DeliveryPickupStarted", "DeliveryPickupReached", "DeliveryCollected");
-    }
-
-    private void interrupt(int version, Instant at) {
-        var routeId = jdbc.queryForObject("SELECT ROUTE_ID FROM ROUTES WHERE DRIVER_ID = ?",
-                String.class, omar.toString());
-        handle(delivery, "DeliveryInterrupted", version, Map.of("driverId", omar, "routeId", routeId), at);
     }
 
     @Test
@@ -155,7 +131,7 @@ class BreakdownIT extends DeliveryScenario {
         assertEquals(BREAKDOWN.plusSeconds(60), given.openedAt());
         assertEquals(new Transfer(given.deliveryId(), given.deliveryReference(), given.incidentReference(),
                 Transfer.Role.RECEIVER, given.status(), given.from(), given.to(), given.meetingPoint(),
-                given.parcel(), given.openedAt()), transfer(sara));
+                given.parcel(), given.openedAt(), null, null), transfer(sara));
         assertEquals(List.of(), transfers.findPending(driver("Karim")));
 
         // Nothing starts before the transfer, and a new attempt changes nothing.

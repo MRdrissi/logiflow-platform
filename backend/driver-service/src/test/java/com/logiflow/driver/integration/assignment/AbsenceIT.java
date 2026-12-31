@@ -60,7 +60,7 @@ class AbsenceIT extends DeliveryScenario {
     }
 
     private void startDropOff(Instant at) {
-        new StartDropOffHandler(drivers, missions, routes, activity, missionEvents, transactions,
+        new StartDropOffHandler(drivers, missions, routes, transfers, activity, missionEvents, transactions,
                 Clock.fixed(at, ZoneOffset.UTC)).handle(omar.toString(), delivery);
     }
 

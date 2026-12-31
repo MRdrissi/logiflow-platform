@@ -80,6 +80,15 @@ public class BreakdownStore {
             return new Address("Meeting point " + breakdown.reference(), pickup.city(), null,
                     pickup.countryCode(), breakdown.latitude(), breakdown.longitude());
         }
+        // The stops of a parcel already received have left the route: the place is the same.
+        var known = jdbc.query("""
+                SELECT m.PICKUP_STREET, m.PICKUP_LATITUDE, m.PICKUP_LONGITUDE
+                FROM TRANSFERS t JOIN MISSIONS m ON m.MISSION_ID = t.TO_MISSION_ID
+                WHERE t.INCIDENT_ID = ? AND t.RECEIVED_AT IS NOT NULL
+                FETCH FIRST 1 ROW ONLY
+                """, (rs, n) -> new Address(rs.getString(1), pickup.city(), null, pickup.countryCode(),
+                        rs.getBigDecimal(2), rs.getBigDecimal(3)), breakdown.incident().toString());
+        if (!known.isEmpty()) return known.get(0);
         return jdbc.queryForObject("""
                 SELECT CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_STREET ELSE m.DESTINATION_STREET END,
                     CASE s.STOP_TYPE WHEN 'PICKUP' THEN m.PICKUP_LATITUDE ELSE m.DESTINATION_LATITUDE END,
@@ -110,13 +119,42 @@ public class BreakdownStore {
                 UPDATE TRANSFERS SET TO_MISSION_ID = ? WHERE FROM_MISSION_ID = ? AND TO_MISSION_ID IS NULL
                 """, to.toString(), from.toString());
         if (updated != 1) throw new IllegalStateException("The transfer already has a driver");
-        String incident = jdbc.queryForObject("SELECT INCIDENT_ID FROM TRANSFERS WHERE FROM_MISSION_ID = ?",
-                String.class, from.toString());
-        addStep(UUID.fromString(incident), IncidentStepType.TRANSFER_ASSIGNED, delivery, driver, at);
+        addStep(incident(from), IncidentStepType.TRANSFER_ASSIGNED, delivery, driver, at);
     }
 
+    // The handover was confirmed for this receiver only.
     void releaseTransfer(UUID to) {
-        jdbc.update("UPDATE TRANSFERS SET TO_MISSION_ID = NULL WHERE TO_MISSION_ID = ?", to.toString());
+        jdbc.update("""
+                UPDATE TRANSFERS SET TO_MISSION_ID = NULL, HANDED_OVER_AT = NULL WHERE TO_MISSION_ID = ?
+                """, to.toString());
+    }
+
+    void confirmHandover(UUID from, UUID delivery, UUID driver, Instant at) {
+        confirm("""
+                UPDATE TRANSFERS SET HANDED_OVER_AT = ?
+                WHERE FROM_MISSION_ID = ? AND TO_MISSION_ID IS NOT NULL AND HANDED_OVER_AT IS NULL
+                """, IncidentStepType.HANDOVER_CONFIRMED, from, delivery, driver, at);
+    }
+
+    void confirmReceipt(UUID from, UUID delivery, UUID driver, Instant at) {
+        confirm("""
+                UPDATE TRANSFERS SET RECEIVED_AT = ?
+                WHERE FROM_MISSION_ID = ? AND HANDED_OVER_AT IS NOT NULL AND RECEIVED_AT IS NULL
+                """, IncidentStepType.RECEIPT_CONFIRMED, from, delivery, driver, at);
+    }
+
+    private void confirm(
+            String update, IncidentStepType step, UUID from, UUID delivery, UUID driver, Instant at
+    ) {
+        if (jdbc.update(update, utc(at), from.toString()) != 1) {
+            throw new IllegalStateException("The transfer is not waiting for this confirmation");
+        }
+        addStep(incident(from), step, delivery, driver, at);
+    }
+
+    private UUID incident(UUID from) {
+        return UUID.fromString(jdbc.queryForObject(
+                "SELECT INCIDENT_ID FROM TRANSFERS WHERE FROM_MISSION_ID = ?", String.class, from.toString()));
     }
 
     // The absence reported for this mission. The next attempt is null when none is planned.

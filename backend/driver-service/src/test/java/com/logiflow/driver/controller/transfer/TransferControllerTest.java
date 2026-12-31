@@ -1,8 +1,13 @@
 package com.logiflow.driver.controller.transfer;
 
+import com.logiflow.driver.DriverFixtures;
+import com.logiflow.driver.application.command.transfer.TransferHandler;
 import com.logiflow.driver.application.query.transfer.TransferQueries;
 import com.logiflow.driver.controller.error.ApiExceptionHandler;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
+import com.logiflow.driver.domain.exception.transfer.HandoverNotConfirmedException;
+import com.logiflow.driver.domain.exception.transfer.TransferNotFoundException;
+import com.logiflow.driver.domain.exception.transfer.TransferWithoutReceiverException;
 import com.logiflow.driver.domain.model.mission.Mission;
 import com.logiflow.driver.domain.model.transfer.Transfer;
 
@@ -23,6 +28,7 @@ import java.util.List;
 import static com.logiflow.driver.DriverFixtures.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class TransferControllerTest {
@@ -33,9 +39,10 @@ class TransferControllerTest {
             "Rabat", null, "MA", new BigDecimal("34.01"), new BigDecimal("-6.85"));
 
     private final TransferQueries transfers = mock(TransferQueries.class);
+    private final TransferHandler confirmations = mock(TransferHandler.class);
 
     private final MockMvc mvc = MockMvcBuilders
-            .standaloneSetup(new TransferController(transfers))
+            .standaloneSetup(new TransferController(transfers, confirmations))
             .setControllerAdvice(new ApiExceptionHandler(Clock.fixed(NOW, ZoneOffset.UTC)))
             .build();
 
@@ -43,16 +50,53 @@ class TransferControllerTest {
             Transfer.Status status, Transfer.Party to, Mission.Address meetingPoint
     ) {
         return new Transfer(MISSION.deliveryId(), MISSION.reference(), "INC-014", Transfer.Role.SENDER,
-                status, OMAR, to, meetingPoint, MISSION.parcel(), Instant.parse("2027-01-11T10:21:00Z"));
+                status, OMAR, to, meetingPoint, MISSION.parcel(), Instant.parse("2027-01-11T10:21:00Z"), null, null);
+    }
+
+    private static JwtAuthenticationToken account() {
+        return new JwtAuthenticationToken(Jwt.withTokenValue("token")
+                .header("alg", "none").subject("account-1").build());
     }
 
     private ResultActions call() throws Exception {
+        return mvc.perform(get("/api/drivers/me/transfers").principal(account()));
+    }
 
-        Jwt token = Jwt.withTokenValue("token")
-                .header("alg", "none").subject("account-1").build();
+    private ResultActions confirm(String action) throws Exception {
+        return mvc.perform(post("/api/drivers/me/transfers/{id}/{action}", MISSION.deliveryId(), action)
+                .principal(account()));
+    }
 
-        return mvc.perform(get("/api/drivers/me/transfers")
-                .principal(new JwtAuthenticationToken(token)));
+    @Test
+    void returnsTheTransferAfterEachConfirmation() throws Exception {
+        Instant at = Instant.parse("2027-01-11T11:09:00Z");
+        when(confirmations.confirmHandover("account-1", MISSION.deliveryId()))
+                .thenReturn(DriverFixtures.transfer(Transfer.Role.SENDER, at, null));
+        when(confirmations.confirmReceipt("account-1", MISSION.deliveryId()))
+                .thenReturn(DriverFixtures.transfer(Transfer.Role.RECEIVER, at, at.plusSeconds(60)));
+
+        confirm("confirm-handover").andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("AWAITING_RECEIPT"))
+                .andExpect(jsonPath("$.handedOverAt").value("2027-01-11T11:09:00Z"));
+        confirm("confirm-receipt").andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.receivedAt").value("2027-01-11T11:10:00Z"));
+    }
+
+    @Test
+    void refusesAConfirmationWithTheCodeOfTheContract() throws Exception {
+        when(confirmations.confirmHandover("account-1", MISSION.deliveryId()))
+                .thenThrow(new TransferWithoutReceiverException());
+        when(confirmations.confirmReceipt("account-1", MISSION.deliveryId()))
+                .thenThrow(new HandoverNotConfirmedException())
+                .thenThrow(new TransferNotFoundException());
+
+        confirm("confirm-handover").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TRANSFER_WITHOUT_RECEIVER"));
+        confirm("confirm-receipt").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("HANDOVER_NOT_CONFIRMED"));
+        confirm("confirm-receipt").andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TRANSFER_NOT_FOUND"));
     }
 
     @Test
@@ -91,7 +135,9 @@ class TransferControllerTest {
                       "weightKg": 0.5,
                       "fragile": false
                     },
-                    "openedAt": "2027-01-11T10:21:00Z"
+                    "openedAt": "2027-01-11T10:21:00Z",
+                    "handedOverAt": null,
+                    "receivedAt": null
                   }
                 ]
                 """, JsonCompareMode.STRICT));

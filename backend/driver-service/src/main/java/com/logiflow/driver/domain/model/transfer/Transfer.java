@@ -19,7 +19,10 @@ public record Transfer(
         Party to,
         Mission.Address meetingPoint,
         Mission.Parcel parcel,
-        Instant openedAt
+        Instant openedAt,
+        // The sender stays in charge between the two confirmations.
+        Instant handedOverAt,
+        Instant receivedAt
 ) {
 
     public enum Role {
@@ -29,7 +32,9 @@ public record Transfer(
 
     public enum Status {
         AWAITING_DRIVER,
-        AWAITING_HANDOVER
+        AWAITING_HANDOVER,
+        AWAITING_RECEIPT,
+        COMPLETED
     }
 
     public record Party(String firstName, String lastName, String routeReference) {

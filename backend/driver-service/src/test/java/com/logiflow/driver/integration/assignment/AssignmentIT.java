@@ -18,6 +18,7 @@ import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.assignment.UnassignedDeliveryStore;
 import com.logiflow.driver.domain.repository.mission.MissionStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
+import com.logiflow.driver.domain.repository.transfer.TransferStore;
 import com.logiflow.driver.domain.service.MissionEvents;
 import com.logiflow.driver.domain.service.assignment.DeliveryJob;
 import com.logiflow.driver.domain.service.assignment.DriverSelection;
@@ -68,6 +69,7 @@ class AssignmentIT {
     @Autowired DriverStore drivers;
     @Autowired MissionStore missions;
     @Autowired RouteStore routes;
+    @Autowired TransferStore transfers;
     @Autowired DepotStore depots;
     @Autowired DriverActivityHandler activity;
     @Autowired MissionEvents events;
@@ -371,7 +373,7 @@ class AssignmentIT {
         var routeId = jdbc.queryForObject("SELECT ROUTE_ID FROM ROUTES WHERE ROUTE_REFERENCE = ?",
                 String.class, reference);
         var assignment = Map.of("driverId", driver, "routeId", routeId);
-        var startDropOff = new StartDropOffHandler(drivers, missions, routes, activity, events,
+        var startDropOff = new StartDropOffHandler(drivers, missions, routes, transfers, activity, events,
                 transactions, Clock.fixed(ROUTE_DAY, ZoneOffset.UTC));
         missions.acknowledge(driver, delivery, NOW);
         leave(driver, delivery);
@@ -476,7 +478,7 @@ class AssignmentIT {
         handler.handle(event(id, "DeliveryPickupStarted", 3, assignment));
         handler.handle(event(id, "DeliveryPickupReached", 4, assignment));
         handler.handle(event(id, "DeliveryCollected", 5, assignment));
-        new StartDropOffHandler(drivers, missions, routes, activity, events, transactions,
+        new StartDropOffHandler(drivers, missions, routes, transfers, activity, events, transactions,
                 Clock.fixed(ROUTE_DAY, ZoneOffset.UTC)).handle(driver.toString(), id);
         handler.handle(event(id, "DeliveryDropOffStarted", 6, assignment));
         handler.handle(event(id, "DeliveryDropOffReached", 7, assignment));

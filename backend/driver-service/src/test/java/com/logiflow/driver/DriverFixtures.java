@@ -13,6 +13,7 @@ import com.logiflow.driver.domain.model.mission.MissionStatus;
 import com.logiflow.driver.domain.model.route.Route;
 import com.logiflow.driver.domain.model.route.RouteStop;
 import com.logiflow.driver.domain.model.route.StopType;
+import com.logiflow.driver.domain.model.transfer.Transfer;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -226,6 +227,19 @@ public final class DriverFixtures {
         return new Mission(MISSION.deliveryId(), MISSION.reference(), MissionStatus.ACKNOWLEDGED,
                 MISSION.route(), MISSION.pickup(), MISSION.destination(), MISSION.parcel(),
                 before, before, before, before, before, requestedAt, null, null, null, null, 0, null);
+    }
+
+    // INC-014: Omar gives the parcel of MISSION to Sara.
+    public static Transfer transfer(Transfer.Role role, Instant handedOverAt, Instant receivedAt) {
+        return new Transfer(MISSION.deliveryId(), MISSION.reference(), "INC-014", role,
+                receivedAt != null ? Transfer.Status.COMPLETED
+                        : handedOverAt != null ? Transfer.Status.AWAITING_RECEIPT
+                        : Transfer.Status.AWAITING_HANDOVER,
+                new Transfer.Party("Omar", "Idrissi", "RT-032"),
+                new Transfer.Party("Sara", "Amrani", "RT-041"),
+                new Mission.Address("Meeting point INC-014", "Rabat", null, "MA",
+                        new BigDecimal("34.01"), new BigDecimal("-6.85")),
+                MISSION.parcel(), Instant.parse("2027-01-11T10:21:00Z"), handedOverAt, receivedAt);
     }
 
     public static UpdateDriver update(Driver.Identity identity) {

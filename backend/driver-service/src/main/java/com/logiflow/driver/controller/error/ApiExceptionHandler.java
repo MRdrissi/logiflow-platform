@@ -3,6 +3,7 @@ package com.logiflow.driver.controller.error;
 import com.logiflow.driver.domain.exception.account.AccountAlreadyActivatedException;
 import com.logiflow.driver.domain.exception.account.EmailAlreadyUsedException;
 import com.logiflow.driver.domain.exception.account.IdentityServiceUnavailableException;
+import com.logiflow.driver.domain.exception.delivery.DeliveryInterruptedException;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.driver.RegistrationNumberAlreadyUsedException;
 import com.logiflow.driver.domain.exception.incident.IdempotencyConflictException;
@@ -20,6 +21,9 @@ import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.exception.shift.AccountSuspendedException;
 import com.logiflow.driver.domain.exception.shift.DriverOfflineException;
 import com.logiflow.driver.domain.exception.shift.ParcelsAwaitingTransferException;
+import com.logiflow.driver.domain.exception.transfer.HandoverNotConfirmedException;
+import com.logiflow.driver.domain.exception.transfer.TransferNotFoundException;
+import com.logiflow.driver.domain.exception.transfer.TransferWithoutReceiverException;
 import com.logiflow.driver.domain.exception.update.DriverBusyException;
 import com.logiflow.driver.domain.exception.update.DriverVersionConflictException;
 import com.logiflow.driver.dto.ApiError;
@@ -163,6 +167,38 @@ public class ApiExceptionHandler {
             NextAttemptTooEarlyException exception, HttpServletRequest request
     ) {
         return error(HttpStatus.CONFLICT, "NEXT_ATTEMPT_TOO_EARLY",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(TransferNotFoundException.class)
+    public ResponseEntity<ApiError> transferNotFound(
+            TransferNotFoundException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.NOT_FOUND, "TRANSFER_NOT_FOUND",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(TransferWithoutReceiverException.class)
+    public ResponseEntity<ApiError> transferWithoutReceiver(
+            TransferWithoutReceiverException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "TRANSFER_WITHOUT_RECEIVER",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(HandoverNotConfirmedException.class)
+    public ResponseEntity<ApiError> handoverNotConfirmed(
+            HandoverNotConfirmedException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "HANDOVER_NOT_CONFIRMED",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(DeliveryInterruptedException.class)
+    public ResponseEntity<ApiError> deliveryInterrupted(
+            DeliveryInterruptedException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "DELIVERY_INTERRUPTED",
                 exception.getMessage(), request);
     }
 

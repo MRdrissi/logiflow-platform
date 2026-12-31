@@ -2,6 +2,7 @@ package com.logiflow.driver.application.command.mission;
 
 import com.logiflow.driver.application.command.shift.DriverActivityHandler;
 import com.logiflow.driver.application.query.MissionQueries;
+import com.logiflow.driver.domain.exception.delivery.DeliveryInterruptedException;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
@@ -9,6 +10,7 @@ import com.logiflow.driver.domain.model.mission.Mission;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.mission.MissionStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
+import com.logiflow.driver.domain.repository.transfer.TransferStore;
 import com.logiflow.driver.domain.service.MissionEvents;
 
 import org.springframework.stereotype.Service;
@@ -27,6 +29,7 @@ public class StartDropOffHandler {
     private final DriverStore drivers;
     private final MissionStore missions;
     private final RouteStore routes;
+    private final TransferStore transfers;
     private final DriverActivityHandler activity;
     private final MissionEvents events;
     private final TransactionOperations transactions;
@@ -34,12 +37,13 @@ public class StartDropOffHandler {
 
     public StartDropOffHandler(
             DriverStore drivers, MissionStore missions, RouteStore routes,
-            DriverActivityHandler activity, MissionEvents events,
+            TransferStore transfers, DriverActivityHandler activity, MissionEvents events,
             TransactionOperations transactions, Clock clock
     ) {
         this.drivers = drivers;
         this.missions = missions;
         this.routes = routes;
+        this.transfers = transfers;
         this.activity = activity;
         this.events = events;
         this.transactions = transactions;
@@ -61,6 +65,13 @@ public class StartDropOffHandler {
             // A repeated command publishes nothing.
             if (mission.dropOffRequestedAt() != null) {
                 return mission;
+            }
+
+            // The delivery service still knows the previous driver after a transfer. The
+            // resumption comes with ST-04-04-03.
+            if (transfers.find(driverId, deliveryId)
+                    .filter(transfer -> transfer.receivedAt() != null).isPresent()) {
+                throw new DeliveryInterruptedException();
             }
 
             Instant now = clock.instant();

@@ -8,6 +8,10 @@ public enum IncidentStepType {
     TRANSFER_OPENED,
     // Another driver will receive the parcel. The meeting is in the route of this driver.
     TRANSFER_ASSIGNED,
+    // The driver who holds the parcel gave it, but stays in charge until the receipt.
+    HANDOVER_CONFIRMED,
+    // The other driver has the parcel: both loads are updated.
+    RECEIPT_CONFIRMED,
     // Absence: another attempt is planned later in the same route.
     ATTEMPT_RESCHEDULED,
     // Absence: no other attempt is possible. The driver keeps any collected parcel.
