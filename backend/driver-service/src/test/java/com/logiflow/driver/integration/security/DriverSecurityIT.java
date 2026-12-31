@@ -124,6 +124,7 @@ class DriverSecurityIT {
     @ParameterizedTest
     @ValueSource(strings = {
             "/api/drivers/me", "/api/drivers/me/missions", "/api/drivers/me/route",
+            "/api/drivers/me/transfers",
             "/api/drivers/me/incidents/a18a512b-7f91-44ac-8f07-c5e29e2db311"
     })
     void shouldLetDriverReachOwnData(String endpoint) throws Exception {
@@ -190,6 +191,8 @@ class DriverSecurityIT {
             "/api/drivers/incidents, DRIVER",
             "/api/drivers/incidents, CLIENT",
             "/api/drivers/incidents/a18a512b-7f91-44ac-8f07-c5e29e2db311, DRIVER",
+            "/api/drivers/me/transfers, ADMIN",
+            "/api/drivers/me/transfers, CLIENT",
             "/api/drivers/me/route, ADMIN",
             "/api/drivers/me/routes/RT-038, CLIENT"
     })

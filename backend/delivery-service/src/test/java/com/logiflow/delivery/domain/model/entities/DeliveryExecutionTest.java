@@ -273,7 +273,7 @@ class DeliveryExecutionTest {
     @Test
     void theClientCannotCancelOnceStarted() {
         for (String[] steps : new String[][]{{"start"}, {"start", "reach", "collect"},
-                {"start", "interrupt"}, {"start", "fail"}}) {
+                {"start", "interrupt"}, {"start", "reach", "collect", "interrupt"}, {"start", "fail"}}) {
             Delivery delivery = after(steps);
             var cancel = new CancelDelivery(randomUUID(), id, OWNER, delivery.version(), CANCELLATION);
             assertThrows(InvalidDeliveryStateException.class, () -> delivery.cancel(cancel, randomUUID(), NOW));

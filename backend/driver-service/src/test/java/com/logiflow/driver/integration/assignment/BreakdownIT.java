@@ -19,6 +19,7 @@ import com.logiflow.driver.domain.model.mission.Mission;
 import com.logiflow.driver.domain.model.mission.MissionStatus;
 import com.logiflow.driver.domain.model.route.Route;
 import com.logiflow.driver.domain.model.route.StopType;
+import com.logiflow.driver.domain.model.transfer.Transfer;
 import com.logiflow.driver.domain.repository.DepotStore;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.assignment.UnassignedDeliveryStore;
@@ -91,6 +92,12 @@ class BreakdownIT extends DeliveryScenario {
         return unassigned.findAll(now).stream().filter(d -> d.deliveryId().equals(delivery)).toList();
     }
 
+    private Transfer transfer(UUID driver) {
+        var pending = transfers.findPending(driver);
+        assertEquals(1, pending.size());
+        return pending.get(0);
+    }
+
     private void collect() {
         execute(delivery, assign(delivery),
                 "DeliveryPickupStarted", "DeliveryPickupReached", "DeliveryCollected");
@@ -135,6 +142,22 @@ class BreakdownIT extends DeliveryScenario {
         verifyNoInteractions(publisher);
         assertEquals(List.of(), alerts(BREAKDOWN.plusSeconds(60)));
 
+        // Both drivers know who comes and where. Nobody else sees the transfer.
+        var given = transfer(omar);
+        assertEquals(delivery, given.deliveryId());
+        assertEquals(Transfer.Role.SENDER, given.role());
+        assertEquals(Transfer.Status.AWAITING_HANDOVER, given.status());
+        assertEquals(new Transfer.Party("Omar", "Test", route(omar).reference()), given.from());
+        assertEquals(new Transfer.Party("Sara", "Test", route(sara).reference()), given.to());
+        assertEquals(incoming.pickup().address(), given.meetingPoint());
+        assertEquals(incoming.parcel(), given.parcel());
+        assertEquals("Meeting point " + given.incidentReference(), given.meetingPoint().street());
+        assertEquals(BREAKDOWN.plusSeconds(60), given.openedAt());
+        assertEquals(new Transfer(given.deliveryId(), given.deliveryReference(), given.incidentReference(),
+                Transfer.Role.RECEIVER, given.status(), given.from(), given.to(), given.meetingPoint(),
+                given.parcel(), given.openedAt()), transfer(sara));
+        assertEquals(List.of(), transfers.findPending(driver("Karim")));
+
         // Nothing starts before the transfer, and a new attempt changes nothing.
         assertThrows(StopNotNextException.class, () -> new StartPickupHandler(drivers, missions, routes,
                 activity, missionEvents, transactions, Clock.fixed(BREAKDOWN, ZoneOffset.UTC))
@@ -160,6 +183,9 @@ class BreakdownIT extends DeliveryScenario {
         assertEquals(List.of(), route(sara).stops());
         assertEquals(MissionStatus.INCOMING, mission(karim).status());
         assertEquals(MissionStatus.ACKNOWLEDGED, mission(omar).status());
+        assertEquals("Karim", transfer(omar).to().firstName());
+        assertEquals(Transfer.Role.RECEIVER, transfer(karim).role());
+        assertEquals(List.of(), transfers.findPending(sara));
         assertEquals(1, jdbc.queryForObject("""
                 SELECT COUNT(*) FROM TRANSFERS t JOIN MISSIONS f ON f.MISSION_ID = t.FROM_MISSION_ID
                 JOIN MISSIONS m ON m.MISSION_ID = t.TO_MISSION_ID
@@ -216,6 +242,9 @@ class BreakdownIT extends DeliveryScenario {
         assertEquals(BREAKDOWN, alert.waitingSince());
         // The pickup window is closed, but the search goes on until the end of the day.
         assertFalse(alert.pickupMissed());
+        assertEquals(Transfer.Status.AWAITING_DRIVER, transfer(omar).status());
+        assertNull(transfer(omar).to());
+        assertNull(transfer(omar).meetingPoint());
 
         // Sara starts once the drop-off window is closed: a late arrival is accepted.
         var sara = driver("Sara");

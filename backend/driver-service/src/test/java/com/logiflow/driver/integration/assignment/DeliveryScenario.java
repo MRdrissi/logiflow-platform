@@ -25,6 +25,7 @@ import com.logiflow.driver.domain.repository.incident.IncidentStore;
 import com.logiflow.driver.domain.repository.mission.MissionStore;
 import com.logiflow.driver.domain.repository.route.CurrentWorkStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
+import com.logiflow.driver.domain.repository.transfer.TransferStore;
 import com.logiflow.driver.domain.service.IncidentEvents;
 import com.logiflow.driver.domain.service.MissionEvents;
 import com.logiflow.driver.domain.service.assignment.DriverSelection;
@@ -70,6 +71,7 @@ abstract class DeliveryScenario {
     @Autowired MissionStore missions;
     @Autowired RouteStore routes;
     @Autowired CurrentWorkStore works;
+    @Autowired TransferStore transfers;
     @Autowired DepotStore depots;
     @Autowired IncidentStore incidents;
     @Autowired DriverActivityHandler activity;
