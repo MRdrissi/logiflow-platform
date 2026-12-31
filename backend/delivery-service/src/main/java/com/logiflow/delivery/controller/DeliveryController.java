@@ -113,6 +113,12 @@ public class DeliveryController {
         return queries.history(reader(auth), uuid(id));
     }
 
+    // The own steps of a driver, contract section 6.10.
+    @GetMapping("/{id}/driver-history")
+    public DeliveryQueries.History driverHistory(@PathVariable String id, JwtAuthenticationToken auth) {
+        return queries.driverHistory(auth.getToken().getSubject(), uuid(id));
+    }
+
     private static DeliveryQueries.Reader reader(JwtAuthenticationToken auth) {
         return new DeliveryQueries.Reader(auth.getToken().getSubject(),
                 auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));

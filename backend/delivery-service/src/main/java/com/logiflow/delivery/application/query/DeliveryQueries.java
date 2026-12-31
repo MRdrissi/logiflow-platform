@@ -28,6 +28,7 @@ import com.logiflow.delivery.domain.model.valueobjects.DeliveryAssignment;
 import com.logiflow.delivery.domain.model.valueobjects.Money;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
 import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
+import com.logiflow.delivery.domain.repository.DriverContactStore;
 import com.logiflow.delivery.dto.AssignedDriver;
 import com.logiflow.delivery.dto.DeliveryView;
 
@@ -62,9 +63,11 @@ public class DeliveryQueries {
             """;
 
     private final JdbcTemplate jdbc;
+    private final DriverContactStore drivers;
 
-    public DeliveryQueries(JdbcTemplate jdbc) {
+    public DeliveryQueries(JdbcTemplate jdbc, DriverContactStore drivers) {
         this.jdbc = jdbc;
+        this.drivers = drivers;
     }
 
     public record Reader(String subject, boolean admin) {
@@ -98,21 +101,36 @@ public class DeliveryQueries {
     }
 
     public History history(Reader reader, UUID id) {
+        String condition = "";
+        Object[] args = {id.toString()};
+        if (!reader.admin()) {
+            condition = " AND d.CLIENT_ID = ?";
+            args = new Object[]{id.toString(), reader.subject()};
+        }
+        return history(id, null, condition, args);
+    }
+
+    // Only the steps made while this driver was in charge, even once the delivery is closed.
+    // A delivery of another driver stays unknown to the caller.
+    public History driverHistory(String accountId, UUID id) {
+        UUID driver = drivers.findDriverId(accountId)
+                .orElseThrow(() -> new DeliveryNotFoundException(id));
+        return history(id, driver.toString(), "", id.toString());
+    }
+
+    private History history(UUID id, String onlyDriver, String condition, Object... args) {
         // One read-model query enforces ownership and reads a consistent timeline.
         String sql = """
-                SELECT t.EVENT_TYPE, t.AGGREGATE_VERSION, t.OCCURRED_AT, t.ESTIMATED_ARRIVAL_AT,
+                SELECT t.EVENT_TYPE, t.DRIVER_ID, t.AGGREGATE_VERSION, t.OCCURRED_AT, t.ESTIMATED_ARRIVAL_AT,
                     d.DESTINATION_JSON
                 FROM DELIVERY_TIMELINE t
                 JOIN DELIVERY_READ_MODEL d ON d.DELIVERY_ID = t.DELIVERY_ID
                 WHERE d.DELIVERY_ID = ?
                 """;
-        Object[] args = {id.toString()};
-        if (!reader.admin()) {
-            sql += " AND d.CLIENT_ID = ?";
-            args = new Object[]{id.toString(), reader.subject()};
-        }
+        // The status and the attempts depend on the earlier steps, whoever made them.
         List<Step> steps = new ArrayList<>();
-        jdbc.query(sql + " ORDER BY t.AGGREGATE_VERSION", (row, index) -> {
+        List<Step> visible = new ArrayList<>();
+        jdbc.query(sql + condition + " ORDER BY t.AGGREGATE_VERSION", (row, index) -> {
             String type = row.getString("EVENT_TYPE");
             DeliveryStatus status = switch (type) {
                 case DeliveryCreated.TYPE -> DeliveryStatus.REQUESTED;
@@ -142,15 +160,19 @@ public class DeliveryQueries {
             // The window agreed with the recipient does not concern a return.
             Integer delay = arrival == null ? null : returning ? Integer.valueOf(0) : JSON.readValue(
                     row.getString("DESTINATION_JSON"), DeliveryPoint.class).timeWindow().minutesLate(arrival);
-            return steps.add(new Step(type, status, row.getInt("AGGREGATE_VERSION"),
+            Step step = new Step(type, status, row.getInt("AGGREGATE_VERSION"),
                     row.getObject("OCCURRED_AT", OffsetDateTime.class).toInstant(),
-                    operation, attempt, arrival, delay));
+                    operation, attempt, arrival, delay);
+            if (onlyDriver == null || onlyDriver.equals(row.getString("DRIVER_ID"))) {
+                visible.add(step);
+            }
+            return steps.add(step);
         }, args);
-        if (steps.isEmpty()) {
+        if (visible.isEmpty()) {
             throw new DeliveryNotFoundException(id);
         }
-        Collections.reverse(steps);
-        return new History(id, List.copyOf(steps));
+        Collections.reverse(visible);
+        return new History(id, List.copyOf(visible));
     }
 
     // Both SQL statements see the same Oracle snapshot even during concurrent cancellations.

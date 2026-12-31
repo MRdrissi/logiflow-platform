@@ -53,7 +53,7 @@ public class SecurityConfig {
 
                         // Before the client rules, which also match these paths.
                         .requestMatchers("/api/deliveries/*/pickup/**", "/api/deliveries/*/drop-off/**",
-                                "/api/deliveries/*/return/**")
+                                "/api/deliveries/*/return/**", "/api/deliveries/*/driver-history")
                         .hasRole("DRIVER")
                         .requestMatchers(HttpMethod.POST, "/api/deliveries", "/api/deliveries/**")
                         .hasRole("CLIENT")

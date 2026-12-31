@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 // The stops are ordered by rank.
 public record Route(String reference, LocalDate date, int version, List<RouteStop> stops) {
@@ -28,6 +29,22 @@ public record Route(String reference, LocalDate date, int version, List<RouteSto
     // It exists only for a parcel on board.
     public boolean nextIsReturnOf(UUID deliveryId) {
         return nextIs(StopType.RETURN, deliveryId);
+    }
+
+    // Same rule as for a mission: after the day of the route, only the deliveries still open
+    // keep their exact addresses.
+    public Route asSeenOn(LocalDate today) {
+        if (!today.isAfter(date)) {
+            return this;
+        }
+        Set<UUID> open = Stream.concat(
+                        stops.stream().filter(stop -> !stop.completed()), parcelsOnBoard().stream())
+                .map(RouteStop::deliveryId)
+                .collect(Collectors.toSet());
+
+        return new Route(reference, date, version, stops.stream()
+                .map(stop -> open.contains(stop.deliveryId()) ? stop : stop.cityOnly())
+                .toList());
     }
 
     private boolean nextIs(StopType type, UUID deliveryId) {

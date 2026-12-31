@@ -61,7 +61,7 @@ public class StartPickupHandler {
 
             // A repeated command publishes nothing.
             if (mission.pickupRequestedAt() != null) {
-                return mission;
+                return mission.asSeenOn(LocalDate.now(clock.withZone(MissionQueries.LOCAL_ZONE)));
             }
 
             Instant now = clock.instant();

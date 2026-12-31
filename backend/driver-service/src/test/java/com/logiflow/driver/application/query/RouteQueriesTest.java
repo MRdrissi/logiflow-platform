@@ -3,17 +3,23 @@ package com.logiflow.driver.application.query;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.route.RouteNotFoundException;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
+import com.logiflow.driver.domain.model.route.Route;
+import com.logiflow.driver.domain.model.route.RouteStop;
+import com.logiflow.driver.domain.model.route.StopType;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static com.logiflow.driver.DriverFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,6 +46,21 @@ class RouteQueriesTest {
                 .thenReturn(Optional.of(ROUTE));
 
         assertEquals(ROUTE, queries.current("account-1"));
+    }
+
+    @Test
+    void hidesTheAddressesOfAFinishedRouteFromTheDriverOnly() {
+        var id = UUID.randomUUID();
+        var finished = new Route("RT-001", LocalDate.of(2025, 7, 10), 3, List.of(ROUTE.stops().get(0),
+                new RouteStop(2, StopType.DROP_OFF, MISSION.deliveryId(), MISSION.reference(),
+                        MISSION.destination(), BigDecimal.ONE, BigDecimal.ONE, true, BigDecimal.ONE,
+                        null, NOW)));
+        when(routes.find(DRIVER_ID, "RT-001")).thenReturn(Optional.of(finished));
+        when(routes.findById(id)).thenReturn(Optional.of(finished));
+
+        assertTrue(queries.detail("account-1", "RT-001").stops().stream()
+                .allMatch(stop -> stop.place().address().street() == null));
+        assertEquals(finished, queries.detail(id));
     }
 
     @Test

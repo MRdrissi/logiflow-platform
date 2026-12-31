@@ -643,6 +643,57 @@ abstract class DeliveryCqrsContract {
         assertAlert(null, id);
     }
 
+    // SFD DRV-08: Omar breaks down, Sara delivers after one absence.
+    @Test
+    @Transactional
+    void eachDriverReadsOnlyTheirOwnSteps() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        String path = BASE + "/" + id + "/driver-history";
+        var omar = assign(id);
+        execute(id, omar, "DeliveryPickupStarted", "DeliveryPickupReached");
+        absent(id, omar, DeliveryOperation.PICKUP);
+        execute(id, omar, "DeliveryPickupStarted", "DeliveryPickupReached", "DeliveryCollected",
+                "DeliveryInterrupted");
+        var sara = resumeLate(id, omar);
+        execute(id, sara, "DeliveryDropOffStarted", "DeliveryDropOffReached");
+        absent(id, sara, DeliveryOperation.DROP_OFF);
+        execute(id, sara, "DeliveryDropOffStarted", "DeliveryDropOffReached", "DeliveryRecipientVerified",
+                "DeliveryCompleted");
+
+        for (var account : Map.of("omar", omar.driverId(), "sara", sara.driverId(),
+                "karim", UUID.randomUUID()).entrySet()) {
+            contacts.save(new DriverContact(account.getValue(), 1, "First", "Last",
+                    "+212600000004", "Renault", "Kangoo", account.getKey()));
+        }
+
+        // The delivery is closed, and its read row no longer names a driver.
+        var first = body(mvc.perform(get(path).with(user("omar", "DRIVER"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events.length()").value(8))
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryInterrupted"))
+                .andExpect(jsonPath("$.events[0].status").value("IN_TRANSIT"))
+                .andExpect(jsonPath("$.events[4].operation").value("PICKUP"))
+                .andExpect(jsonPath("$.events[7].type").value("DeliveryAssigned")));
+        var second = body(mvc.perform(get(path).with(user("sara", "DRIVER"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.events.length()").value(8))
+                .andExpect(jsonPath("$.events[0].type").value("DeliveryCompleted"))
+                .andExpect(jsonPath("$.events[4].operation").value("DROP_OFF"))
+                .andExpect(jsonPath("$.events[4].attempt").value(1))
+                .andExpect(jsonPath("$.events[7].type").value("DeliveryResumed"))
+                .andExpect(jsonPath("$.events[7].status").value("IN_TRANSIT"))
+                .andExpect(jsonPath("$.events[7].delayMinutes").value(8)));
+
+        for (String account : List.of("karim", "without-profile")) {
+            mvc.perform(get(path).with(user(account, "DRIVER"))).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("DELIVERY_NOT_FOUND"));
+        }
+        for (var forbidden : new RequestPostProcessor[]{client, admin}) {
+            mvc.perform(get(path).with(forbidden)).andExpect(status().isForbidden());
+        }
+        replay.rebuild();
+        assertEquals(first, body(mvc.perform(get(path).with(user("omar", "DRIVER")))));
+        assertEquals(second, body(mvc.perform(get(path).with(user("sara", "DRIVER")))));
+    }
+
     // SFD DRV-07: expected at 10:38 for a window that ends at 10:30.
     @Test
     @Transactional

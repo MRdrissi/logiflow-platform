@@ -77,7 +77,7 @@ public class SecurityConfig {
                         .hasRole("ADMIN")
 
                         .pathMatchers("/api/deliveries/*/pickup/**", "/api/deliveries/*/drop-off/**",
-                                "/api/deliveries/*/return/**")
+                                "/api/deliveries/*/return/**", "/api/deliveries/*/driver-history")
                         .hasRole("DRIVER")
 
                         .pathMatchers("/api/deliveries/**")

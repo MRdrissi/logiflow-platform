@@ -21,6 +21,11 @@ public record RouteStop(
         Instant completedAt
 ) {
 
+    RouteStop cityOnly() {
+        return new RouteStop(rank, type, deliveryId, deliveryReference, place.cityOnly(), weightKg,
+                volumeM3, acknowledged, distanceKm, estimatedArrivalAt, completedAt);
+    }
+
     public boolean completed() {
         return completedAt != null;
     }

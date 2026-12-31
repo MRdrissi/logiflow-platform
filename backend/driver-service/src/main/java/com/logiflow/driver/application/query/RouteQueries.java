@@ -26,19 +26,24 @@ public class RouteQueries {
     }
 
     public Route current(String accountId) {
-        return routes.findCurrent(driverId(accountId),
-                        LocalDate.now(clock.withZone(MissionQueries.LOCAL_ZONE)))
+        return routes.findCurrent(driverId(accountId), today())
+                .map(route -> route.asSeenOn(today()))
                 .orElseThrow(RouteNotFoundException::new);
     }
 
     public Route detail(String accountId, String reference) {
         return routes.find(driverId(accountId), reference)
+                .map(route -> route.asSeenOn(today()))
                 .orElseThrow(RouteNotFoundException::new);
     }
 
     // For an administrator, whichever driver owns the route.
     public Route detail(UUID routeId) {
         return routes.findById(routeId).orElseThrow(RouteNotFoundException::new);
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(clock.withZone(MissionQueries.LOCAL_ZONE));
     }
 
     private UUID driverId(String accountId) {

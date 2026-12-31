@@ -3,6 +3,7 @@ package com.logiflow.driver.application.query;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
+import com.logiflow.driver.domain.model.mission.MissionStatus;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.mission.MissionStore;
 
@@ -40,6 +41,19 @@ class MissionQueriesTest {
         // 23:30 UTC was already the next day in Morocco. A past date is used on purpose:
         // the future offset depends on the time zone data of each Java version.
         assertEquals(List.of(MISSION), at("2025-07-10T23:30:00Z").list("account-1"));
+    }
+
+    @Test
+    void hidesTheAddressesOfAnEndedMissionTheNextDay() {
+        when(drivers.findByAccount("account-1"))
+                .thenReturn(Optional.of(driver(AccountStatus.ACTIVE)));
+        when(missions.find(DRIVER_ID, MISSION.deliveryId()))
+                .thenReturn(Optional.of(mission(MissionStatus.CANCELLED, NOW, NOW)));
+
+        assertNotNull(at("2027-01-11T12:00:00Z").detail("account-1", MISSION.deliveryId())
+                .pickup().address().street());
+        assertNull(at("2027-01-12T12:00:00Z").detail("account-1", MISSION.deliveryId())
+                .pickup().address().street());
     }
 
     @Test

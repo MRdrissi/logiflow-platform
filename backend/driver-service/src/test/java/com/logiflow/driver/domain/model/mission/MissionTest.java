@@ -22,6 +22,24 @@ class MissionTest {
     }
 
     @Test
+    void hidesTheAddressesAfterTheDayOfTheRouteOnceEnded() {
+        var day = MISSION.route().date();
+        var ended = mission(MissionStatus.CANCELLED, NOW, NOW);
+
+        assertSame(ended, ended.asSeenOn(day));
+        // The parcel may still be on board.
+        assertSame(MISSION, MISSION.asSeenOn(day.plusDays(1)));
+
+        var hidden = ended.asSeenOn(day.plusDays(1));
+        assertEquals(new Mission.Address(null, "Rabat", null, "MA", null, null), hidden.pickup().address());
+        assertEquals("Salé", hidden.destination().address().city());
+        assertNull(hidden.destination().address().street());
+        assertNull(hidden.destination().address().latitude());
+        assertEquals(ended.pickup().timeWindow(), hidden.pickup().timeWindow());
+        assertEquals(ended.removedAt(), hidden.removedAt());
+    }
+
+    @Test
     void refusesTheDepartureOfARemovedMissionEvenAcknowledged() {
         assertThrows(MissionRemovedException.class,
                 () -> mission(MissionStatus.CANCELLED, NOW, NOW).requireReadyForDeparture());

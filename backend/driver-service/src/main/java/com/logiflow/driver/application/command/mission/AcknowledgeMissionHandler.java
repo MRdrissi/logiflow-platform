@@ -1,5 +1,6 @@
 package com.logiflow.driver.application.command.mission;
 
+import com.logiflow.driver.application.query.MissionQueries;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
@@ -13,6 +14,7 @@ import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 // Allowed even when the driver is offline: a mission often arrives the day before.
@@ -54,7 +56,7 @@ public class AcknowledgeMissionHandler {
                 throw new MissionRemovedException();
             }
 
-            return mission;
+            return mission.asSeenOn(LocalDate.ofInstant(now, MissionQueries.LOCAL_ZONE));
         });
     }
 }

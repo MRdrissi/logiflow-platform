@@ -65,7 +65,7 @@ public class StartDropOffHandler {
 
             // A repeated command publishes nothing.
             if (mission.dropOffRequestedAt() != null) {
-                return mission;
+                return mission.asSeenOn(LocalDate.now(clock.withZone(MissionQueries.LOCAL_ZONE)));
             }
 
             // After a transfer, the delivery service must first record the new driver.

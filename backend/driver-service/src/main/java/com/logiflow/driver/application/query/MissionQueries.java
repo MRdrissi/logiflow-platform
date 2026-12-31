@@ -31,13 +31,17 @@ public class MissionQueries {
     }
 
     public List<Mission> list(String accountId) {
-        return missions.findCurrent(
-                driverId(accountId), LocalDate.now(clock.withZone(LOCAL_ZONE)));
+        return missions.findCurrent(driverId(accountId), today());
     }
 
     public Mission detail(String accountId, UUID deliveryId) {
         return missions.find(driverId(accountId), deliveryId)
+                .map(mission -> mission.asSeenOn(today()))
                 .orElseThrow(MissionNotFoundException::new);
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(clock.withZone(LOCAL_ZONE));
     }
 
     private UUID driverId(String accountId) {

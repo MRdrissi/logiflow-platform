@@ -61,6 +61,20 @@ class RouteTest {
         assertEquals(List.of(), onBoard(4));
     }
 
+    @Test
+    void hidesTheAddressesOfTheEndedDeliveriesAfterTheDay() {
+        var day = MISSION.route().date();
+        assertEquals(completed(4), completed(4).asSeenOn(day));
+
+        // B was delivered, A is still on board.
+        assertEquals(List.of(A, A), completed(3).asSeenOn(day.plusDays(1)).stops().stream()
+                .filter(stop -> stop.place().address().street() != null)
+                .map(RouteStop::deliveryId).toList());
+        assertTrue(completed(4).asSeenOn(day.plusDays(1)).stops().stream().allMatch(stop ->
+                stop.place().address().street() == null && stop.place().address().latitude() == null
+                        && "Rabat".equals(stop.place().address().city())));
+    }
+
     private static List<UUID> onBoard(int completed) {
         return completed(completed).parcelsOnBoard().stream()
                 .map(RouteStop::deliveryId).toList();

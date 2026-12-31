@@ -56,6 +56,19 @@ public record Mission(
         return removedAt != null;
     }
 
+    // The exact addresses are useful until the day of the route is over. A mission still open
+    // after that day keeps them.
+    public Mission asSeenOn(LocalDate today) {
+        if (completedAt == null && removedAt == null || !today.isAfter(route.date())) {
+            return this;
+        }
+        return new Mission(deliveryId, reference, status, route, pickup.cityOnly(),
+                destination.cityOnly(), parcel, assignedAt, acknowledgedAt, pickupRequestedAt,
+                pickupStartedAt, pickupReachedAt, dropOffRequestedAt, dropOffStartedAt,
+                dropOffReachedAt, returnRequiredAt, returnRequestedAt, returnStartedAt,
+                returnReachedAt, completedAt, removedAt, failedAttempts, nextAttemptAt);
+    }
+
     // The shift and the rank in the route are checked with the command. A completed mission
     // passes: its departures were already requested, so the command only repeats them.
     public void requireReadyForDeparture() {
@@ -96,6 +109,11 @@ public record Mission(
     }
 
     public record Stop(Address address, TimeWindow timeWindow) {
+
+        public Stop cityOnly() {
+            return new Stop(new Address(null, address.city(), null, address.countryCode(),
+                    null, null), timeWindow);
+        }
     }
 
     public record Address(
