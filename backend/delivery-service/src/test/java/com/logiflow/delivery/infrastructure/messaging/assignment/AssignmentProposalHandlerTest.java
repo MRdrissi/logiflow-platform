@@ -10,6 +10,7 @@ import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReachReturn;
 import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
+import com.logiflow.delivery.domain.command.StartReturn;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
 import com.logiflow.delivery.domain.event.DeliveryDropOffStarted;
 import com.logiflow.delivery.domain.event.DeliveryAttemptFailed;
@@ -411,8 +412,43 @@ class AssignmentProposalHandlerTest {
     }
 
     @Test
+    void aParcelThatCannotChangeHandsIsTriedAgainOrGoesBack() {
+        var deliveries = List.<Object>of(Map.of("deliveryId", id, "parcelOnBoard", true));
+        var started = started(driver);
+        var atPickup = started.apply(started.reachPickup(
+                new ReachPickup(randomUUID(), id, 3, driver), randomUUID(), now));
+        for (String reason : List.of("PARCEL_NOT_COMPLIANT", "HANDOVER_FAILED")) {
+            var report = incident(reason, 1, deliveries);
+            // The driver has not arrived.
+            assertNull(handled(started, report));
+
+            // A failed attempt, not a closure.
+            var missed = (DeliveryAttemptFailed) handled(atPickup, report);
+            assertEquals(DeliveryOperation.PICKUP, missed.operation());
+            assertEquals(1, missed.attempt());
+            assertNull(handled(atPickup.apply(missed), report));
+
+            var delivery = atDropOff();
+            // A disagreement during a transfer decides nothing.
+            assertNull(handled(delivery.apply(delivery.interrupt(new InterruptDelivery(
+                    randomUUID(), id, delivery.version(), assignment), randomUUID(), now)), report));
+            var required = handled(delivery, report);
+            assertInstanceOf(DeliveryReturnRequired.class, required);
+
+            delivery = delivery.apply(required);
+            assertNull(handled(delivery, report));
+            delivery = delivery.apply(delivery.startReturn(new StartReturn(
+                    randomUUID(), id, delivery.version(), assignment), randomUUID(), now));
+            delivery = delivery.apply(delivery.reachReturn(
+                    new ReachReturn(randomUUID(), id, delivery.version(), driver), randomUUID(), now));
+            missed = (DeliveryAttemptFailed) handled(delivery, report);
+            assertEquals(DeliveryOperation.RETURN, missed.operation());
+        }
+    }
+
+    @Test
     void theOtherIncidentsAreOnlyChecked() {
-        handler.handle(incident("HANDOVER_FAILED", 1, List.of(Map.of("deliveryId", id, "parcelOnBoard", true))));
+        handler.handle(incident("OTHER", 1, List.of(Map.of("deliveryId", id, "parcelOnBoard", true))));
 
         for (var invalid : List.of(
                 incident(2, List.of(Map.of("deliveryId", id, "parcelOnBoard", true))),

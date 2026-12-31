@@ -98,8 +98,9 @@ public class AssignmentProposalHandler implements MessageHandler {
             checkIncident(event);
             switch (text(event.payload(), "reason")) {
                 case "VEHICLE_BREAKDOWN" -> interruptAll(event);
-                case "SENDER_UNAVAILABLE", "RECIPIENT_UNAVAILABLE", "PARCEL_REFUSED" -> missed(event);
-                // The other reasons are only reported for now.
+                case "SENDER_UNAVAILABLE", "RECIPIENT_UNAVAILABLE", "PARCEL_REFUSED",
+                     "PARCEL_NOT_COMPLIANT", "HANDOVER_FAILED" -> missed(event);
+                // OTHER is only reported.
                 default -> { }
             }
             return;
@@ -215,8 +216,9 @@ public class AssignmentProposalHandler implements MessageHandler {
         store.append(delivery.startReturn(command, UUID.randomUUID(), clock.instant()));
     }
 
-    // Absence or refusal. The driver service has checked the arrival and the wait. The driver
-    // may have been let in meanwhile, or may have reported twice: the current step decides.
+    // The operation did not take place. The driver may have been let in meanwhile, may have
+    // reported twice or may not have arrived: the current step decides. During a transfer
+    // between two drivers, the delivery is interrupted and nothing is decided.
     private void missed(MessageEnvelope event) {
         String reason = text(event.payload(), "reason");
         var assignment = new DeliveryAssignment(id(event, "driverId"), id(event, "routeId"));
@@ -225,12 +227,18 @@ public class AssignmentProposalHandler implements MessageHandler {
                     .orElseThrow(AssignmentProposalHandler::invalid);
             var operation = delivery.arrivedFor();
             if (operation == null || !assignment.equals(delivery.assignment())) continue;
-            boolean dropOff = operation == DeliveryOperation.DROP_OFF;
-            // A refusal is final. The sender must take the parcel back, so a return is tried again.
-            if ("PARCEL_REFUSED".equals(reason)) {
-                if (dropOff) requireReturn(event, delivery);
-                if (operation != DeliveryOperation.RETURN) continue;
-            } else if ("RECIPIENT_UNAVAILABLE".equals(reason) != dropOff) {
+            boolean retried = switch (operation) {
+                // A failed attempt, not a closure: a driver cannot force a failure.
+                case PICKUP -> !Set.of("RECIPIENT_UNAVAILABLE", "PARCEL_REFUSED").contains(reason);
+                case DROP_OFF -> "RECIPIENT_UNAVAILABLE".equals(reason);
+                // The sender must take the parcel back.
+                case RETURN -> !"RECIPIENT_UNAVAILABLE".equals(reason);
+            };
+            if (!retried) {
+                // Without an absence, another visit to the recipient would change nothing.
+                if (operation == DeliveryOperation.DROP_OFF && !"SENDER_UNAVAILABLE".equals(reason)) {
+                    requireReturn(event, delivery);
+                }
                 continue;
             }
             var command = new FailAttempt(

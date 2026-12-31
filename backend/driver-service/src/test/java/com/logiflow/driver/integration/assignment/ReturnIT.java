@@ -187,6 +187,23 @@ class ReturnIT extends DeliveryScenario {
                 IncidentStepType.DELIVERY_FAILED), steps(incident.id()));
     }
 
+    // The decisions follow the report of the parcel, not a later one that decided nothing.
+    @Test
+    void theClosureIsWrittenOnTheIncidentThatCausedIt() {
+        var assignment = atDropOff();
+        var incident = report(IncidentReason.HANDOVER_FAILED, ABSENT);
+        handle(delivery, "DeliveryReturnRequired", 8, assignment, ABSENT);
+        handle(delivery, "DeliveryReturnStarted", 9, assignment, NEXT);
+        var ignored = report(IncidentReason.PARCEL_NOT_COMPLIANT, NEXT);
+        handle(delivery, "DeliveryReturnReached", 10, assignment, LAST);
+        handle(delivery, "DeliveryReturned", 11, assignment, LAST);
+        handle(delivery, "DeliveryFailed", 12, assignment, LAST);
+
+        assertEquals(List.of(IncidentStepType.REPORTED, IncidentStepType.RETURN_PLANNED,
+                IncidentStepType.DELIVERY_FAILED), steps(incident));
+        assertEquals(List.of(IncidentStepType.REPORTED), steps(ignored));
+    }
+
     // Another driver would take the parcel to its sender, not to the recipient.
     @Test
     void theJobGoesBackToTheSender() {

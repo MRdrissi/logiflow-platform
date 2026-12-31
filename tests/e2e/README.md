@@ -6,6 +6,7 @@
 | `test_messaging_resilience.py` | Restarts, copies of messages, rebuild | CI or isolated only |
 | `test_pickup_journey.py` | Departure, code and collection of US-04-01 | CI or isolated only |
 | `test_drop_off_journey.py` | Code of the recipient and handover of US-04-02 | CI or isolated only |
+| `test_incidents_journey.py` | Incidents, absences, breakdown and returns of US-04-03 | CI or isolated only |
 
 ## Assignment journey
 
@@ -90,10 +91,37 @@ ALL TESTS PASSED: 37/37
 - Its driver is free at the end. The pickup must be on the current day in Morocco: after
   23:53 UTC the script stops with a warning, without testing the drop-off.
 
+## Incidents journey
+
+Two drivers, four deliveries. The first driver breaks down with a parcel on board, the second one
+takes it over. The codes of the sender are read in Mailpit.
+
+| Step | Checks |
+|---|---|
+| Reports | Refused before the arrival, before ten minutes, for a client and for an administrator |
+| Failure before the collection | Parcel that does not match, then absence: second attempt, then `Failed` by the system |
+| Two absences of the recipient | Second attempt, then a return stop with the parcel still on board |
+| Return | Wrong code refused, code of the sender required, `Failed` only once the parcel is returned |
+| Breakdown | Delivery not started reassigned and still cancellable, parcel on board kept by the first driver |
+| Disagreement during the transfer | Recorded, nothing moves |
+| Transfer | Receipt refused before the handover, one load at a time, delivery resumed |
+| Refusal after the transfer | Return by the second driver, without another attempt |
+| Supervision | Incidents of the delivery, timelines, access refused to a driver |
+
+```text
+ALL TESTS PASSED: 70/70
+```
+
+- The script moves the arrivals and the next attempts back in the database, instead of waiting ten
+  or thirty minutes. The real delays are checked by the tests of `driver-service`.
+- A second attempt must fit in the current day in Morocco: after 21:58 UTC the script stops with a
+  warning, without testing the incidents.
+- Both drivers are free at the end.
+
 ## In the CI
 
 The `End-to-end (assignment)` job starts a new platform on each push to `main`
-and `epic/**`, then runs the four scripts. `compose.e2e.yaml` gives it its own project, network and volumes, and
+and `epic/**`, then runs the five scripts. `compose.e2e.yaml` gives it its own project, network and volumes, and
 replaces openrouteservice with `routing_provider.py`. No repository secret is needed.
 
 ## On an isolated platform
@@ -108,6 +136,7 @@ docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml up 
 python -B .\tests\e2e\test_assignment_journey.py
 python -B .\tests\e2e\test_pickup_journey.py
 python -B .\tests\e2e\test_drop_off_journey.py
+python -B .\tests\e2e\test_incidents_journey.py
 python -B .\tests\e2e\test_messaging_resilience.py
 ```
 
@@ -138,5 +167,4 @@ If a password was changed in Keycloak, set `KEYCLOAK_TEST_ADMIN_PASSWORD` or
 
 ## Not covered
 
-The Flutter and Next.js screens have their own tests. The incidents
-come with the next EPIC-04 tickets.
+The Flutter and Next.js screens have their own tests.

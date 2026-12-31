@@ -62,7 +62,7 @@ Deploy in the order of the [messaging contract](../../contracts/messaging/v1.md#
 | Resumption, and departure refused before it | `DeliveryExecutionTest`, `StartDropOffHandlerTest`, `TransferIT` |
 | Delay read by the client and by the administration | `DeliveryCqrsContract`, `deliveries.test.mjs`, `delivery-format.test.mjs` |
 
-`TransferIT` and `TransferConcurrencyIT` need Oracle and run locally only, as the other Oracle tests. The unit tests, `DeliveryCqrsTest` and the security tests run in the CI. Each service is tested alone: no test plays the transfer through the Gateway with both of them.
+`TransferIT` and `TransferConcurrencyIT` need Oracle and run locally only, as the other Oracle tests. The unit tests, `DeliveryCqrsTest` and the security tests run in the CI. `test_incidents_journey.py` plays the transfer in the CI, through the Gateway with both services: see [ST-04-03-05](us-04-03-incidents-returns.md#st-04-03-05--tests-sda-198).
 
 ### Captures
 
@@ -77,6 +77,5 @@ If the receiver breaks down just after the receipt, and `delivery-service` reads
 
 ### Left for the next tickets
 
-- Play the breakdown and the transfer through the Gateway with both services: SDA-198.
 - A parcel without a replacement stays with the first driver, interrupted: SDA-197 returns only the parcels that could not be handed over. What follows is still to decide.
 - Screens of the transfer: SDA-214. Flutter must also show `DeliveryResumed` and its delay.

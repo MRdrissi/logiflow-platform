@@ -175,25 +175,31 @@ public class BreakdownStore {
 
     // The next attempt is null when none is planned.
     void addAttempt(UUID delivery, int attempt, Instant next, Instant at) {
-        lastFailure(delivery).ifPresent(incident -> addStep(incident,
+        lastFailure(delivery, false).ifPresent(incident -> addStep(incident,
                 next == null ? IncidentStepType.ATTEMPTS_EXHAUSTED : IncidentStepType.ATTEMPT_RESCHEDULED,
                 delivery, null, attempt, next, at));
     }
 
-    // The consequence of the last absence or refusal, even if another driver reported it.
+    // The consequence of the last failure, even if another driver reported it. A closure always
+    // follows another decision: a later report without any decision is not its cause.
     void addOutcome(UUID delivery, IncidentStepType type, Instant at) {
-        lastFailure(delivery).ifPresent(incident -> addStep(incident, type, delivery, null, at));
+        lastFailure(delivery, type == IncidentStepType.DELIVERY_FAILED)
+                .ifPresent(incident -> addStep(incident, type, delivery, null, at));
     }
 
-    private Optional<UUID> lastFailure(UUID delivery) {
+    private Optional<UUID> lastFailure(UUID delivery, boolean decided) {
         return jdbc.query("""
                 SELECT i.INCIDENT_ID FROM INCIDENTS i
                 JOIN INCIDENT_OPERATIONS o ON o.INCIDENT_ID = i.INCIDENT_ID
                 JOIN MISSIONS m ON m.MISSION_ID = o.MISSION_ID
-                WHERE m.DELIVERY_ID = ? AND i.REASON IN ('SENDER_UNAVAILABLE', 'RECIPIENT_UNAVAILABLE', 'PARCEL_REFUSED')
+                WHERE m.DELIVERY_ID = ? AND i.REASON IN ('SENDER_UNAVAILABLE', 'RECIPIENT_UNAVAILABLE',
+                    'PARCEL_REFUSED', 'PARCEL_NOT_COMPLIANT', 'HANDOVER_FAILED')
+                  AND (? = 0 OR EXISTS (SELECT 1 FROM INCIDENT_STEPS s
+                      WHERE s.INCIDENT_ID = i.INCIDENT_ID AND s.DELIVERY_ID = m.DELIVERY_ID))
                 ORDER BY i.REPORTED_AT DESC, i.INCIDENT_ID
                 FETCH FIRST 1 ROW ONLY
-                """, (rs, n) -> UUID.fromString(rs.getString(1)), delivery.toString()).stream().findFirst();
+                """, (rs, n) -> UUID.fromString(rs.getString(1)), delivery.toString(), decided ? 1 : 0)
+                .stream().findFirst();
     }
 
     void addStep(UUID incident, IncidentStepType type, UUID delivery, UUID driver, Instant at) {

@@ -262,8 +262,9 @@ def create_driver(metadata, admin, depot):
     # The username in Keycloak is the ID of the driver.
     username = driver["id"]
     USERS[username] = "DRIVER"
-    PASSWORDS[username] = "E2E_DRIVER_PASSWORD"
-    os.environ["E2E_DRIVER_PASSWORD"] = password
+    # A test with several drivers signs each of them in again.
+    PASSWORDS[username] = f"E2E_DRIVER_PASSWORD_{suffix}"
+    os.environ[PASSWORDS[username]] = password
 
     return driver, User(metadata, username)
 

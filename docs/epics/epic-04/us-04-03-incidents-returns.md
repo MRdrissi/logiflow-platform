@@ -105,8 +105,38 @@ The rules are in the [driver contract](../../contracts/driver-service/v1.md#623-
 
 `ReturnIT` plays INC-018 against Oracle inside `driver-service`, `ReturnTransferIT` a return combined with a breakdown and a transfer, and `DropOffHandlerIT` the code of the sender inside `delivery-service`.
 
+## ST-04-03-05 — Tests (SDA-198)
+
+`PARCEL_NOT_COMPLIANT` and `HANDOVER_FAILED` changed nothing until then: the driver stayed blocked at the stop.
+
+| Choice | Reason |
+| --- | --- |
+| At the drop-off, both plan the return at once, like a refusal | The recipient is there: another visit would change nothing. |
+| At the pickup, both are a failed attempt, and the second one closes the delivery | The SFD: a driver cannot force `Failed`. With a closure at the first report, one tap would be enough. As for an absence, a first failure too late in the day leaves no second attempt. |
+| Before the arrival and during a transfer, both are only recorded | A disagreement between two drivers must not move the parcel: see [US-04-04](us-04-04-custody-transfer.md). |
+| The closure is written on the last incident that led to a decision | A later report without any effect is not its cause. |
+
+There is no migration and no new event or route.
+
+The journey found a fault that no other test could see: the Gateway refused the return routes to the driver with `403`, because SDA-197 opened them in `delivery-service` only. Both now have the same rule (6f928bf), checked by `GatewayAuthorizationIT`. Update the Gateway before the first return.
+
+`test_incidents_journey.py` plays three failures through the Gateway, with both services, Oracle and the SMS of Mailpit. It runs in the CI: see the [end-to-end tests](../../../tests/e2e/README.md#incidents-journey).
+
+| Subject | Evidence |
+| --- | --- |
+| Reasons, scopes and refusals of a report | `ReportIncidentHandlerTest`, `ReportIncidentIT`, incidents journey |
+| Decision of each reason at the pickup, the drop-off and the return point | `AssignmentProposalHandlerTest`, incidents journey |
+| Breakdown: reassignment before the collection, transfer after it | `BreakdownIT`, incidents journey |
+| Absences: ten minutes, second attempt, end of the attempts | `AbsenceIT`, incidents journey |
+| Failure before the collection, by the system only | `DeliveryExecutionTest`, `ReturnIT`, incidents journey |
+| INC-018: failure after the collection, with the code of the sender | `ReturnIT`, `DropOffHandlerIT`, incidents journey |
+| Return after a breakdown and a transfer | `ReturnTransferIT`, incidents journey |
+| Return tried again, delayed returns | `ReturnIT` |
+| Client and administrator on the routes of the driver | `DriverSecurityIT`, `GatewayAuthorizationIT`, incidents journey |
+
+The tests ending with `IT` need Oracle and run locally only, except the security tests. The others run in the CI.
+
 ### Left for the next tickets
 
-- Play the breakdown, the absences and the return through the Gateway with both services: SDA-198.
-- Decide what follows `PARCEL_NOT_COMPLIANT` and `HANDOVER_FAILED`: they are recorded and change nothing yet.
+- A parcel on board that no other driver can take over stays interrupted with the first driver: to decide.
 - Screens: SDA-212 for the driver, SDA-220 for the administrator.
