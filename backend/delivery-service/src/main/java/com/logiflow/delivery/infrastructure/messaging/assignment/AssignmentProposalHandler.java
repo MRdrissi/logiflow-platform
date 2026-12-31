@@ -4,6 +4,7 @@ import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.FailAttempt;
 import com.logiflow.delivery.domain.command.InterruptDelivery;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
+import com.logiflow.delivery.domain.command.ResumeDelivery;
 import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
@@ -60,13 +61,7 @@ public class AssignmentProposalHandler implements MessageHandler {
             if (!"Mission".equals(aggregate.type()) || aggregate.version() != 2) throw invalid();
             id(event, "deliveryId");
             id(event, "driverId");
-            var at = event.payload().path("acknowledgedAt");
-            if (!at.isString()) throw invalid();
-            try {
-                if (!event.occurredAt().equals(Instant.parse(at.stringValue()))) throw invalid();
-            } catch (DateTimeParseException e) {
-                throw invalid();
-            }
+            if (!event.occurredAt().equals(instant(event, "acknowledgedAt"))) throw invalid();
             return;
         }
         if ("DeliveryPickupRequested".equals(event.type())) {
@@ -77,6 +72,11 @@ public class AssignmentProposalHandler implements MessageHandler {
         if ("DeliveryDropOffRequested".equals(event.type())) {
             if (!"Mission".equals(aggregate.type()) || aggregate.version() != 4) throw invalid();
             startDropOff(event);
+            return;
+        }
+        if ("DeliveryTransferConfirmed".equals(event.type())) {
+            if (!"Mission".equals(aggregate.type()) || aggregate.version() != 3) throw invalid();
+            resume(event);
             return;
         }
         if ("IncidentReported".equals(event.type())) {
@@ -203,6 +203,23 @@ public class AssignmentProposalHandler implements MessageHandler {
         store.append(delivery.reassign(command, UUID.randomUUID(), clock.instant()));
     }
 
+    // The driver service has saved both confirmations: the parcel is with the new driver.
+    private void resume(MessageEnvelope event) {
+        var previous = new DeliveryAssignment(
+                id(event, "previousDriverId"), id(event, "previousRouteId"));
+        var assignment = new DeliveryAssignment(id(event, "driverId"), id(event, "routeId"));
+        var arrival = instant(event, "estimatedArrivalAt");
+        if (previous.driverId().equals(assignment.driverId())) throw invalid();
+        var delivery = store.load(id(event, "deliveryId")).orElseThrow(AssignmentProposalHandler::invalid);
+        // A repeated message finds the delivery already with the new driver.
+        if (!delivery.interrupted() || delivery.status() != DeliveryStatus.IN_TRANSIT
+                || !previous.equals(delivery.assignment())) return;
+
+        var command = new ResumeDelivery(event.correlationId(), delivery.id(), delivery.version(),
+                previous, assignment, arrival);
+        store.append(delivery.resume(command, UUID.randomUUID(), clock.instant()));
+    }
+
     private static void checkIncident(MessageEnvelope event) {
         var body = event.payload();
         text(body, "reference");
@@ -222,6 +239,16 @@ public class AssignmentProposalHandler implements MessageHandler {
         var value = body.path(field);
         if (!value.isString() || value.stringValue().isBlank()) throw invalid();
         return value.stringValue().strip();
+    }
+
+    private static Instant instant(MessageEnvelope message, String field) {
+        var value = message.payload().path(field);
+        if (!value.isString()) throw invalid();
+        try {
+            return Instant.parse(value.stringValue());
+        } catch (DateTimeParseException e) {
+            throw invalid();
+        }
     }
 
     private static UUID id(MessageEnvelope message, String field) {

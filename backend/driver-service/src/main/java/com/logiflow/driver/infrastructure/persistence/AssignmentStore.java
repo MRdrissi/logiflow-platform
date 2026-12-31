@@ -4,6 +4,7 @@ import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.incident.IncidentStepType;
 import com.logiflow.driver.domain.model.mission.Mission.Address;
 import com.logiflow.driver.domain.model.route.StopType;
+import com.logiflow.driver.domain.model.transfer.Receipt;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.service.assignment.DeliveryJob;
 import com.logiflow.driver.domain.service.assignment.DriverSelection.Candidate;
@@ -307,7 +308,7 @@ public class AssignmentStore {
 
     // The parcel leaves one load for the other. The holder is closed first: a delivery has
     // only one current mission.
-    public void takeOver(UUID delivery, Instant at) {
+    public Receipt takeOver(UUID delivery, Instant at) {
         var holder = currentMission(delivery).orElseThrow();
         var receiver = incomingMission(delivery).orElseThrow();
         breakdowns.confirmReceipt(holder.id(), delivery, receiver.driver(), at);
@@ -321,6 +322,15 @@ public class AssignmentStore {
                 WHERE MISSION_ID = ?
                 """, utc(at), holder.id().toString(), receiver.id().toString());
         stops.complete(receiver.reference(), receiver.id(), StopType.PICKUP, at);
+        // From the meeting point and the actual time, so that the client knows the delay.
+        stops.refresh(receiver.reference());
+        return new Receipt(receiver.id(), holder.driver(), holder.route(), receiver.driver(), receiver.route(),
+                stops.estimatedDropOff(receiver.id()));
+    }
+
+    // The delivery service now knows the driver who holds the parcel.
+    public void resume(UUID delivery, UUID driver, UUID route, Instant at) {
+        breakdowns.resumeTransfer(currentMission(delivery, driver, route).id(), at);
     }
 
     // For the deliveries that need no interruption: their pickup has not started.

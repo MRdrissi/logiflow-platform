@@ -8,6 +8,7 @@ import com.logiflow.driver.domain.model.enums.VehicleType;
 import com.logiflow.driver.domain.model.incident.Incident;
 import com.logiflow.driver.domain.model.incident.IncidentReason;
 import com.logiflow.driver.domain.model.incident.IncidentScope;
+import com.logiflow.driver.domain.model.transfer.Receipt;
 
 import org.springframework.stereotype.Component;
 
@@ -31,6 +32,8 @@ class DriverMessageSerializer {
     private static final int ACKNOWLEDGED_VERSION = 2;
     private static final int PICKUP_REQUESTED_VERSION = 3;
     private static final int DROP_OFF_REQUESTED_VERSION = 4;
+    // For the receiver of a transfer, the receipt replaces the departure to the pickup.
+    private static final int TRANSFER_CONFIRMED_VERSION = 3;
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
@@ -80,6 +83,22 @@ class DriverMessageSerializer {
                 messageId, missionId, new DeparturePayload(deliveryId, driverId, routeId), requestedAt);
     }
 
+    String serializeTransfer(
+            UUID messageId, UUID deliveryId, Receipt receipt, Instant receivedAt
+    ) {
+        return jsonMapper.writeValueAsString(new MessageEnvelope(
+                messageId,
+                "DeliveryTransferConfirmed",
+                SCHEMA_VERSION,
+                new MessageEnvelope.Aggregate(
+                        MISSION_TYPE, receipt.missionId(), TRANSFER_CONFIRMED_VERSION),
+                receivedAt,
+                messageId,
+                new TransferPayload(deliveryId, receipt.previousDriverId(), receipt.previousRouteId(),
+                        receipt.driverId(), receipt.routeId(), receipt.estimatedArrivalAt())
+        ));
+    }
+
     private String serializeDeparture(
             String type, int version, UUID messageId, UUID missionId,
             DeparturePayload payload, Instant requestedAt
@@ -121,6 +140,12 @@ class DriverMessageSerializer {
     }
 
     private record DeparturePayload(UUID deliveryId, UUID driverId, UUID routeId) {
+    }
+
+    private record TransferPayload(
+            UUID deliveryId, UUID previousDriverId, UUID previousRouteId,
+            UUID driverId, UUID routeId, Instant estimatedArrivalAt
+    ) {
     }
 
     private record AcknowledgementPayload(

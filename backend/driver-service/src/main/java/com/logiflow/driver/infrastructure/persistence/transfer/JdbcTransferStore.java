@@ -1,6 +1,7 @@
 package com.logiflow.driver.infrastructure.persistence.transfer;
 
 import com.logiflow.driver.domain.model.mission.Mission;
+import com.logiflow.driver.domain.model.transfer.Receipt;
 import com.logiflow.driver.domain.model.transfer.Transfer;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.transfer.TransferStore;
@@ -26,7 +27,7 @@ public class JdbcTransferStore implements TransferStore {
     private static final String SELECT = """
             SELECT
                 f.DELIVERY_ID, f.DELIVERY_REFERENCE, i.INCIDENT_REFERENCE,
-                t.OPENED_AT, t.HANDED_OVER_AT, t.RECEIVED_AT,
+                t.OPENED_AT, t.HANDED_OVER_AT, t.RECEIVED_AT, t.RESUMED_AT,
                 f.PARCEL_CATEGORY, f.PARCEL_WEIGHT_KG, f.PARCEL_FRAGILE,
                 f.DRIVER_ID AS FROM_DRIVER_ID, fd.FIRST_NAME AS FROM_FIRST_NAME,
                 fd.LAST_NAME AS FROM_LAST_NAME, f.ROUTE_REFERENCE AS FROM_ROUTE,
@@ -109,8 +110,8 @@ public class JdbcTransferStore implements TransferStore {
     }
 
     @Override
-    public void confirmReceipt(UUID deliveryId, Instant at) {
-        assignments.takeOver(deliveryId, at);
+    public Receipt confirmReceipt(UUID deliveryId, Instant at) {
+        return assignments.takeOver(deliveryId, at);
     }
 
     private static Transfer mapTransfer(ResultSet resultSet, String driverId) throws SQLException {
@@ -133,7 +134,8 @@ public class JdbcTransferStore implements TransferStore {
                         resultSet.getString("PARCEL_CATEGORY"),
                         resultSet.getBigDecimal("PARCEL_WEIGHT_KG"),
                         resultSet.getBoolean("PARCEL_FRAGILE")),
-                instant(resultSet, "OPENED_AT"), handedOverAt, receivedAt);
+                instant(resultSet, "OPENED_AT"), handedOverAt, receivedAt,
+                instant(resultSet, "RESUMED_AT"));
     }
 
     private static Transfer.Status status(

@@ -3,6 +3,7 @@ package com.logiflow.delivery.infrastructure.messaging.assignment;
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.CancelDelivery;
 import com.logiflow.delivery.domain.command.CollectParcel;
+import com.logiflow.delivery.domain.command.InterruptDelivery;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.DeliveryAssigned;
@@ -11,6 +12,7 @@ import com.logiflow.delivery.domain.event.DeliveryAttemptFailed;
 import com.logiflow.delivery.domain.event.DeliveryInterrupted;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
+import com.logiflow.delivery.domain.event.DeliveryResumed;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
@@ -257,6 +259,45 @@ class AssignmentProposalHandlerTest {
         verify(store, never()).append(any());
         assertThrows(IllegalArgumentException.class, () -> handler.handle(replacement(driver, next, 1)));
         assertThrows(IllegalArgumentException.class, () -> handler.handle(replacement(driver, driver, 2)));
+    }
+
+    private MessageEnvelope transfer(UUID receiver, int version, String arrival) {
+        return new MessageEnvelope(randomUUID(), "DeliveryTransferConfirmed", 1,
+                new MessageEnvelope.Aggregate("Mission", randomUUID(), version), now, correlation,
+                JsonMapper.builder().build().valueToTree(Map.of("deliveryId", id, "previousDriverId", driver,
+                        "previousRouteId", route, "driverId", receiver, "routeId", randomUUID(),
+                        "estimatedArrivalAt", arrival)));
+    }
+
+    @Test
+    void aConfirmedTransferResumesTheInterruptedTransportOnce() {
+        var receiver = randomUUID();
+        var arrival = "2027-01-10T13:38:00Z";
+        var reached = started(driver).apply(started(driver).reachPickup(
+                new ReachPickup(randomUUID(), id, 3, driver), randomUUID(), now));
+        var collected = reached.apply(reached.collect(
+                new CollectParcel(randomUUID(), id, 4, driver), randomUUID(), now));
+        when(store.load(id)).thenReturn(Optional.of(collected));
+        handler.handle(transfer(receiver, 3, arrival));
+        verify(store, never()).append(any());
+
+        var interrupted = collected.apply(collected.interrupt(new InterruptDelivery(randomUUID(), id, 5,
+                new DeliveryAssignment(driver, route)), randomUUID(), now));
+        when(store.load(id)).thenReturn(Optional.of(interrupted));
+        handler.handle(transfer(receiver, 3, arrival));
+        var captured = ArgumentCaptor.forClass(DeliveryResumed.class);
+        verify(store).append(captured.capture());
+        assertEquals(receiver, captured.getValue().assignment().driverId());
+        assertEquals(Instant.parse(arrival), captured.getValue().estimatedArrivalAt());
+        assertEquals(correlation, captured.getValue().metadata().commandId());
+
+        when(store.load(id)).thenReturn(Optional.of(interrupted.apply(captured.getValue())));
+        handler.handle(transfer(receiver, 3, arrival));
+        verify(store, times(1)).append(any());
+
+        assertThrows(IllegalArgumentException.class, () -> handler.handle(transfer(receiver, 2, arrival)));
+        assertThrows(IllegalArgumentException.class, () -> handler.handle(transfer(driver, 3, arrival)));
+        assertThrows(IllegalArgumentException.class, () -> handler.handle(transfer(receiver, 3, "soon")));
     }
 
     @Test

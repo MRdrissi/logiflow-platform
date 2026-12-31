@@ -16,6 +16,7 @@ import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
+import com.logiflow.delivery.domain.event.DeliveryResumed;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -70,6 +72,14 @@ public class DeliveryEventSerializer {
             var current = reassigned.assignment();
             return jsonMapper.writeValueAsString(new ReassignedPayload(
                     previous.driverId(), previous.routeId(), current.driverId(), current.routeId()));
+        }
+
+        if (event instanceof DeliveryResumed resumed) {
+            var previous = resumed.previousAssignment();
+            var current = resumed.assignment();
+            return jsonMapper.writeValueAsString(new ResumedPayload(
+                    previous.driverId(), previous.routeId(), current.driverId(), current.routeId(),
+                    resumed.estimatedArrivalAt()));
         }
 
         if (event instanceof DeliveryAttemptFailed failed) {
@@ -167,6 +177,19 @@ public class DeliveryEventSerializer {
                         new DeliveryAssignment(data.driverId(), data.routeId()));
             }
 
+            case DeliveryResumed.TYPE -> {
+                var data = read(payload, ResumedPayload.class);
+                if (data == null || data.previousDriverId() == null || data.previousRouteId() == null
+                        || data.driverId() == null || data.routeId() == null
+                        || data.estimatedArrivalAt() == null) {
+                    throw new IllegalArgumentException("Incomplete resumption payload");
+                }
+                yield new DeliveryResumed(metadata,
+                        new DeliveryAssignment(data.previousDriverId(), data.previousRouteId()),
+                        new DeliveryAssignment(data.driverId(), data.routeId()),
+                        data.estimatedArrivalAt());
+            }
+
             case DeliveryCancelled.TYPE ->
                     deserializeCancelled(metadata, payload);
 
@@ -256,6 +279,9 @@ public class DeliveryEventSerializer {
 
     private record ReassignedPayload(UUID previousDriverId, UUID previousRouteId,
                                      UUID driverId, UUID routeId) {}
+
+    private record ResumedPayload(UUID previousDriverId, UUID previousRouteId,
+                                  UUID driverId, UUID routeId, Instant estimatedArrivalAt) {}
 
     private record DeliveryCancelledPayload(
             CancellationReason reason,

@@ -139,10 +139,16 @@ class StartDropOffHandlerTest {
         stored(leavingForTheDropOff(null));
         parcelOnBoard();
         when(transfers.find(DRIVER_ID, DELIVERY_ID)).thenReturn(
-                Optional.of(transfer(Transfer.Role.RECEIVER, NOW, NOW)));
+                Optional.of(transfer(Transfer.Role.RECEIVER, NOW, NOW)),
+                Optional.of(transfer(Transfer.Role.RECEIVER, NOW, NOW, NOW)));
+        when(missions.requestDropOff(DRIVER_ID, DELIVERY_ID, NOW))
+                .thenReturn(new MissionStore.Departure(MISSION_ID, ROUTE_ID));
 
         assertThrows(DeliveryInterruptedException.class, () -> handler.handle("account-1", DELIVERY_ID));
         verifyNoInteractions(activity, events);
+
+        handler.handle("account-1", DELIVERY_ID);
+        verify(events).dropOffRequested(MISSION_ID, DELIVERY_ID, DRIVER_ID, ROUTE_ID, NOW);
     }
 
     @Test

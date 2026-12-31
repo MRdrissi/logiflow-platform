@@ -14,6 +14,7 @@ import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
+import com.logiflow.delivery.domain.event.DeliveryResumed;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
@@ -36,6 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -71,8 +73,11 @@ public class DeliveryQueries {
     public record Page(List<DeliveryView> content, int page, int size,
                        long totalElements, long totalPages) {}
     // The attempt is present only for a failed one. The status tells the operation.
+    // The expected arrival and the delay in minutes, 0 when on time, come with a resumption.
     public record Step(String type, DeliveryStatus status, int version, Instant occurredAt,
-                       @JsonInclude(JsonInclude.Include.NON_NULL) Integer attempt) {}
+                       @JsonInclude(JsonInclude.Include.NON_NULL) Integer attempt,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) Instant estimatedArrivalAt,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) Integer delayMinutes) {}
     public record History(UUID deliveryId, List<Step> events) {}
 
     public DeliveryView detail(Reader reader, UUID id) {
@@ -90,7 +95,8 @@ public class DeliveryQueries {
     public History history(Reader reader, UUID id) {
         // One read-model query enforces ownership and reads a consistent timeline.
         String sql = """
-                SELECT t.EVENT_TYPE, t.AGGREGATE_VERSION, t.OCCURRED_AT
+                SELECT t.EVENT_TYPE, t.AGGREGATE_VERSION, t.OCCURRED_AT, t.ESTIMATED_ARRIVAL_AT,
+                    d.DESTINATION_JSON
                 FROM DELIVERY_TIMELINE t
                 JOIN DELIVERY_READ_MODEL d ON d.DELIVERY_ID = t.DELIVERY_ID
                 WHERE d.DELIVERY_ID = ?
@@ -110,7 +116,8 @@ public class DeliveryQueries {
                 case DeliveryCollected.TYPE, DeliveryDropOffStarted.TYPE, DeliveryDropOffReached.TYPE,
                      DeliveryRecipientVerified.TYPE -> DeliveryStatus.IN_TRANSIT;
                 // They keep the status of the step before them.
-                case DeliveryReassigned.TYPE, DeliveryInterrupted.TYPE, DeliveryAttemptFailed.TYPE ->
+                case DeliveryReassigned.TYPE, DeliveryInterrupted.TYPE, DeliveryAttemptFailed.TYPE,
+                     DeliveryResumed.TYPE ->
                          steps.get(steps.size() - 1).status();
                 case DeliveryCompleted.TYPE -> DeliveryStatus.DELIVERED;
                 case DeliveryFailed.TYPE -> DeliveryStatus.FAILED;
@@ -121,14 +128,23 @@ public class DeliveryQueries {
             Integer attempt = !DeliveryAttemptFailed.TYPE.equals(type) ? null
                     : 1 + (int) steps.stream().filter(step -> step.attempt() != null
                             && step.status() == status).count();
+            var estimated = row.getObject("ESTIMATED_ARRIVAL_AT", OffsetDateTime.class);
+            Instant arrival = estimated == null ? null : estimated.toInstant();
+            Integer delay = arrival == null ? null : delayMinutes(arrival, JSON.readValue(
+                    row.getString("DESTINATION_JSON"), DeliveryPoint.class).timeWindow().endAt());
             return steps.add(new Step(type, status, row.getInt("AGGREGATE_VERSION"),
-                    row.getObject("OCCURRED_AT", OffsetDateTime.class).toInstant(), attempt));
+                    row.getObject("OCCURRED_AT", OffsetDateTime.class).toInstant(), attempt, arrival, delay));
         }, args);
         if (steps.isEmpty()) {
             throw new DeliveryNotFoundException(id);
         }
         Collections.reverse(steps);
         return new History(id, List.copyOf(steps));
+    }
+
+    // Compared with the end of the agreed window, which does not move.
+    private static int delayMinutes(Instant arrival, Instant windowEnd) {
+        return (int) Math.max(0, Duration.between(windowEnd, arrival).toMinutes());
     }
 
     // Both SQL statements see the same Oracle snapshot even during concurrent cancellations.

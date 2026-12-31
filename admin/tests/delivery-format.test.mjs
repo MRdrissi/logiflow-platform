@@ -22,6 +22,15 @@ test("labels statuses as in the contract", () => {
     assert.equal(deliveryEventLabel({ type: "DeliveryAssigned" }), "Driver assigned");
     assert.equal(deliveryEventLabel({ type: "DeliveryReassigned" }), "Assignment updated");
     assert.equal(deliveryEventLabel({ type: "DeliveryInterrupted" }), "Delivery interrupted");
+    const resumed = { type: "DeliveryResumed", status: "IN_TRANSIT" };
+    assert.equal(
+        deliveryEventLabel({ ...resumed, delayMinutes: 8 }),
+        "Delivery resumed (8 min late)"
+    );
+    assert.equal(
+        deliveryEventLabel({ ...resumed, delayMinutes: 0 }),
+        "Delivery resumed"
+    );
     const failed = { type: "DeliveryAttemptFailed", attempt: 2 };
     assert.equal(
         deliveryEventLabel({ ...failed, status: "PICKING_UP" }),

@@ -4,7 +4,7 @@ import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 
 public sealed interface DeliveryEvent
         permits DeliveryCreated, DeliveryCancelled, DeliveryAssigned, DeliveryReassigned,
-        DeliveryExecutionEvent {
+        DeliveryResumed, DeliveryExecutionEvent {
 
     EventMetadata metadata();
 

@@ -80,11 +80,20 @@ class RouteStopWriter {
         int removed = jdbc.update("DELETE FROM ROUTE_STOPS WHERE ROUTE_REFERENCE = ? AND MISSION_ID = ?",
                 reference, mission.toString());
         if (removed > 0) {
-            var stops = stops("r.ROUTE_REFERENCE = ?", reference);
-            var depot = depot(reference);
-            replace(reference, RoutePlanner.schedule(
-                    depot, stops, travel(depot, stops, List.of()), clock.instant()));
+            schedule(reference);
         }
+    }
+
+    // Same stops in the same order, with new arrival times.
+    void refresh(String reference) {
+        lock(reference);
+        schedule(reference);
+    }
+
+    Instant estimatedDropOff(UUID mission) {
+        return jdbc.queryForObject("""
+                SELECT ESTIMATED_ARRIVAL_AT FROM ROUTE_STOPS WHERE MISSION_ID = ? AND STOP_TYPE = 'DROP_OFF'
+                """, (rs, n) -> instant(rs, "ESTIMATED_ARRIVAL_AT"), mission.toString());
     }
 
     void complete(String reference, UUID mission, StopType type, Instant at) {
@@ -143,6 +152,10 @@ class RouteStopWriter {
                 DELETE FROM ROUTE_STOPS
                 WHERE ROUTE_REFERENCE = ? AND MISSION_ID = ? AND COMPLETED_AT IS NULL
                 """, reference, mission.toString());
+        schedule(reference);
+    }
+
+    private void schedule(String reference) {
         var stops = stops("r.ROUTE_REFERENCE = ?", reference);
         var depot = depot(reference);
         replace(reference, RoutePlanner.schedule(

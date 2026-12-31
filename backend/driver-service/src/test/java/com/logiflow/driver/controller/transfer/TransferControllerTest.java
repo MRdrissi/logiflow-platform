@@ -50,7 +50,8 @@ class TransferControllerTest {
             Transfer.Status status, Transfer.Party to, Mission.Address meetingPoint
     ) {
         return new Transfer(MISSION.deliveryId(), MISSION.reference(), "INC-014", Transfer.Role.SENDER,
-                status, OMAR, to, meetingPoint, MISSION.parcel(), Instant.parse("2027-01-11T10:21:00Z"), null, null);
+                status, OMAR, to, meetingPoint, MISSION.parcel(), Instant.parse("2027-01-11T10:21:00Z"),
+                null, null, null);
     }
 
     private static JwtAuthenticationToken account() {

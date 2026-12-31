@@ -131,7 +131,7 @@ class BreakdownIT extends DeliveryScenario {
         assertEquals(BREAKDOWN.plusSeconds(60), given.openedAt());
         assertEquals(new Transfer(given.deliveryId(), given.deliveryReference(), given.incidentReference(),
                 Transfer.Role.RECEIVER, given.status(), given.from(), given.to(), given.meetingPoint(),
-                given.parcel(), given.openedAt(), null, null), transfer(sara));
+                given.parcel(), given.openedAt(), null, null, null), transfer(sara));
         assertEquals(List.of(), transfers.findPending(driver("Karim")));
 
         // Nothing starts before the transfer, and a new attempt changes nothing.

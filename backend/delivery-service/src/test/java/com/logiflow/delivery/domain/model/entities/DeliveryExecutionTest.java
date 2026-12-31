@@ -9,6 +9,7 @@ import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
+import com.logiflow.delivery.domain.command.ResumeDelivery;
 import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.command.VerifyRecipient;
@@ -123,6 +124,41 @@ class DeliveryExecutionTest {
                 }
             }
         });
+    }
+
+    @Test
+    void anInterruptedTransportResumesWithTheDriverWhoReceivedTheParcel() {
+        var receiver = new DeliveryAssignment(randomUUID(), randomUUID());
+        Instant arrival = NOW.plusSeconds(3600);
+        // The vehicle broke down on the way to the recipient.
+        Delivery stopped = after("start", "reach", "collect", "leave", "interrupt");
+        var command = new ResumeDelivery(randomUUID(), id, 7, assignment, receiver, arrival);
+
+        DeliveryResumed event = stopped.resume(command, randomUUID(), NOW);
+        assertEquals(SYSTEM, event.metadata().actorId());
+        assertEquals(assignment, event.previousAssignment());
+        assertEquals(arrival, event.estimatedArrivalAt());
+
+        Delivery resumed = stopped.apply(event);
+        assertEquals(IN_TRANSIT, resumed.status());
+        assertEquals(receiver, resumed.assignment());
+        assertFalse(resumed.interrupted());
+
+        // The departure starts again, for the new driver only.
+        assertThrows(InvalidDeliveryStateException.class, () -> resumed.startDropOff(
+                new StartDropOff(randomUUID(), id, 8, assignment), randomUUID(), NOW));
+        assertEquals(receiver, resumed.startDropOff(
+                new StartDropOff(randomUUID(), id, 8, receiver), randomUUID(), NOW).assignment());
+
+        // Not interrupted, not collected, or interrupted with another driver.
+        for (Delivery refused : List.of(after("start", "reach", "collect"), after("start", "interrupt"), resumed)) {
+            assertThrows(InvalidDeliveryStateException.class, () -> refused.resume(new ResumeDelivery(
+                    randomUUID(), id, refused.version(), assignment, receiver, arrival), randomUUID(), NOW));
+        }
+        assertThrows(InvalidDeliveryStateException.class, () -> stopped.resume(new ResumeDelivery(
+                randomUUID(), id, 7, receiver, assignment, arrival), randomUUID(), NOW));
+        assertThrows(IllegalArgumentException.class, () -> stopped.apply(new DeliveryResumed(
+                metadata(8, receiver.driverId().toString()), assignment, receiver, arrival)));
     }
 
     @Test

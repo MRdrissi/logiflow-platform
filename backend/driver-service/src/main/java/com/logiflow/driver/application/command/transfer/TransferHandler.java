@@ -7,10 +7,12 @@ import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.exception.transfer.HandoverNotConfirmedException;
 import com.logiflow.driver.domain.exception.transfer.TransferNotFoundException;
 import com.logiflow.driver.domain.exception.transfer.TransferWithoutReceiverException;
+import com.logiflow.driver.domain.model.transfer.Receipt;
 import com.logiflow.driver.domain.model.transfer.Transfer;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
 import com.logiflow.driver.domain.repository.transfer.TransferStore;
+import com.logiflow.driver.domain.service.MissionEvents;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
@@ -29,17 +31,20 @@ public class TransferHandler {
     private final TransferStore transfers;
     private final RouteStore routes;
     private final DriverActivityHandler activity;
+    private final MissionEvents events;
     private final TransactionOperations transactions;
     private final Clock clock;
 
     public TransferHandler(
             DriverStore drivers, TransferStore transfers, RouteStore routes,
-            DriverActivityHandler activity, TransactionOperations transactions, Clock clock
+            DriverActivityHandler activity, MissionEvents events,
+            TransactionOperations transactions, Clock clock
     ) {
         this.drivers = drivers;
         this.transfers = transfers;
         this.routes = routes;
         this.activity = activity;
+        this.events = events;
         this.transactions = transactions;
         this.clock = clock;
     }
@@ -65,7 +70,8 @@ public class TransferHandler {
         });
     }
 
-    // The parcel changes hands here, once both drivers have confirmed.
+    // The parcel changes hands here, once both drivers have confirmed. The delivery service
+    // then resumes the delivery with this driver.
     public Transfer confirmReceipt(String accountId, UUID deliveryId) {
         return transactions.execute(status -> {
 
@@ -88,7 +94,8 @@ public class TransferHandler {
 
             // Refused when the driver is not on shift.
             activity.routeStarted(driverId);
-            transfers.confirmReceipt(deliveryId, now);
+            Receipt receipt = transfers.confirmReceipt(deliveryId, now);
+            events.transferConfirmed(deliveryId, receipt, now);
 
             return find(driverId, deliveryId, Transfer.Role.RECEIVER);
         });

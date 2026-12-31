@@ -1,6 +1,7 @@
 package com.logiflow.delivery.infrastructure.persistence.projection;
 
 import com.logiflow.delivery.domain.event.DeliveryEvent;
+import com.logiflow.delivery.domain.event.DeliveryResumed;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.valueobjects.location.Address;
 
@@ -87,9 +88,12 @@ public final class DeliveryProjector {
                 throw new IllegalStateException("Unexpected timeline sequence");
             }
             int written = jdbc.update("""
-                    INSERT INTO DELIVERY_TIMELINE (DELIVERY_ID, AGGREGATE_VERSION, EVENT_TYPE, OCCURRED_AT)
-                    VALUES (?, ?, ?, ?)
-                    """, id, nextVersion, event.eventType(), metadata.occurredAt().atOffset(ZoneOffset.UTC));
+                    INSERT INTO DELIVERY_TIMELINE
+                    (DELIVERY_ID, AGGREGATE_VERSION, EVENT_TYPE, OCCURRED_AT, ESTIMATED_ARRIVAL_AT)
+                    VALUES (?, ?, ?, ?, ?)
+                    """, id, nextVersion, event.eventType(), metadata.occurredAt().atOffset(ZoneOffset.UTC),
+                    event instanceof DeliveryResumed resumed
+                            ? resumed.estimatedArrivalAt().atOffset(ZoneOffset.UTC) : null);
             if (written != 1) {
                 throw new IllegalStateException("Delivery timeline was not applied");
             }

@@ -9,10 +9,12 @@ import com.logiflow.driver.domain.model.enums.AccountStatus;
 import com.logiflow.driver.domain.model.route.Route;
 import com.logiflow.driver.domain.model.route.RouteStop;
 import com.logiflow.driver.domain.model.route.StopType;
+import com.logiflow.driver.domain.model.transfer.Receipt;
 import com.logiflow.driver.domain.model.transfer.Transfer;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
 import com.logiflow.driver.domain.repository.transfer.TransferStore;
+import com.logiflow.driver.domain.service.MissionEvents;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,9 +44,10 @@ class TransferHandlerTest {
     private final TransferStore transfers = mock(TransferStore.class);
     private final RouteStore routes = mock(RouteStore.class);
     private final DriverActivityHandler activity = mock(DriverActivityHandler.class);
+    private final MissionEvents events = mock(MissionEvents.class);
 
     private final TransferHandler handler = new TransferHandler(
-            drivers, transfers, routes, activity,
+            drivers, transfers, routes, activity, events,
             TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -67,6 +70,7 @@ class TransferHandlerTest {
     private void nothingSaved() {
         verify(transfers, never()).confirmHandover(any(), any());
         verify(transfers, never()).confirmReceipt(any(), any());
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -82,7 +86,7 @@ class TransferHandlerTest {
         order.verify(transfers).find(DRIVER_ID, DELIVERY_ID);
         order.verify(transfers).confirmHandover(DELIVERY_ID, NOW);
         // The sender broke down: no shift is required.
-        verifyNoInteractions(activity);
+        verifyNoInteractions(activity, events);
     }
 
     @Test
@@ -91,10 +95,18 @@ class TransferHandlerTest {
         Transfer after = transfer(RECEIVER, NOW, NOW);
         stored(transfer(RECEIVER, NOW, null), after);
         nextPickup(DELIVERY_ID);
+        Receipt receipt = new Receipt(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                DRIVER_ID, UUID.randomUUID(), NOW.plusSeconds(1680));
+        when(transfers.confirmReceipt(DELIVERY_ID, NOW)).thenReturn(receipt);
 
         assertEquals(after, handler.confirmReceipt("account-1", DELIVERY_ID));
         verify(activity).routeStarted(DRIVER_ID);
-        verify(transfers).confirmReceipt(DELIVERY_ID, NOW);
+        verify(events).transferConfirmed(DELIVERY_ID, receipt, NOW);
+
+        // The answer to a repeated confirmation, without another message.
+        assertEquals(after, handler.confirmReceipt("account-1", DELIVERY_ID));
+        verify(transfers, times(1)).confirmReceipt(any(), any());
+        verifyNoMoreInteractions(events);
     }
 
     @Test

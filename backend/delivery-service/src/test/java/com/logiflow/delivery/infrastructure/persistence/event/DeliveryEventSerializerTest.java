@@ -15,6 +15,7 @@ import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
+import com.logiflow.delivery.domain.event.DeliveryResumed;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
@@ -229,6 +230,17 @@ class DeliveryEventSerializerTest {
         String payload = serializer.serialize(event);
         assertEquals(event, serializer.deserialize(event.eventType(), event.metadata(), payload));
         assertFalse(payload.contains("metadata"));
+    }
+
+    @Test
+    void aResumptionKeepsBothDriversAndTheExpectedArrival() {
+        var event = new DeliveryResumed(metadata(7, 2), new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID()),
+                new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID()), Instant.parse("2027-01-11T10:38:00Z"));
+        String payload = serializer.serialize(event);
+        assertTrue(payload.endsWith("\"estimatedArrivalAt\":\"2027-01-11T10:38:00Z\"}"), payload);
+        assertEquals(event, serializer.deserialize(event.eventType(), event.metadata(), payload));
+        assertThrows(IllegalArgumentException.class, () -> serializer.deserialize(
+                event.eventType(), event.metadata(), payload.replace("estimatedArrivalAt", "other")));
     }
 
     @Test

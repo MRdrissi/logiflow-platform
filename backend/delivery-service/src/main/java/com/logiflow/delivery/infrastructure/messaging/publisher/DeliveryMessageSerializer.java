@@ -7,6 +7,7 @@ import com.logiflow.delivery.domain.event.DeliveryCreated;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
 import com.logiflow.delivery.domain.event.DeliveryExecutionEvent;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
+import com.logiflow.delivery.domain.event.DeliveryResumed;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.enums.CancellationReason;
 import com.logiflow.delivery.domain.model.valueobjects.Parcel;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Component;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
 import java.util.UUID;
 
 // Published format, independent of the Event Store format (messaging contract v1).
@@ -74,6 +76,13 @@ class DeliveryMessageSerializer {
                     current.driverId(), current.routeId());
         }
 
+        if (event instanceof DeliveryResumed resumed) {
+            var previous = resumed.previousAssignment();
+            var current = resumed.assignment();
+            return new ResumedPayload(previous.driverId(), previous.routeId(),
+                    current.driverId(), current.routeId(), resumed.estimatedArrivalAt());
+        }
+
         if (event instanceof DeliveryAttemptFailed failed) {
             var current = failed.assignment();
             return new AttemptFailedPayload(current.driverId(), current.routeId(),
@@ -110,6 +119,9 @@ class DeliveryMessageSerializer {
 
     private record ReassignedPayload(UUID previousDriverId, UUID previousRouteId,
                                      UUID driverId, UUID routeId) {}
+
+    private record ResumedPayload(UUID previousDriverId, UUID previousRouteId,
+                                  UUID driverId, UUID routeId, Instant estimatedArrivalAt) {}
 
     private record CancelledPayload(CancellationReason reason) {
     }

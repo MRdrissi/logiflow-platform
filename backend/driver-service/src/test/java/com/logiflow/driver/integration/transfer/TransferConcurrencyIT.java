@@ -23,6 +23,7 @@ import java.util.concurrent.TimeoutException;
 
 import static com.logiflow.driver.DriverFixtures.MISSION;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 // The same receipt arrives twice at the same moment, for example after a lost response.
 // The transactions are committed, so the test deletes its own rows.
@@ -59,7 +60,7 @@ class TransferConcurrencyIT extends DeliveryScenario {
 
     @Test
     void twoReceiptsAtTheSameMomentMoveTheParcelOnce() throws Exception {
-        var handler = new TransferHandler(drivers, transfers, routes, activity, transactions,
+        var handler = new TransferHandler(drivers, transfers, routes, activity, events, transactions,
                 Clock.fixed(BREAKDOWN.plusSeconds(600), ZoneOffset.UTC));
         UUID sara = transactions.execute(status -> {
             collect();
@@ -82,6 +83,7 @@ class TransferConcurrencyIT extends DeliveryScenario {
         assertEquals(Transfer.Status.COMPLETED, waiting.get(30, TimeUnit.SECONDS).status());
         assertEquals(1, timeline().stream()
                 .filter(step -> step.type() == IncidentStepType.RECEIPT_CONFIRMED).count());
+        verify(events, times(1)).transferConfirmed(eq(delivery), any(), any());
         var loads = works.find(List.of(omar, sara), MISSION.route().date());
         assertEquals(0, loads.get(omar).load().parcelCount());
         assertEquals(1, loads.get(sara).load().parcelCount());

@@ -113,6 +113,19 @@ class DeliveryMessagesTest {
     }
 
     @Test
+    void aResumptionFollowsAnInterruptedTransportAndNamesBothDrivers() {
+        var payload = json.createObjectNode().put("driverId", randomUUID().toString())
+                .put("routeId", randomUUID().toString());
+        assertThrows(IllegalArgumentException.class, () ->
+                DeliveryMessages.validate(pickup("DeliveryResumed", 7, payload)));
+        payload.put("previousDriverId", randomUUID().toString()).put("previousRouteId", randomUUID().toString())
+                .put("estimatedArrivalAt", "2027-01-11T10:38:00Z");
+        assertDoesNotThrow(() -> DeliveryMessages.validate(pickup("DeliveryResumed", 7, payload)));
+        assertThrows(IllegalArgumentException.class, () ->
+                DeliveryMessages.validate(pickup("DeliveryResumed", 6, payload)));
+    }
+
+    @Test
     void anArrivalFollowsAPickupStart() {
         var payload = json.createObjectNode().put("driverId", randomUUID().toString())
                 .put("routeId", randomUUID().toString());

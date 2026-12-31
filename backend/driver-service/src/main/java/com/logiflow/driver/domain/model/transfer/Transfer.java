@@ -22,7 +22,9 @@ public record Transfer(
         Instant openedAt,
         // The sender stays in charge between the two confirmations.
         Instant handedOverAt,
-        Instant receivedAt
+        Instant receivedAt,
+        // Null until the delivery service has recorded the resumption.
+        Instant resumedAt
 ) {
 
     public enum Role {

@@ -252,6 +252,22 @@ test("parses a scheduled delivery and its assignment history", () => {
         parseDeliveryHistory({ ...history, events: [{ ...failed, attempt: undefined }] }),
         null
     );
+
+    const resumed = {
+        type: "DeliveryResumed", status: "IN_TRANSIT", version: 7,
+        occurredAt: requested.updatedAt,
+        estimatedArrivalAt: requested.updatedAt, delayMinutes: 8,
+    };
+    assert.deepEqual(
+        parseDeliveryHistory({ ...history, events: [resumed] }),
+        { ...history, events: [resumed] }
+    );
+    assert.equal(
+        parseDeliveryHistory({
+            ...history, events: [{ ...resumed, delayMinutes: undefined }],
+        }),
+        null
+    );
 });
 
 test("parses deliveries without a driver", () => {

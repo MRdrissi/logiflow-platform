@@ -67,10 +67,10 @@ public class StartDropOffHandler {
                 return mission;
             }
 
-            // The delivery service still knows the previous driver after a transfer. The
-            // resumption comes with ST-04-04-03.
+            // After a transfer, the delivery service must first record the new driver.
             if (transfers.find(driverId, deliveryId)
-                    .filter(transfer -> transfer.receivedAt() != null).isPresent()) {
+                    .filter(transfer -> transfer.receivedAt() != null && transfer.resumedAt() == null)
+                    .isPresent()) {
                 throw new DeliveryInterruptedException();
             }
 

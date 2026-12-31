@@ -10,6 +10,7 @@ import com.logiflow.delivery.domain.command.InterruptDelivery;
 import com.logiflow.delivery.domain.command.ReachDropOff;
 import com.logiflow.delivery.domain.command.ReachPickup;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
+import com.logiflow.delivery.domain.command.ResumeDelivery;
 import com.logiflow.delivery.domain.command.StartDropOff;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.command.VerifyRecipient;
@@ -29,6 +30,7 @@ import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryPickupStarted;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
 import com.logiflow.delivery.domain.event.DeliveryRecipientVerified;
+import com.logiflow.delivery.domain.event.DeliveryResumed;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryOwnershipException;
 import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
@@ -316,6 +318,18 @@ public final class Delivery {
         );
     }
 
+    // Both drivers have confirmed the transfer: the parcel is already with the new one.
+    public DeliveryResumed resume(ResumeDelivery command, UUID eventId, Instant occurredAt) {
+        Objects.requireNonNull(command, "command");
+        requireTarget(command.deliveryId());
+        requireVersion(command.expectedVersion());
+        requireResumable(command.previousAssignment());
+        return new DeliveryResumed(
+                nextMetadata(eventId, occurredAt, EXECUTION_ACTOR, command.commandId()),
+                assignment, command.assignment(), command.estimatedArrivalAt()
+        );
+    }
+
     // The report of an absence closes the attempt, never the delivery.
     public DeliveryAttemptFailed failAttempt(FailAttempt command, UUID eventId, Instant occurredAt) {
         Objects.requireNonNull(command, "command");
@@ -374,10 +388,19 @@ public final class Delivery {
         }
     }
 
-    // Once collected, the parcel must first change hands (US-04-04).
+    // Once collected, the parcel must first change hands: see resume.
     private void requireReassignable() {
         if (status != DeliveryStatus.SCHEDULED && status != DeliveryStatus.PICKING_UP) {
             throw new InvalidDeliveryStateException("Only deliveries not collected yet can be reassigned");
+        }
+    }
+
+    private void requireResumable(DeliveryAssignment previous) {
+        if (status != DeliveryStatus.IN_TRANSIT || !interrupted) {
+            throw new InvalidDeliveryStateException("Only an interrupted transport can resume");
+        }
+        if (!previous.equals(assignment)) {
+            throw new InvalidDeliveryStateException("The delivery does not have this assignment");
         }
     }
 
@@ -493,6 +516,15 @@ public final class Delivery {
             }
             // A pickup already engaged stays PICKING_UP: the client cannot cancel again.
             return assigned(metadata, status, reassigned.assignment());
+        }
+
+        if (event instanceof DeliveryResumed resumed) {
+            requireResumable(resumed.previousAssignment());
+            if (!EXECUTION_ACTOR.equals(metadata.actorId())) {
+                throw new IllegalArgumentException("Unexpected execution actor");
+            }
+            // The new driver leaves for the drop-off again. The failed attempts stay counted.
+            return next(metadata, status, resumed.assignment(), null, ExecutionStep.COLLECTED, false);
         }
 
         if (event instanceof DeliveryExecutionEvent execution) {

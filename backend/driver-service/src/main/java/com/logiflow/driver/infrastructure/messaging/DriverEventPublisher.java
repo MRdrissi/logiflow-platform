@@ -2,6 +2,7 @@ package com.logiflow.driver.infrastructure.messaging;
 
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.incident.Incident;
+import com.logiflow.driver.domain.model.transfer.Receipt;
 import com.logiflow.driver.domain.service.DriverEvents;
 import com.logiflow.driver.domain.service.IncidentEvents;
 import com.logiflow.driver.domain.service.MissionEvents;
@@ -97,6 +98,14 @@ public class DriverEventPublisher implements DriverEvents, MissionEvents, Incide
 
         enqueue(messageId, serializer.serializeDropOffRequest(
                 messageId, missionId, deliveryId, driverId, routeId, requestedAt));
+    }
+
+    @Override
+    public void transferConfirmed(UUID deliveryId, Receipt receipt, Instant receivedAt) {
+        UUID messageId = UUID.randomUUID();
+
+        enqueue(messageId, serializer.serializeTransfer(
+                messageId, deliveryId, receipt, receivedAt));
     }
 
     @Override

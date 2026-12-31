@@ -1,5 +1,7 @@
 package com.logiflow.driver.domain.service;
 
+import com.logiflow.driver.domain.model.transfer.Receipt;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -14,4 +16,6 @@ public interface MissionEvents {
 
     void dropOffRequested(UUID missionId, UUID deliveryId, UUID driverId, UUID routeId,
                           Instant requestedAt);
+
+    void transferConfirmed(UUID deliveryId, Receipt receipt, Instant receivedAt);
 }

@@ -3,6 +3,7 @@ package com.logiflow.delivery.integration.cqrs;
 import com.logiflow.delivery.domain.command.AssignDelivery;
 import com.logiflow.delivery.domain.command.FailAttempt;
 import com.logiflow.delivery.domain.command.ReassignDelivery;
+import com.logiflow.delivery.domain.command.ResumeDelivery;
 import com.logiflow.delivery.domain.command.StartPickup;
 import com.logiflow.delivery.domain.event.metadata.EventMetadata;
 import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
@@ -482,6 +483,33 @@ abstract class DeliveryCqrsContract {
         mvc.perform(get(BASE + "/" + id + "/history").with(client)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.events[0].type").value("DeliveryReassigned"))
                 .andExpect(jsonPath("$.events[0].status").value("PICKING_UP"));
+    }
+
+    // SFD DRV-07: expected at 10:38 for a window that ends at 10:30.
+    @Test
+    @Transactional
+    void aResumedDeliveryShowsItsDelayToTheClient() throws Exception {
+        for (int delay : new int[]{8, -5}) {
+            UUID id = UUID.fromString(createOrder().get("id").asString());
+            var assignment = assign(id);
+            execute(id, assignment, "DeliveryPickupStarted", "DeliveryPickupReached", "DeliveryCollected",
+                    "DeliveryInterrupted");
+            var receiver = new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID());
+            var interrupted = store.load(id).orElseThrow();
+            Instant arrival = interrupted.destination().timeWindow().endAt().plusSeconds(delay * 60L);
+            store.append(interrupted.resume(new ResumeDelivery(UUID.randomUUID(), id, 6, assignment,
+                    receiver, arrival), UUID.randomUUID(), Instant.now()));
+            replay.rebuild();
+
+            mvc.perform(get(BASE + "/" + id).with(client)).andExpect(jsonPath("$.status").value("IN_TRANSIT"))
+                    .andExpect(jsonPath("$.assignment.driverId").value(receiver.driverId().toString()));
+            mvc.perform(get(BASE + "/" + id + "/history").with(client)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.events[0].type").value("DeliveryResumed"))
+                    .andExpect(jsonPath("$.events[0].status").value("IN_TRANSIT"))
+                    .andExpect(jsonPath("$.events[0].estimatedArrivalAt").value(arrival.toString()))
+                    .andExpect(jsonPath("$.events[0].delayMinutes").value(Math.max(0, delay)))
+                    .andExpect(jsonPath("$.events[1].delayMinutes").doesNotExist());
+        }
     }
 
     @Test

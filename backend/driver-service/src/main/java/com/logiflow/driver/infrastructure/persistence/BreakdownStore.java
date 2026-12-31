@@ -143,6 +143,14 @@ public class BreakdownStore {
                 """, IncidentStepType.RECEIPT_CONFIRMED, from, delivery, driver, at);
     }
 
+    void resumeTransfer(UUID to, Instant at) {
+        int updated = jdbc.update("""
+                UPDATE TRANSFERS SET RESUMED_AT = ?
+                WHERE TO_MISSION_ID = ? AND RECEIVED_AT IS NOT NULL AND RESUMED_AT IS NULL
+                """, utc(at), to.toString());
+        if (updated != 1) throw new IllegalStateException("The transfer is not waiting for the resumption");
+    }
+
     private void confirm(
             String update, IncidentStepType step, UUID from, UUID delivery, UUID driver, Instant at
     ) {

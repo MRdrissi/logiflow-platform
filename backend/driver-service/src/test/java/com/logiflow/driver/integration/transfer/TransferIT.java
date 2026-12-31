@@ -11,10 +11,13 @@ import com.logiflow.driver.domain.model.incident.Incident;
 import com.logiflow.driver.domain.model.incident.IncidentStepType;
 import com.logiflow.driver.domain.model.mission.MissionStatus;
 import com.logiflow.driver.domain.model.route.StopType;
+import com.logiflow.driver.domain.model.transfer.Receipt;
 import com.logiflow.driver.domain.model.transfer.Transfer;
+import com.logiflow.driver.domain.service.MissionEvents;
 import com.logiflow.driver.integration.assignment.DeliveryScenario;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,10 +25,13 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.logiflow.driver.DriverFixtures.MISSION;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
 
 // INC-014 of the SFD: Omar gives the parcel to Sara, and both confirm.
 // Each test has its own depot and is rolled back.
@@ -39,8 +45,10 @@ class TransferIT extends DeliveryScenario {
     private static final Instant HANDOVER = BREAKDOWN.plusSeconds(600);
     private static final Instant RECEIPT = HANDOVER.plusSeconds(60);
 
+    private final MissionEvents events = mock(MissionEvents.class);
+
     private TransferHandler at(Instant now) {
-        return new TransferHandler(drivers, transfers, routes, activity, transactions,
+        return new TransferHandler(drivers, transfers, routes, activity, events, transactions,
                 Clock.fixed(now, ZoneOffset.UTC));
     }
 
@@ -82,6 +90,8 @@ class TransferIT extends DeliveryScenario {
         assertEquals(MissionStatus.ACKNOWLEDGED, mission(omar).status());
         assertEquals(MissionStatus.INCOMING, mission(sara).status());
         assertTrue(incidents.holdsParcelsToTransfer(omar));
+        // One confirmation is not enough: the delivery stays interrupted.
+        verifyNoInteractions(events);
 
         var received = receive(sara, RECEIPT);
         assertEquals(Transfer.Status.COMPLETED, received.status());
@@ -116,11 +126,43 @@ class TransferIT extends DeliveryScenario {
                 "SELECT ROUTE_ID FROM ROUTES WHERE DRIVER_ID = ?", String.class, omar.toString()));
         assertEquals("Street", breakdowns.meetingPoint(breakdowns.latest(routeId).orElseThrow(),
                 route(omar).reference(), assignments.job(delivery).pickup().address()).street());
+    }
 
-        // The delivery has not resumed yet.
-        assertThrows(DeliveryInterruptedException.class, () -> new StartDropOffHandler(drivers, missions,
-                routes, transfers, activity, missionEvents, transactions,
-                Clock.fixed(RECEIPT, ZoneOffset.UTC)).handle(sara.toString(), delivery));
+    @Test
+    void theReceiverLeavesOnceTheDeliveryHasResumed() {
+        collect();
+        var sara = driver("Sara");
+        breakDown(omar, HAY_RIAD);
+        interrupt(6, BREAKDOWN);
+        handOver(omar, HANDOVER);
+        receive(sara, RECEIPT);
+        receive(sara, RECEIPT.plusSeconds(60));
+
+        var captured = ArgumentCaptor.forClass(Receipt.class);
+        verify(events, times(1)).transferConfirmed(eq(delivery), captured.capture(), eq(RECEIPT));
+        var receipt = captured.getValue();
+        assertEquals(omar, receipt.previousDriverId());
+        assertEquals(sara, receipt.driverId());
+        assertEquals(route(sara).nextStop().orElseThrow().estimatedArrivalAt(), receipt.estimatedArrivalAt());
+        assertTrue(receipt.estimatedArrivalAt().isAfter(RECEIPT));
+        // The real message is accepted by the queue. It is rolled back with the test.
+        missionEvents.transferConfirmed(delivery, receipt, RECEIPT);
+
+        var departure = new StartDropOffHandler(drivers, missions, routes, transfers, activity,
+                missionEvents, transactions, Clock.fixed(RECEIPT.plusSeconds(120), ZoneOffset.UTC));
+        assertThrows(DeliveryInterruptedException.class, () -> departure.handle(sara.toString(), delivery));
+        assertNull(transfers.find(sara, delivery).orElseThrow().resumedAt());
+
+        // The same event received twice is applied once.
+        var resumed = Map.of("previousDriverId", omar, "previousRouteId", receipt.previousRouteId(),
+                "driverId", sara, "routeId", receipt.routeId(),
+                "estimatedArrivalAt", receipt.estimatedArrivalAt().toString());
+        handle(delivery, "DeliveryResumed", 7, resumed, RECEIPT.plusSeconds(60));
+        handle(delivery, "DeliveryResumed", 7, resumed, RECEIPT.plusSeconds(90));
+        assertEquals(RECEIPT.plusSeconds(60), transfers.find(sara, delivery).orElseThrow().resumedAt());
+
+        assertEquals(RECEIPT.plusSeconds(120),
+                departure.handle(sara.toString(), delivery).dropOffRequestedAt());
     }
 
     @Test

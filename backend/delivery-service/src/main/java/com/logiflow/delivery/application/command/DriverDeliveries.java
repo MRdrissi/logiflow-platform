@@ -6,6 +6,7 @@ import com.logiflow.delivery.domain.event.DeliveryCompleted;
 import com.logiflow.delivery.domain.event.DeliveryEvent;
 import com.logiflow.delivery.domain.event.DeliveryPickupReached;
 import com.logiflow.delivery.domain.event.DeliveryReassigned;
+import com.logiflow.delivery.domain.event.DeliveryResumed;
 import com.logiflow.delivery.domain.exception.delivery.DeliveryNotFoundException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.DeliveryOperation;
@@ -38,7 +39,7 @@ class DriverDeliveries {
         Instant timeOf(Class<? extends DeliveryEvent> type) {
             Instant found = null;
             for (DeliveryEvent event : events) {
-                if (event instanceof DeliveryReassigned
+                if (event instanceof DeliveryReassigned || event instanceof DeliveryResumed
                         || event instanceof DeliveryAttemptFailed failed && !survives(type, failed)) {
                     found = null;
                 } else if (type.isInstance(event)) {

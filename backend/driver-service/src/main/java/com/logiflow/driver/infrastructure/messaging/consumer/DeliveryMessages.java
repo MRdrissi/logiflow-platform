@@ -29,9 +29,11 @@ final class DeliveryMessages {
                 if (version != 1) throw invalid();
                 job(event);
             }
-            case "DeliveryAssigned", "DeliveryReassigned" -> {
+            case "DeliveryAssigned", "DeliveryReassigned", "DeliveryResumed" -> {
                 boolean first = "DeliveryAssigned".equals(event.type());
-                if (first ? version != 2 : version < 3) throw invalid();
+                // A resumption follows the collection and the interruption.
+                int earliest = "DeliveryResumed".equals(event.type()) ? 7 : 3;
+                if (first ? version != 2 : version < earliest) throw invalid();
                 id(event, "driverId");
                 id(event, "routeId");
                 if (!first) {

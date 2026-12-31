@@ -1,5 +1,6 @@
 package com.logiflow.driver.domain.repository.transfer;
 
+import com.logiflow.driver.domain.model.transfer.Receipt;
 import com.logiflow.driver.domain.model.transfer.Transfer;
 
 import java.time.Instant;
@@ -22,5 +23,5 @@ public interface TransferStore {
     void confirmHandover(UUID deliveryId, Instant at);
 
     // Moves the parcel from one load to the other. Same conditions.
-    void confirmReceipt(UUID deliveryId, Instant at);
+    Receipt confirmReceipt(UUID deliveryId, Instant at);
 }

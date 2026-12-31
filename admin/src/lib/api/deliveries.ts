@@ -46,6 +46,7 @@ const DELIVERY_EVENT_TYPES = [
     "DeliveryRecipientVerified",
     "DeliveryAttemptFailed",
     "DeliveryInterrupted",
+    "DeliveryResumed",
     "DeliveryCompleted",
     "DeliveryCancelled",
 ] as const;
@@ -140,6 +141,9 @@ export type DeliveryEvent = {
     occurredAt: string;
     // Only for a failed attempt.
     attempt?: number;
+    // Only for a resumption. The delay is 0 inside the agreed window.
+    estimatedArrivalAt?: string;
+    delayMinutes?: number;
 };
 
 export type DeliveryHistory = {
@@ -281,7 +285,10 @@ export function parseDeliveryHistory(
 }
 
 function parseEvent(body: unknown): DeliveryEvent | null {
-    const { type, status, version, occurredAt, attempt } = asRecord(body);
+    const {
+        type, status, version, occurredAt, attempt,
+        estimatedArrivalAt, delayMinutes,
+    } = asRecord(body);
 
     if (
         !isOneOf(DELIVERY_EVENT_TYPES, type) ||
@@ -290,6 +297,15 @@ function parseEvent(body: unknown): DeliveryEvent | null {
         !isInstant(occurredAt)
     ) {
         return null;
+    }
+
+    if (type === "DeliveryResumed") {
+        return isInstant(estimatedArrivalAt) && isNumber(delayMinutes)
+            ? {
+                type, status, version, occurredAt,
+                estimatedArrivalAt, delayMinutes,
+            }
+            : null;
     }
 
     if (type !== "DeliveryAttemptFailed") {
