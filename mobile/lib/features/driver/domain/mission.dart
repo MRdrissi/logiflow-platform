@@ -60,6 +60,9 @@ class Mission {
   /// Kept when the mission is removed.
   final DateTime? acknowledgedAt;
 
+  /// Departure to the pickup, recorded by the system.
+  final DateTime? pickupStartedAt;
+
   /// The handover, or the closure of a failed mission.
   final DateTime? completedAt;
   final DateTime? removedAt;
@@ -81,6 +84,7 @@ class Mission {
       parcel = MissionParcel.fromJson(json['parcel'] as Json),
       assignedAt = parseInstant(json['assignedAt'] as String),
       acknowledgedAt = parseOptionalInstant(json['acknowledgedAt']),
+      pickupStartedAt = parseOptionalInstant(json['pickupStartedAt']),
       completedAt = parseOptionalInstant(json['completedAt']),
       removedAt = parseOptionalInstant(json['removedAt']) {
     if (isRemoved != (removedAt != null) ||

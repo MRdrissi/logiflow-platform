@@ -40,6 +40,7 @@ class FakeOidcService implements OidcService {
   List<String> _roles;
   String? _token;
   int _renewals = 0;
+  bool offline = false;
 
   String _encodeSegment(Object value) {
     return base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
@@ -97,6 +98,8 @@ class FakeOidcService implements OidcService {
 
   @override
   Future<void> refresh() async {
+    if (offline) throw http.ClientException('Failed to fetch');
+
     if (endedSession) {
       final error = StateError('Session ended');
 
@@ -114,6 +117,20 @@ class FakeOidcService implements OidcService {
 
     _renewals++;
     _token = _createToken();
+  }
+
+  /// The token expires and its automatic renewal fails.
+  void expireOffline() {
+    offline = true;
+    _token = null;
+    _eventController.add(
+      OidcTokenRefreshFailedEvent.now(
+        error: http.ClientException('Failed to fetch'),
+        source: OidcTokenRefreshSource.autoExpiry,
+        kind: OidcTokenRefreshFailureKind.transient,
+        willRetry: false,
+      ),
+    );
   }
 
   void emitRoles(List<String> roles) {
@@ -184,8 +201,9 @@ Future<void> startApp(
   FakeOidcService service, {
   MockClientHandler? gateway,
   MockClientHandler? dashboardGateway,
+  SimulatedDriverGateway? driverGateway,
 }) async {
-  final driver = SimulatedDriverGateway();
+  final driver = driverGateway ?? SimulatedDriverGateway();
   await tester.pumpWidget(
     LogiFlowApp(
       createService: () => service,
@@ -819,6 +837,29 @@ void main() {
     expect(calls, 2);
     expect(find.text('Your account'), findsOneWidget);
     expect(find.text('client1'), findsOneWidget);
+  });
+
+  testWidgets('The route outlives the token without network', (tester) async {
+    final service = FakeOidcService(restoreSession: true, roles: ['DRIVER']);
+    final gateway = SimulatedDriverGateway();
+    await startApp(tester, service, driverGateway: gateway);
+    await tester.tap(find.text('Route'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 of 2 stops completed'), findsOneWidget);
+
+    service.expireOffline();
+    gateway.intercept = (_) => throw http.ClientException('refused');
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text("You're offline"), findsOneWidget);
+    expect(find.text('0 of 2 stops completed'), findsOneWidget);
+
+    service.offline = false;
+    gateway.intercept = null;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text("You're offline"), findsNothing);
+    expect(find.text('View stop'), findsOneWidget);
   });
 
   testWidgets('Returns to login when the session has ended', (tester) async {

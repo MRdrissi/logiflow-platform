@@ -58,7 +58,7 @@ Only the `DRIVER` role opens this space.
 | `acknowledge` | `POST /api/drivers/me/missions/{id}/acknowledge` |
 | `currentRoute`, `route` | `GET /api/drivers/me/route`, `/routes/{reference}` |
 
-The route methods are ready for DRV-03. No screen uses them yet.
+The route methods are used by [DRV-03](../epic-04/us-04-06-flutter-delivery-execution.md).
 
 Main files in `mobile/lib/features/driver/`:
 
@@ -132,7 +132,6 @@ The acknowledgement and the cancellation cannot be undone.
 
 | SFD Driver | Current behavior | Reason |
 |---|---|---|
-| `View route` opens DRV-03 | Opens the Route tab, which is a placeholder | DRV-03 belongs to EPIC-04 |
 | `Report an incident` opens DRV-06 | Visible but disabled | DRV-06 belongs to EPIC-04 |
 | Notification bell | Not displayed | Push notifications belong to EPIC-06 |
 

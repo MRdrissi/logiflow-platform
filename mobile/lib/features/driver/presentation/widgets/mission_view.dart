@@ -197,7 +197,9 @@ class _Notice extends StatelessWidget {
       MissionStatus.acknowledged => (
         LucideIcons.check,
         'Acknowledged ${momentLabel(mission.acknowledgedAt!)}',
-        'Pickup has not started.',
+        mission.pickupStartedAt == null
+            ? 'Pickup has not started.'
+            : 'This delivery is in progress.',
         AppTheme.success,
         AppTheme.successContainer,
       ),
@@ -306,6 +308,7 @@ class _MissionCard extends StatelessWidget {
                   switch (mission.status) {
                     MissionStatus.completed => 'Delivered',
                     MissionStatus.failed => 'Failed',
+                    _ when mission.pickupStartedAt != null => 'In progress',
                     _ => 'Scheduled',
                   },
                   color: colors.onPrimaryContainer,

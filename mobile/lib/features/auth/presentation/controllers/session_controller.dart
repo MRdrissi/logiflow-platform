@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:oidc/oidc.dart';
 
+import '../../../../core/network/api_client.dart';
 import '../../data/services/oidc_service.dart';
 import '../../domain/authorization/role_guard.dart';
 
@@ -26,6 +27,7 @@ class SessionController extends ChangeNotifier {
 
   String _message = 'Restoring your session...';
   String? _previousAccessToken;
+  Future<String?>? _renewal;
 
   int _refreshCount = 0;
 
@@ -41,7 +43,11 @@ class SessionController extends ChangeNotifier {
   String? get accessToken =>
       _status == SessionStatus.signedIn ? _service?.accessToken : null;
 
-  MobileRole get role => RoleGuard.resolve(accessToken);
+  /// Without network, the token can expire while the session stays open: the
+  /// role comes from the last one. The server still checks every request.
+  MobileRole get role => RoleGuard.resolve(
+    _status == SessionStatus.signedIn ? _previousAccessToken : null,
+  );
 
   Future<void> initialize() => _run(
     action: () async {
@@ -98,19 +104,38 @@ class SessionController extends ChangeNotifier {
 
   /// Renews the access token without leaving the current screen.
   ///
-  /// Returns null when renewal fails. An ended Keycloak session is
+  /// Returns null when renewal is refused. An ended Keycloak session is
   /// handled by [_onEvent], which returns the user to the login screen.
+  /// Throws a network failure when Keycloak cannot be reached.
   Future<String?> renewAccessToken() async {
     if (_busy || _disposed || _status != SessionStatus.signedIn) return null;
 
+    // Several requests can find the same expired token.
+    final renewal = _renewal ??= _renew();
+    try {
+      return await renewal;
+    } finally {
+      _renewal = null;
+    }
+  }
+
+  Future<String?> _renew() async {
     try {
       await _service!.refresh();
 
       return accessToken;
-    } catch (_) {
-      return null;
+    } catch (error) {
+      if (_isRefused(error)) return null;
+      throw const ApiException(ApiFailure.network);
     }
   }
+
+  static bool _isRefused(Object error) =>
+      switch (OidcOfflineAuthErrorHandler.categorizeError(error)) {
+        OfflineAuthErrorType.authenticationError ||
+        OfflineAuthErrorType.clientError => true,
+        _ => false,
+      };
 
   Future<void> signOut() => _run(
     action: () => _service!.signOut(),
@@ -131,6 +156,9 @@ class SessionController extends ChangeNotifier {
       _previousAccessToken = token;
       _status = SessionStatus.signedIn;
       _showLogin = false;
+    } else if (service?.currentUser != null && _previousAccessToken != null) {
+      // Expired without network: the next request renews it.
+      _status = SessionStatus.signedIn;
     } else if (service?.currentUser != null) {
       _setFailure('Your session requires renewal.', refresh);
     } else {
@@ -143,26 +171,15 @@ class SessionController extends ChangeNotifier {
   void _onEvent(OidcEvent event) {
     if (_disposed) return;
 
-    if (event is OidcTokenRefreshFailedEvent) {
-      if (event.kind == OidcTokenRefreshFailureKind.terminal) {
-        _terminalFailure = true;
+    // A temporary failure keeps the screen open: what was already loaded stays
+    // readable, and the next request tries again.
+    if (event is OidcTokenRefreshFailedEvent &&
+        event.kind == OidcTokenRefreshFailureKind.terminal) {
+      _terminalFailure = true;
 
-        if (!_busy) {
-          unawaited(_expireSession());
-        }
-      } else if (!_busy) {
-        _setFailure('Unable to renew your session.', refresh);
-        notifyListeners();
+      if (!_busy) {
+        unawaited(_expireSession());
       }
-    }
-
-    if (event is OidcTokenExpiredEvent &&
-        !_busy &&
-        !_terminalFailure &&
-        _service?.isAuthenticated != true &&
-        currentUser != null) {
-      _setFailure('Your session requires renewal.', refresh);
-      notifyListeners();
     }
   }
 

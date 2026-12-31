@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../deliveries/domain/delivery_draft.dart';
 import '../data/driver_repository.dart';
+import '../domain/driver_route.dart';
 
 const _months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
@@ -37,6 +38,12 @@ String addressLabel(DeliveryAddress address) => [
 
 String categoryLabel(ParcelCategory category) =>
     '${category.name[0].toUpperCase()}${category.name.substring(1)}';
+
+String stopLabel(StopType type) => switch (type) {
+  StopType.pickup => 'Pickup',
+  StopType.dropOff => 'Drop-off',
+  StopType.parcelReturn => 'Return to sender',
+};
 
 String numberLabel(double value) =>
     value.toString().replaceFirst(RegExp(r'\.0$'), '');

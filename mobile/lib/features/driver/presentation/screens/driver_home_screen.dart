@@ -5,10 +5,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/widgets/account_panel.dart';
 import '../../data/driver_repository.dart';
+import '../../domain/driver_route.dart';
 import '../../domain/mission.dart';
 import '../driver_home_controller.dart';
+import '../driver_labels.dart';
+import '../route_controller.dart';
 import '../widgets/driver_dashboard.dart';
 import '../widgets/mission_view.dart';
+import '../widgets/route_view.dart';
 
 /// Driver space: Home, Route and History. The avatar opens the account.
 class DriverHomeScreen extends StatefulWidget {
@@ -34,6 +38,9 @@ class DriverHomeScreen extends StatefulWidget {
 class _DriverHomeScreenState extends State<DriverHomeScreen> {
   late final AppLifecycleListener _lifecycle;
   late DriverHomeController _home;
+
+  /// Kept with the screen: the last synchronized route survives a tab change.
+  late RouteController _route;
   int _selectedIndex = 0;
 
   /// The account and the opened mission stay inside this screen: the bar
@@ -51,7 +58,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   void _startHome() {
     _home = DriverHomeController(widget.repository);
+    _route = RouteController(widget.repository);
     unawaited(_home.refresh());
+    // Loaded at once, to be readable if the network is lost before the tab opens.
+    unawaited(_route.refresh());
   }
 
   @override
@@ -59,6 +69,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository != widget.repository) {
       _home.dispose();
+      _route.dispose();
       _startHome();
     }
   }
@@ -67,22 +78,57 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   void dispose() {
     _lifecycle.dispose();
     _home.dispose();
+    _route.dispose();
     super.dispose();
   }
 
-  void _selectTab(int index) {
-    if (_selectedIndex == index && !_showAccount && _mission == null) return;
+  /// The Route tab shows the current route, or the one of a mission.
+  void _selectTab(int index, {String? route}) {
+    if (_selectedIndex == index &&
+        !_showAccount &&
+        _mission == null &&
+        (index != 1 || _route.reference == route)) {
+      return;
+    }
     setState(() {
       _selectedIndex = index;
       _showAccount = false;
       _mission = null;
     });
     if (index == 0) unawaited(_home.refresh());
+    if (index == 1) unawaited(_route.open(route));
+  }
+
+  /// Until DRV-04 and DRV-05, a stop opens the details of its mission.
+  Future<void> _viewStop(RouteStop stop) async {
+    final repository = widget.repository;
+    Mission? mission;
+    DriverFailure? failure;
+    try {
+      mission = await repository.mission(stop.deliveryId);
+    } on DriverException catch (error) {
+      failure = error.failure;
+    }
+    // The driver may have left the route in the meantime.
+    if (!mounted ||
+        repository != widget.repository ||
+        _selectedIndex != 1 ||
+        _showAccount) {
+      return;
+    }
+    if (failure != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(driverFailureMessage(failure))));
+      return;
+    }
+    setState(() => _mission = mission);
   }
 
   /// Closes the account first, then the mission.
   void _back() {
-    if (!_showAccount || _mission == null) return _selectTab(_selectedIndex);
+    if (!_showAccount || _mission == null) {
+      return _selectTab(_selectedIndex, route: _route.reference);
+    }
     setState(() => _showAccount = false);
   }
 
@@ -103,7 +149,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         repository: widget.repository,
         mission: mission,
         depotName: _home.driver?.depot.name,
-        onViewRoute: () => _selectTab(1),
+        onViewRoute: () => _selectTab(1, route: mission.routeReference),
         onChanged: (latest) => _mission = latest,
       );
     }
@@ -112,12 +158,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         controller: _home,
         onOpenMission: (mission) => setState(() => _mission = mission),
       ),
-      // DRV-03 and DRV-08 belong to EPIC-04.
-      1 => const _ComingSoon(
-        title: 'My route',
-        icon: LucideIcons.route,
-        message: 'Your route is not available in the application yet.',
-      ),
+      1 => RouteView(controller: _route, onViewStop: _viewStop),
+      // DRV-08 belongs to US-04-07.
       _ => const _ComingSoon(
         title: 'History',
         icon: LucideIcons.history,
