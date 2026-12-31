@@ -29,11 +29,15 @@ const AVAILABILITIES = ["OFFLINE", "AVAILABLE", "BUSY"] as const;
 
 const VEHICLE_TYPES = ["CAR"] as const;
 
+const ACTIVITY_STATUSES = ["IN_PROGRESS", "INTERRUPTED"] as const;
+
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
 export type Availability = (typeof AVAILABILITIES)[number];
 
 export type VehicleType = (typeof VEHICLE_TYPES)[number];
+
+export type ActivityStatus = (typeof ACTIVITY_STATUSES)[number];
 
 export type Depot = {
     code: string;
@@ -58,10 +62,17 @@ export type DriverLoad = {
     volumeM3: number;
 };
 
-/**
- * Instants are ISO 8601 UTC strings.
- * The activity is not read until US-03-04 defines its format.
- */
+/** The started route. */
+export type DriverActivity = {
+    status: ActivityStatus;
+    routeReference: string;
+    completedStops: number;
+    totalStops: number;
+    /** Null when the route is interrupted or has no stop left. */
+    nextArrivalAt: string | null;
+};
+
+/** Instants are ISO 8601 UTC strings. */
 export type Driver = {
     id: string;
     firstName: string;
@@ -73,6 +84,8 @@ export type Driver = {
     accountStatus: AccountStatus;
     availability: Availability;
     shiftStartedAt: string | null;
+    /** Null when no route is started. */
+    activity: DriverActivity | null;
     load: DriverLoad;
     version: number;
     createdAt: string;
@@ -172,6 +185,10 @@ export function parseDriver(body: unknown): Driver | null {
     const vehicle = parseVehicle(driver.vehicle);
     const load = parseLoad(driver.load);
 
+    const activity = driver.activity === null
+        ? null
+        : parseActivity(driver.activity);
+
     if (
         !isString(id) ||
         !isString(firstName) ||
@@ -181,6 +198,8 @@ export function parseDriver(body: unknown): Driver | null {
         !depot ||
         !vehicle ||
         !load ||
+        // Malformed, not absent.
+        (driver.activity !== null && !activity) ||
         !isOneOf(ACCOUNT_STATUSES, accountStatus) ||
         !isOneOf(AVAILABILITIES, availability) ||
         !(shiftStartedAt === null || isInstant(shiftStartedAt)) ||
@@ -196,7 +215,7 @@ export function parseDriver(body: unknown): Driver | null {
     return {
         id, firstName, lastName, email, phoneNumber,
         depot, vehicle, accountStatus, availability,
-        shiftStartedAt, load, version, createdAt, updatedAt,
+        shiftStartedAt, activity, load, version, createdAt, updatedAt,
     };
 }
 
@@ -244,6 +263,28 @@ function parseVehicle(body: unknown): Vehicle | null {
     return {
         type, brand, model, registrationNumber,
         maxWeightKg, maxVolumeM3,
+    };
+}
+
+function parseActivity(body: unknown): DriverActivity | null {
+    const {
+        status, routeReference, completedStops, totalStops,
+        nextArrivalAt,
+    } = asRecord(body);
+
+    if (
+        !isOneOf(ACTIVITY_STATUSES, status) ||
+        !isString(routeReference) ||
+        !isNumber(completedStops) ||
+        !isNumber(totalStops) ||
+        !(nextArrivalAt === null || isInstant(nextArrivalAt))
+    ) {
+        return null;
+    }
+
+    return {
+        status, routeReference, completedStops, totalStops,
+        nextArrivalAt,
     };
 }
 

@@ -3,6 +3,7 @@ package com.logiflow.driver.dto;
 import com.logiflow.driver.domain.model.Depot;
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.Vehicle;
+import com.logiflow.driver.domain.model.activity.CurrentWork;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
 import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
@@ -23,7 +24,7 @@ public record DriverView(
         AccountStatus accountStatus,
         Availability availability,
         Instant shiftStartedAt,
-        Object activity,
+        CurrentWork.Activity activity,
         LoadView load,
         int version,
         Instant createdAt,
@@ -39,11 +40,12 @@ public record DriverView(
     public record LoadView(int parcelCount, BigDecimal weightKg, BigDecimal volumeM3) {
     }
 
-    // Activity and load stay empty until US-03-04 assigns deliveries.
-    private static final LoadView NO_LOAD =
-            new LoadView(0, BigDecimal.ZERO, BigDecimal.ZERO);
-
+    // Without the current work: only the administrator reads it here.
     public static DriverView from(Driver driver) {
+        return from(driver, CurrentWork.NONE);
+    }
+
+    public static DriverView from(Driver driver, CurrentWork work) {
 
         Vehicle vehicle = driver.vehicle();
 
@@ -60,8 +62,9 @@ public record DriverView(
                 driver.accountStatus(),
                 driver.availability(),
                 driver.shiftStartedAt(),
-                null,
-                NO_LOAD,
+                work.activity(),
+                new LoadView(work.load().parcelCount(),
+                        work.load().weightKg(), work.load().volumeM3()),
                 driver.version(),
                 driver.createdAt(),
                 driver.updatedAt());

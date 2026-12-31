@@ -2,6 +2,9 @@ package com.logiflow.driver.integration.route;
 
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.Vehicle;
+import com.logiflow.driver.domain.model.activity.CurrentWork;
+import com.logiflow.driver.domain.model.activity.CurrentWork.Activity;
+import com.logiflow.driver.domain.model.activity.CurrentWork.ActivityStatus;
 import com.logiflow.driver.domain.model.enums.VehicleType;
 import com.logiflow.driver.domain.model.mission.MissionStatus;
 import com.logiflow.driver.domain.model.route.Route;
@@ -9,6 +12,7 @@ import com.logiflow.driver.domain.model.route.RouteStop;
 import com.logiflow.driver.domain.model.route.StopType;
 import com.logiflow.driver.domain.repository.DepotStore;
 import com.logiflow.driver.domain.repository.DriverStore;
+import com.logiflow.driver.domain.repository.route.CurrentWorkStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
 import com.logiflow.driver.support.MissionRows;
 
@@ -25,6 +29,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.logiflow.driver.DriverFixtures.MISSION;
@@ -43,6 +48,9 @@ class RouteIT {
 
     @Autowired
     private RouteStore routes;
+
+    @Autowired
+    private CurrentWorkStore works;
 
     @Autowired
     private DepotStore depots;
@@ -138,6 +146,59 @@ class RouteIT {
 
         assertTrue(routes.findCurrent(driver, TODAY).isEmpty());
         assertEquals(List.of(), routes.find(driver, reference).orElseThrow().stops());
+    }
+
+    @Test
+    void shouldShowOnlyAStartedRouteInTheActivity() {
+
+        UUID other = UUID.randomUUID();
+        String reference = insertRoute("A", TODAY, UUID.randomUUID(), false);
+        insertRoute("B", TODAY.plusDays(1), UUID.randomUUID(), false);
+
+        // Planned only: the driver has not left yet.
+        assertEquals(Map.of(driver, CurrentWork.NONE, other, CurrentWork.NONE),
+                works.find(List.of(driver, other), TODAY));
+
+        // On the way to the first pickup.
+        becomeBusy();
+        assertEquals(new Activity(ActivityStatus.IN_PROGRESS, reference, 0, 2, NOW),
+                work().activity());
+        assertEquals(0, work().load().parcelCount());
+
+        complete(reference, 1);
+        assertEquals(new Activity(ActivityStatus.IN_PROGRESS, reference, 1, 2, null),
+                work().activity());
+        assertEquals(1, work().load().parcelCount());
+        assertEquals(0, new BigDecimal("0.5").compareTo(work().load().weightKg()));
+        assertEquals(0, new BigDecimal("0.001536").compareTo(work().load().volumeM3()));
+    }
+
+    @Test
+    void shouldKeepAParcelThatCouldNotBeDelivered() {
+
+        String reference = insertRoute("A", TODAY, UUID.randomUUID(), true);
+        becomeBusy();
+
+        // No other attempt is planned: the drop-off leaves the route.
+        jdbcTemplate.update("DELETE FROM ROUTE_STOPS WHERE ROUTE_REFERENCE = ? AND STOP_RANK = 2",
+                reference);
+        jdbcTemplate.update("""
+                UPDATE MISSIONS SET ROUTE_REFERENCE = ?, FAILED_ATTEMPTS = 2
+                WHERE DRIVER_ID = ?
+                """, reference, driver.toString());
+
+        assertEquals(new Activity(ActivityStatus.IN_PROGRESS, reference, 1, 1, null),
+                work().activity());
+        assertEquals(1, work().load().parcelCount());
+    }
+
+    private CurrentWork work() {
+        return works.find(List.of(driver), TODAY).get(driver);
+    }
+
+    private void becomeBusy() {
+        jdbcTemplate.update("UPDATE DRIVERS SET AVAILABILITY = 'BUSY', "
+                + "SHIFT_STARTED_AT = SYSTIMESTAMP WHERE DRIVER_ID = ?", driver.toString());
     }
 
     private String current() {

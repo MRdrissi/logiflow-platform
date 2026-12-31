@@ -13,12 +13,17 @@ import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.driver.RegistrationNumberAlreadyUsedException;
 import com.logiflow.driver.domain.exception.update.DriverBusyException;
 import com.logiflow.driver.domain.exception.update.DriverVersionConflictException;
+import com.logiflow.driver.domain.model.activity.CurrentWork;
+import com.logiflow.driver.domain.model.activity.CurrentWork.Activity;
+import com.logiflow.driver.domain.model.activity.CurrentWork.ActivityStatus;
+import com.logiflow.driver.domain.model.activity.CurrentWork.Load;
 import com.logiflow.driver.domain.model.enums.AccountStatus;
 import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
 import com.logiflow.driver.domain.repository.DepotStore;
 import com.logiflow.driver.domain.repository.DriverFilter;
 import com.logiflow.driver.dto.DriverPage;
+import com.logiflow.driver.dto.DriverView;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -33,7 +38,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.stream.Stream;
@@ -148,7 +155,7 @@ class DriverControllerTest {
         var filter = new DriverFilter(1, 5, "41235",
                 AccountStatus.SENT, Availability.OFFLINE, VehicleType.CAR);
         when(queries.list(filter)).thenReturn(
-                DriverPage.of(List.of(driver(AccountStatus.SENT)), filter, 6));
+                DriverPage.of(List.of(DriverView.from(driver(AccountStatus.SENT))), filter, 6));
 
         mvc.perform(get("/api/drivers?page=1&size=5&search= 41235 &accountStatus=SENT"
                         + "&availability=OFFLINE&vehicleType=CAR"))
@@ -176,12 +183,24 @@ class DriverControllerTest {
 
     @Test
     void showsADriver() throws Exception {
-        when(queries.detail(DRIVER_ID)).thenReturn(driver(AccountStatus.ACTIVE));
+        when(queries.detail(DRIVER_ID)).thenReturn(DriverView.from(
+                driver(AccountStatus.ACTIVE),
+                new CurrentWork(
+                        new Activity(ActivityStatus.IN_PROGRESS, "RT-038", 2, 4,
+                                Instant.parse("2027-01-11T10:58:00Z")),
+                        new Load(2, new BigDecimal("6.5"), new BigDecimal("0.02")))));
 
         mvc.perform(get("/api/drivers/" + DRIVER_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(15))
-                .andExpect(jsonPath("$.activity").isEmpty());
+                .andExpect(jsonPath("$.activity.length()").value(5))
+                .andExpect(jsonPath("$.activity.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.activity.routeReference").value("RT-038"))
+                .andExpect(jsonPath("$.activity.completedStops").value(2))
+                .andExpect(jsonPath("$.activity.totalStops").value(4))
+                .andExpect(jsonPath("$.activity.nextArrivalAt").value("2027-01-11T10:58:00Z"))
+                .andExpect(jsonPath("$.load.parcelCount").value(2))
+                .andExpect(jsonPath("$.load.weightKg").value(6.5));
     }
 
     @Test

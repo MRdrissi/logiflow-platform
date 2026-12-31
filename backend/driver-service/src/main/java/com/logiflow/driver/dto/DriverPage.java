@@ -1,6 +1,5 @@
 package com.logiflow.driver.dto;
 
-import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.repository.DriverFilter;
 
 import java.util.List;
@@ -14,9 +13,9 @@ public record DriverPage(
         long totalPages
 ) {
 
-    public static DriverPage of(List<Driver> drivers, DriverFilter filter, long total) {
+    public static DriverPage of(List<DriverView> drivers, DriverFilter filter, long total) {
         return new DriverPage(
-                drivers.stream().map(DriverView::from).toList(),
+                drivers,
                 filter.page(),
                 filter.size(),
                 total,

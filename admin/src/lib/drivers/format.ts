@@ -2,6 +2,7 @@ import type {
     AccountStatus,
     Availability,
     Driver,
+    DriverActivity,
     Vehicle,
     VehicleType,
 } from "@/lib/api/drivers";
@@ -53,6 +54,28 @@ export function vehicleTypeLabel(type: VehicleType): string {
 
 export function parcelCountLabel(count: number): string {
     return `${count} ${count === 1 ? "parcel" : "parcels"}`;
+}
+
+/** Short text for the table. */
+export function activityLabel(
+    activity: DriverActivity | null
+): string {
+    if (!activity) {
+        return "No activity";
+    }
+
+    return activity.status === "INTERRUPTED"
+        ? "Interrupted"
+        : activity.routeReference;
+}
+
+export function progressLabel(
+    { completedStops, totalStops }: Pick<
+        DriverActivity, "completedStops" | "totalStops"
+    >
+): string {
+    return `${completedStops} of ${totalStops} ` +
+        (totalStops === 1 ? "stop" : "stops");
 }
 
 export function shiftLabel(shiftStartedAt: string | null): string {

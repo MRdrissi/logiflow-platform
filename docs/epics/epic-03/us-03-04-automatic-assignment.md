@@ -140,7 +140,7 @@ The CI has no Oracle database: AssignmentIT, AssignmentConcurrencyIT and Deliver
 
 ## Remaining scope
 
-The Driver body still returns an empty activity and load. The load on board stays at zero until EPIC-04 records the pickups.
+Since EPIC-04, the Driver body read by an administrator returns the started route and the load on board.
 
 An unassigned delivery is shown at once and tried until its pickup window closes. It is never closed automatically: this answers the open question of SDA-151 until the team decides otherwise.
 

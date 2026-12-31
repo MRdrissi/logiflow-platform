@@ -14,6 +14,7 @@ import {
 import type { Driver } from "@/lib/api/drivers";
 
 import {
+    activityLabel,
     driverName,
     vehicleName,
 } from "@/lib/drivers/format";
@@ -53,20 +54,23 @@ export function DriverTable({
                                   max-lg:hidden">
                     <tr className="*:px-3 *:py-3 *:font-semibold
                                    xl:*:px-4">
-                        <th scope="col" className="w-[20%]">
+                        <th scope="col" className="w-[17%]">
                             Driver
                         </th>
-                        <th scope="col" className="w-[16%]">
+                        <th scope="col" className="w-[13%]">
                             Phone
                         </th>
                         <th scope="col">Vehicle</th>
-                        <th scope="col" className="w-[14%]">
+                        <th scope="col" className="w-[11%]">
+                            Activity
+                        </th>
+                        <th scope="col" className="w-[12%]">
                             Availability
                         </th>
-                        <th scope="col" className="w-[8%]">
+                        <th scope="col" className="w-[7%]">
                             Load
                         </th>
-                        <th scope="col" className="w-[14%]">
+                        <th scope="col" className="w-[12%]">
                             Account
                         </th>
                         <th scope="col" className="w-[10%]">
@@ -116,6 +120,10 @@ function DriverRow({
 
             <TableCell label="Vehicle">
                 {vehicleName(driver.vehicle)}
+            </TableCell>
+
+            <TableCell label="Activity">
+                {activityLabel(driver.activity)}
             </TableCell>
 
             <TableCell label="Availability">

@@ -43,6 +43,7 @@ const offline = {
     accountStatus: "SENT",
     availability: "OFFLINE",
     shiftStartedAt: null,
+    activity: null,
     load: { parcelCount: 0, weightKg: 0, volumeM3: 0 },
     version: 1,
     createdAt: "2027-01-10T12:00:00Z",
@@ -54,6 +55,13 @@ const busy = {
     accountStatus: "ACTIVE",
     availability: "BUSY",
     shiftStartedAt: "2027-01-10T13:00:00Z",
+    activity: {
+        status: "IN_PROGRESS",
+        routeReference: "RT-038",
+        completedStops: 2,
+        totalStops: 4,
+        nextArrivalAt: "2027-01-10T14:58:00Z",
+    },
     load: { parcelCount: 2, weightKg: 12.5, volumeM3: 0.4 },
     version: 3,
 };
@@ -122,13 +130,21 @@ test("parses offline and busy drivers", () => {
     assert.deepEqual(parseDriver(busy), busy);
 });
 
-test("ignores the activity and unexpected fields", () => {
-    for (const activity of [null, { stops: 3 }]) {
-        assert.deepEqual(
-            parseDriver({ ...busy, activity, extra: "value" }),
-            busy
-        );
-    }
+test("ignores unexpected fields", () => {
+    assert.deepEqual(parseDriver({ ...busy, extra: "value" }), busy);
+});
+
+test("parses the route interrupted by a breakdown", () => {
+    const interrupted = {
+        ...offline,
+        activity: {
+            ...busy.activity,
+            status: "INTERRUPTED",
+            nextArrivalAt: null,
+        },
+    };
+
+    assert.deepEqual(parseDriver(interrupted), interrupted);
 });
 
 test("rejects incomplete or malformed drivers", () => {
@@ -150,6 +166,11 @@ test("rejects incomplete or malformed drivers", () => {
         { ...offline, vehicle: { ...vehicle, type: "TRUCK" } },
         { ...offline, vehicle: { ...vehicle, maxWeightKg: "500" } },
         { ...offline, load: { ...load, volumeM3: undefined } },
+        { ...offline, activity: undefined },
+        { ...busy, activity: {} },
+        { ...busy, activity: { ...busy.activity, status: "PAUSED" } },
+        { ...busy, activity: { ...busy.activity, totalStops: "4" } },
+        { ...busy, activity: { ...busy.activity, nextArrivalAt: "soon" } },
         { ...offline, shiftStartedAt: undefined },
         { ...offline, shiftStartedAt: busy.shiftStartedAt },
         { ...busy, shiftStartedAt: null },

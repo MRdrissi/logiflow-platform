@@ -20,7 +20,8 @@ Everything is on `/dashboard/drivers`.
 | Table | Sorted by last name, 6, 12 or 18 rows |
 | `Add` | Creation form; the driver receives an invitation by email |
 | Pencil, `Edit driver` | Same form with the current values |
-| Eye | Side panel: contact, depot, vehicle, capacity, load and shift |
+| Activity | Route in progress, `Interrupted` after a breakdown, or `No activity` |
+| Eye | Side panel: contact, depot, vehicle, capacity, current route, load and shift |
 | `Resend invitation` | In the panel, until the driver first opens the application |
 
 The URL holds the criteria. `driver` opens the details and `edit` opens
@@ -80,14 +81,14 @@ the Driver Service then check the role.
 
 ### Unit tests
 
-From `admin/`, `npm test` runs 125 tests. Those of the drivers:
+From `admin/`, `npm test` runs 127 tests. Those of the drivers:
 
 | File in `admin/tests/` | Scope | Tests |
 |---|---|---:|
 | `driver-form.test.mjs` | Form checks, changes and refusals | 12 |
-| `drivers.test.mjs` | Request paths and response validation | 10 |
+| `drivers.test.mjs` | Request paths and response validation | 11 |
 | `driver-search-params.test.mjs` | URL criteria, details and form links | 9 |
-| `driver-format.test.mjs` | Labels, load and shift | 4 |
+| `driver-format.test.mjs` | Labels, activity, load and shift | 5 |
 | `driver-notices.test.mjs` | Success and invitation messages | 3 |
 | `mock-drivers.test.mjs` | Mock data follows the contract | 3 |
 
@@ -108,6 +109,7 @@ application. It runs locally, not in the CI.
 | Filled form, `Save changes` disabled | Real | PASS | [04](../../screenshots/epic-03/us-03-07/04-edit-driver.png) |
 | Conflict between two administrators | Real | PASS | [05](../../screenshots/epic-03/us-03-07/05-edit-driver-conflict.png) |
 | Details panel | Real | PASS | [06](../../screenshots/epic-03/us-03-07/06-driver-details.png) |
+| Current route of a driver | Mock | PASS | [08](../../screenshots/epic-03/us-03-07/08-driver-current-route.png) |
 
 The [mock](../epic-02/us-02-05-admin-delivery-management.md#5-local-development-with-mock-data)
 also serves drivers, in read-only mode.
@@ -124,9 +126,8 @@ also serves drivers, in read-only mode.
 
 ## 7. Limitations
 
-- The current route, its progress and the next stop are missing from the
-  table and the details, and the load stays at zero: see the
-  [decision of the EPIC](README.md#answers-to-the-open-questions).
+- The activity and the load were added in EPIC-04. They are those of the
+  last page load: the page does not refresh itself.
 - Performance, incidents and suspension belong to EPIC-08, and
   `Live Operations` to EPIC-05.
 - Components have no automated test: their browser interactions were

@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 
 import {
     accountStatusLabel,
+    activityLabel,
     availabilityLabel,
     awaitsFirstAccess,
     driverName,
     parcelCountLabel,
+    progressLabel,
     shiftLabel,
     vehicleName,
 } from "../src/lib/drivers/format.ts";
@@ -43,6 +45,24 @@ test("describes the load and the shift", () => {
     assert.match(
         shiftLabel("2027-01-10T12:00:00Z"),
         /^On shift since 10 Jan 27, /
+    );
+});
+
+test("describes the activity and the progress of the route", () => {
+    const route = { routeReference: "RT-038" };
+
+    assert.equal(activityLabel(null), "No activity");
+    assert.equal(
+        activityLabel({ ...route, status: "IN_PROGRESS" }),
+        "RT-038"
+    );
+    assert.equal(
+        activityLabel({ ...route, status: "INTERRUPTED" }),
+        "Interrupted"
+    );
+    assert.equal(
+        progressLabel({ completedStops: 2, totalStops: 4 }),
+        "2 of 4 stops"
     );
 });
 

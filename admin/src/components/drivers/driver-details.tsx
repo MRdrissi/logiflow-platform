@@ -1,6 +1,12 @@
 import Link from "next/link";
 
-import { Car, Clock, Package, UserRound } from "lucide-react";
+import {
+    Car,
+    Clock,
+    Package,
+    Route,
+    UserRound,
+} from "lucide-react";
 
 import {
     DriverStatusBadge,
@@ -16,12 +22,14 @@ import {
 
 import { Item, ItemList } from "@/components/ui/item-list";
 
-import type { Driver } from "@/lib/api/drivers";
+import type { Driver, DriverActivity } from "@/lib/api/drivers";
 
 import {
+    activityLabel,
     awaitsFirstAccess,
     driverName,
     parcelCountLabel,
+    progressLabel,
     shiftLabel,
     vehicleName,
     vehicleTypeLabel,
@@ -113,6 +121,8 @@ export function DriverDetails({
                     </ItemList>
                 </CollapsibleSection>
 
+                <RouteSection activity={driver.activity} />
+
                 <CollapsibleSection
                     title="Current load"
                     icon={Package}
@@ -168,5 +178,41 @@ export function DriverDetails({
                 </div>
             </div>
         </>
+    );
+}
+
+function RouteSection({
+  activity,
+}: {
+  activity: DriverActivity | null;
+}) {
+    const label = activityLabel(activity);
+
+    return (
+        <CollapsibleSection
+            title="Current route"
+            icon={Route}
+            summary={activity
+                ? `${label}, ${progressLabel(activity)}`
+                : label}
+        >
+            {activity ? (
+                <ItemList>
+                    <Item label="Route">{activity.routeReference}</Item>
+
+                    <Item label="Progress">
+                        {progressLabel(activity)}
+                    </Item>
+
+                    <Item label="Next arrival" wide>
+                        {activity.nextArrivalAt
+                            ? formatInstant(activity.nextArrivalAt)
+                            : "Not planned"}
+                    </Item>
+                </ItemList>
+            ) : (
+                <p className="text-sm">{label}</p>
+            )}
+        </CollapsibleSection>
     );
 }

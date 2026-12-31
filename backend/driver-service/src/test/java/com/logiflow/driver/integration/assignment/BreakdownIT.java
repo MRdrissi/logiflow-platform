@@ -7,6 +7,7 @@ import com.logiflow.driver.domain.command.ReportIncident;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.model.Driver;
 import com.logiflow.driver.domain.model.Vehicle;
+import com.logiflow.driver.domain.model.activity.CurrentWork;
 import com.logiflow.driver.domain.model.assignment.UnassignedDelivery;
 import com.logiflow.driver.domain.model.enums.Availability;
 import com.logiflow.driver.domain.model.enums.VehicleType;
@@ -114,6 +115,10 @@ class BreakdownIT extends DeliveryScenario {
         // Omar keeps the parcel and Sara has the meeting, then the drop-off, in her route.
         assertEquals(MissionStatus.ACKNOWLEDGED, mission(omar).status());
         assertEquals(1, route(omar).parcelsOnBoard().size());
+        var work = works.find(List.of(omar), MISSION.route().date()).get(omar);
+        assertEquals(new CurrentWork.Activity(CurrentWork.ActivityStatus.INTERRUPTED,
+                route(omar).reference(), 1, 2, null), work.activity());
+        assertEquals(1, work.load().parcelCount());
         var incoming = mission(sara);
         assertEquals(MissionStatus.INCOMING, incoming.status());
         assertTrue(incoming.pickup().address().street().startsWith("Meeting point INC-"));

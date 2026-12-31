@@ -18,11 +18,7 @@ test("mock drivers and depots follow the API contract", () => {
     assert.deepEqual(parseDepots(depots), depots);
 
     for (const driver of drivers) {
-        // The activity is always null until US-03-04 defines it.
-        assert.deepEqual(
-            { ...parseDriver(driver), activity: null },
-            driver
-        );
+        assert.deepEqual(parseDriver(driver), driver);
     }
 });
 
@@ -36,6 +32,10 @@ test("mock drivers cover every status and depot", () => {
     assert.deepEqual(
         values(driver => driver.availability),
         ["AVAILABLE", "BUSY", "OFFLINE"]
+    );
+    assert.deepEqual(
+        values(driver => driver.activity?.status ?? "NONE"),
+        ["INTERRUPTED", "IN_PROGRESS", "NONE"]
     );
     assert.deepEqual(
         values(driver => driver.depot.code),

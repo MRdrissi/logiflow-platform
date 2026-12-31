@@ -84,7 +84,7 @@ public class DriverController {
 
     @GetMapping("/{id}")
     public DriverView detail(@PathVariable String id) {
-        return DriverView.from(queries.detail(uuid(id)));
+        return queries.detail(uuid(id));
     }
 
     // Server-owned fields such as capacities and statuses are refused.
