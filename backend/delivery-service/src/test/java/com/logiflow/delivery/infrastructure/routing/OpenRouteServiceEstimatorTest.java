@@ -135,7 +135,7 @@ class OpenRouteServiceEstimatorTest {
 
         try {
             assertThrows(RoutingServiceUnavailableException.class, () ->
-                    estimator("test-key").estimate(RABAT, SALE));
+                    estimator("test-key", Duration.ofSeconds(1)).estimate(RABAT, SALE));
         } finally {
             release.countDown();
         }
@@ -148,10 +148,15 @@ class OpenRouteServiceEstimatorTest {
         assertTrue(requests.isEmpty());
     }
 
+    // Long enough for a machine that builds every image at the same time.
     private OpenRouteServiceEstimator estimator(String key) {
+        return estimator(key, Duration.ofSeconds(10));
+    }
+
+    private OpenRouteServiceEstimator estimator(String key, Duration timeout) {
         return new OpenRouteServiceEstimator(
                 "http://127.0.0.1:" + server.getAddress().getPort(),
-                key, Duration.ofSeconds(1), Duration.ofSeconds(1));
+                key, timeout, timeout);
     }
 
     private void reply(HttpExchange exchange, Reply reply) throws IOException {
