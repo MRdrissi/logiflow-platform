@@ -23,6 +23,29 @@ enum DeliveryStatus {
 
   /// CLI-07. The departure to the pickup ends the right to cancel.
   bool get isCancellable => this == requested || this == scheduled;
+
+  /// CLI-05. The driver can be followed from the departure to the handover.
+  bool get isTrackable => this == pickingUp || this == inTransit;
+}
+
+/// The latest problem of a delivery in progress. Its status does not change.
+enum DeliveryAlert {
+  interrupted('INTERRUPTED'),
+  absence('ABSENCE'),
+  delayed('DELAYED'),
+  returning('RETURN');
+
+  const DeliveryAlert(this.code);
+  final String code;
+}
+
+/// What the server lets the client do now.
+enum DeliveryAction {
+  cancel('CANCEL'),
+  contactDriver('CONTACT_DRIVER');
+
+  const DeliveryAction(this.code);
+  final String code;
 }
 
 enum CancellationReason {
@@ -65,6 +88,16 @@ DeliveryStatus _status(String value) => DeliveryStatus.values.firstWhere(
   (status) => status.code == value,
   orElse: () => throw const FormatException('Invalid delivery status'),
 );
+
+/// An unknown alert or action is ignored: the delivery stays readable.
+DeliveryAlert? _alert(String? value) =>
+    DeliveryAlert.values.where((alert) => alert.code == value).firstOrNull;
+
+Set<DeliveryAction>? _actions(List<dynamic>? codes) => codes == null
+    ? null
+    : Set.unmodifiable(
+        DeliveryAction.values.where((action) => codes.contains(action.code)),
+      );
 
 DateTime? _instant(String? value) => value == null ? null : parseInstant(value);
 
@@ -131,10 +164,22 @@ class Delivery {
   final MadPrice? price;
   final CancellationDetails? cancellation;
   final AssignedDriver? driver;
+  final DeliveryAlert? alert;
+
+  /// Null when the server does not send them: the status then decides.
+  final Set<DeliveryAction>? allowedActions;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
-  bool get canCancel => status.isCancellable && (version ?? 0) > 0;
+  bool get canCancel =>
+      _allows(DeliveryAction.cancel, status.isCancellable) &&
+      (version ?? 0) > 0;
+
+  bool get canContactDriver =>
+      driver != null && _allows(DeliveryAction.contactDriver, status.hasDriver);
+
+  bool _allows(DeliveryAction action, bool byStatus) =>
+      allowedActions?.contains(action) ?? byStatus;
 
   Delivery.fromJson(Json json)
     : id = requireId(json['id'] as String),
@@ -172,6 +217,8 @@ class Delivery {
         AssignedDriver.fromJson,
         requiredFields: const ['name', 'phoneNumber', 'vehicle'],
       ),
+      alert = _alert(json['alert'] as String?),
+      allowedActions = _actions(json['allowedActions'] as List?),
       createdAt = _instant(json['createdAt'] as String?),
       updatedAt = _instant(json['updatedAt'] as String?);
 }
@@ -214,6 +261,10 @@ class DeliveryEvent {
   final String? operation;
   final int? attempt;
 
+  /// For a resumed delivery: the new forecast and its delay after the window.
+  final DateTime? estimatedArrivalAt;
+  final int? delayMinutes;
+
   DeliveryEvent.fromJson(Json json)
     : type = json['type'] as String,
       status = json['status'] == null
@@ -222,7 +273,9 @@ class DeliveryEvent {
       version = json['version'] as int?,
       occurredAt = _instant(json['occurredAt'] as String?),
       operation = json['operation'] as String?,
-      attempt = json['attempt'] as int?;
+      attempt = json['attempt'] as int?,
+      estimatedArrivalAt = _instant(json['estimatedArrivalAt'] as String?),
+      delayMinutes = json['delayMinutes'] as int?;
 }
 
 class DeliveryHistory {

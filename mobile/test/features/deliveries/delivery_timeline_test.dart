@@ -84,6 +84,46 @@ void main() {
     );
   });
 
+  for (final (name, fields, description) in [
+    (
+      'a late arrival',
+      {'estimatedArrivalAt': DateTime(2027, 1, 11, 10, 38), 'delayMinutes': 8},
+      'Expected at 10:38, 8 min late.',
+    ),
+    (
+      'an arrival on time',
+      {'estimatedArrivalAt': DateTime(2027, 1, 11, 10, 20), 'delayMinutes': 0},
+      'Expected at 10:20.',
+    ),
+    ('no forecast', <String, Object>{}, 'The delivery is on its way again.'),
+  ]) {
+    testWidgets('Shows a resumption with $name', (tester) async {
+      final arrival = fields['estimatedArrivalAt'] as DateTime?;
+      await _show(
+        tester,
+        events: [
+          DeliveryEvent.fromJson({
+            'type': 'DeliveryResumed',
+            'status': 'IN_TRANSIT',
+            'occurredAt': DateTime(
+              2027,
+              1,
+              11,
+              10,
+              11,
+            ).toUtc().toIso8601String(),
+            'estimatedArrivalAt': arrival?.toUtc().toIso8601String(),
+            'delayMinutes': fields['delayMinutes'],
+          }),
+          _history.last,
+        ],
+      );
+      await _toggle(tester);
+      expect(find.text('Resumed'), findsOneWidget);
+      expect(find.text(description), findsOneWidget);
+    });
+  }
+
   testWidgets('Shows the failed attempts of each operation', (tester) async {
     await _show(
       tester,

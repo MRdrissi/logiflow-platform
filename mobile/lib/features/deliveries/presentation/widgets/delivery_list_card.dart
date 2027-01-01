@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/theme/app_theme.dart';
 import '../../domain/delivery.dart';
 
 /// The list owns expansion by delivery ID so a reordered row never inherits
@@ -34,7 +35,7 @@ class DeliveryListCard extends StatelessWidget {
       DeliveryStatus.scheduled => ('Scheduled', colors.primary),
       DeliveryStatus.pickingUp => ('Picking up', colors.primary),
       DeliveryStatus.inTransit => ('In transit', colors.primary),
-      DeliveryStatus.delivered => ('Delivered', colors.onSurfaceVariant),
+      DeliveryStatus.delivered => ('Delivered', AppTheme.success),
       DeliveryStatus.failed => ('Failed', colors.error),
       DeliveryStatus.cancelled => ('Cancelled', colors.onSurfaceVariant),
     };

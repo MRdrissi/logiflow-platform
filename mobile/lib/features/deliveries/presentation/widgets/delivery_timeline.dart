@@ -135,6 +135,7 @@ class _DeliveryTimelineState extends State<DeliveryTimeline> {
               event.type == 'DeliveryRecipientVerified' ||
               event.type == 'DeliveryAttemptFailed' ||
               event.type == 'DeliveryInterrupted' ||
+              event.type == 'DeliveryResumed' ||
               event.type == 'DeliveryReturnRequired' ||
               event.type == 'DeliveryReturnStarted' ||
               event.type == 'DeliveryReturnReached' ||
@@ -182,6 +183,22 @@ class _EventRow extends StatelessWidget {
       alwaysUse24HourFormat: true,
     );
     return '$date · $time';
+  }
+
+  /// The forecast of a resumed delivery. The agreed window stays the same.
+  String _resumption(BuildContext context) {
+    final arrival = event.estimatedArrivalAt?.toLocal();
+    if (arrival == null) return 'The delivery is on its way again.';
+    final l10n = MaterialLocalizations.of(context);
+    final time = l10n.formatTimeOfDay(
+      TimeOfDay.fromDateTime(arrival),
+      alwaysUse24HourFormat: true,
+    );
+    final day = DateUtils.isSameDay(arrival, event.occurredAt?.toLocal())
+        ? ''
+        : '${l10n.formatShortDate(arrival)} · ';
+    final delay = event.delayMinutes ?? 0;
+    return 'Expected at $day$time${delay > 0 ? ', $delay min late' : ''}.';
   }
 
   @override
@@ -235,6 +252,7 @@ class _EventRow extends StatelessWidget {
         'Interrupted',
         'Your driver had a problem. The delivery is on hold.',
       ),
+      'DeliveryResumed' => ('Resumed', _resumption(context)),
       'DeliveryCompleted' => ('Delivered', 'Parcel handed over.'),
       'DeliveryCancelled' => ('Cancelled', 'Delivery request cancelled.'),
       _ => ('Confirmed', 'Delivery request created.'),

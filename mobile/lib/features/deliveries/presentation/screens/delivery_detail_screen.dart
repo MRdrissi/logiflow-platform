@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/theme/app_theme.dart';
 import '../../data/delivery_repository.dart';
 import '../../domain/delivery.dart';
 import '../delivery_detail_controller.dart';
@@ -160,7 +162,10 @@ class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
                                   error: error,
                                   onRetry: model.retry,
                                 ),
-                              DeliveryDetailCards(delivery: delivery),
+                              DeliveryDetailCards(
+                                delivery: delivery,
+                                events: model.events,
+                              ),
                               const SizedBox(height: 12),
                               DeliveryTimeline(
                                 events: model.events,
@@ -175,35 +180,76 @@ class _DeliveryDetailScreenState extends State<DeliveryDetailScreen> {
               ),
             ),
           ),
-          bottomNavigationBar: widget.onCancel != null && model.canCancel
-              ? SafeArea(
-                  top: false,
-                  minimum: const EdgeInsets.all(16),
-                  child: Center(
-                    heightFactor: 1,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 588),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton(
-                          onPressed: _openingCancellation
-                              ? null
-                              : _openCancellation,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Theme.of(context)
-                                .colorScheme
-                                .error,
-                            minimumSize: const Size(0, 48),
-                          ),
-                          child: const Text('Cancel delivery'),
-                        ),
-                      ),
-                    ),
-                  ),
-                )
-              : null,
+          bottomNavigationBar: _bottomBar(model),
         );
       },
+    );
+  }
+
+  /// One action at most, as in CLI-05. Contacting the driver stays in the card.
+  Widget? _bottomBar(DeliveryDetailController model) {
+    final Widget action;
+    if (widget.onCancel != null && model.canCancel) {
+      action = OutlinedButton(
+        onPressed: _openingCancellation ? null : _openCancellation,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Theme.of(context).colorScheme.error,
+          minimumSize: const Size(0, 48),
+        ),
+        child: const Text('Cancel delivery'),
+      );
+    } else if (model.delivery?.status.isTrackable ?? false) {
+      // CLI-06 belongs to EPIC-05, which will activate this button.
+      action = const FilledButton(
+        onPressed: null,
+        child: Text('Track delivery (coming soon)'),
+      );
+    } else if (model.delivery?.status == DeliveryStatus.delivered) {
+      action = const _CompletedBanner();
+    } else {
+      return null;
+    }
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.all(16),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 588),
+          child: SizedBox(width: double.infinity, child: action),
+        ),
+      ),
+    );
+  }
+}
+
+class _CompletedBanner extends StatelessWidget {
+  const _CompletedBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppTheme.successContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 8,
+          children: [
+            const Icon(LucideIcons.check, size: 20, color: AppTheme.success),
+            Flexible(
+              child: Text(
+                'Delivery completed',
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(color: AppTheme.success),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

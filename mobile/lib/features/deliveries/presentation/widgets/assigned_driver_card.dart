@@ -84,7 +84,7 @@ class AssignedDriverCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (driver != null)
+                if (driver != null && delivery.canContactDriver)
                   IconButton.outlined(
                     tooltip: 'Contact driver',
                     onPressed: () => _call(context, driver.phoneNumber),

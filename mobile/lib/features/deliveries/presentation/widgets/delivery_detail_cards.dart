@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../domain/delivery.dart';
 import '../../domain/delivery_draft.dart';
 import 'assigned_driver_card.dart';
+import 'delivery_progress.dart';
 
 const _missing = 'Not available';
 
@@ -46,9 +47,14 @@ String _reason(CancellationReason reason) => switch (reason) {
 };
 
 class DeliveryDetailCards extends StatelessWidget {
-  const DeliveryDetailCards({super.key, required this.delivery});
+  const DeliveryDetailCards({
+    super.key,
+    required this.delivery,
+    required this.events,
+  });
 
   final Delivery delivery;
+  final List<DeliveryEvent> events;
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +66,7 @@ class DeliveryDetailCards extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Summary(delivery: delivery),
-        _Progress(delivery: delivery),
+        _Progress(delivery: delivery, events: events),
         if (delivery.status.isActive) AssignedDriverCard(delivery: delivery),
         _Section(
           title: 'Pickup information',
@@ -139,7 +145,7 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final pending = delivery.status == DeliveryStatus.requested;
+    final (badgeText, badge) = deliveryStatusColors(colors, delivery.status);
     final created = delivery.createdAt?.toLocal();
     final emphasis = theme.textTheme.titleMedium?.copyWith(
       fontWeight: FontWeight.w700,
@@ -163,9 +169,7 @@ class _Summary extends StatelessWidget {
                 Text('Delivery reference', style: theme.textTheme.labelLarge),
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    color: pending && theme.brightness == Brightness.light
-                        ? const Color(0xFFFFF1C4)
-                        : colors.surfaceContainerHighest,
+                    color: badge,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Padding(
@@ -176,9 +180,7 @@ class _Summary extends StatelessWidget {
                     child: Text(
                       delivery.status.label,
                       style: theme.textTheme.labelLarge?.copyWith(
-                        color: pending && theme.brightness == Brightness.light
-                            ? const Color(0xFF914000)
-                            : colors.onSurfaceVariant,
+                        color: badgeText,
                       ),
                     ),
                   ),
@@ -215,9 +217,10 @@ class _Summary extends StatelessWidget {
 }
 
 class _Progress extends StatelessWidget {
-  const _Progress({required this.delivery});
+  const _Progress({required this.delivery, required this.events});
 
   final Delivery delivery;
+  final List<DeliveryEvent> events;
 
   @override
   Widget build(BuildContext context) {
@@ -232,41 +235,11 @@ class _Progress extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
           children: [
             Text('Delivery progress', style: theme.textTheme.titleSmall),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  cancelled || delivery.status == DeliveryStatus.failed
-                      ? Icons.cancel_outlined
-                      : Icons.check_circle_outline,
-                  size: 20,
-                  color: colors.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(switch (delivery.status) {
-                    DeliveryStatus.requested =>
-                      'Request confirmed. Waiting for driver assignment.',
-                    DeliveryStatus.scheduled =>
-                      'A driver has been assigned to your delivery.',
-                    DeliveryStatus.pickingUp =>
-                      'The driver is on the way to the pickup.',
-                    DeliveryStatus.inTransit =>
-                      'The parcel is on its way to the recipient.',
-                    DeliveryStatus.delivered =>
-                      'The parcel was handed over to the recipient.',
-                    DeliveryStatus.failed =>
-                      'This delivery could not be completed.',
-                    DeliveryStatus.cancelled =>
-                      'This delivery has been cancelled.',
-                  }),
-                ),
-              ],
-            ),
+            DeliveryProgress(delivery: delivery, events: events),
             if (cancelled && cancellation != null) ...[
               Text('Reason: ${_reason(cancellation.reason)}'),
               if (comment.isNotEmpty) Text(comment),

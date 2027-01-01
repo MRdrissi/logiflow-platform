@@ -72,6 +72,14 @@ void main() {
     });
   }
 
+  testWidgets('The driver stays visible when the server forbids the contact', (
+    tester,
+  ) async {
+    await _show(tester, {...v2.scheduled, 'allowedActions': <String>[]});
+    expect(find.text('Youssef A.'), findsOneWidget);
+    expect(contact, findsNothing);
+  });
+
   testWidgets('A missing contact offers no action', (tester) async {
     await _show(tester, {...v2.scheduled, 'driver': null});
     expect(find.text('Driver assigned'), findsOneWidget);

@@ -118,6 +118,8 @@ final delivered = <String, dynamic>{
   "driver": null,
 };
 
+final failed = <String, dynamic>{...delivered, "status": "FAILED"};
+
 const emptyPage = <String, dynamic>{
   "content": [],
   "page": 0,

@@ -155,7 +155,8 @@ void main() {
       ..changedTo = Delivery.fromJson(v2.scheduled);
     await _openDetail(tester, repository);
     await _confirm(tester);
-    expect(find.text('Scheduled'), findsOneWidget);
+    // The badge and the step of the progress.
+    expect(find.text('Scheduled'), findsNWidgets(2));
     expect(find.textContaining('can no longer be cancelled'), findsNothing);
     expect(repository.writes, 1);
     // The message must not cover the action.

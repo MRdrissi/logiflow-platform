@@ -44,6 +44,12 @@ const _completed = {
   'version': 9,
   'occurredAt': '2027-01-11T11:02:00Z',
 };
+const _failed = {
+  'type': 'DeliveryFailed',
+  'status': 'FAILED',
+  'version': 9,
+  'occurredAt': '2027-01-11T12:02:00Z',
+};
 const _cancelled = {
   'type': 'DeliveryCancelled',
   'status': 'CANCELLED',
@@ -72,7 +78,11 @@ class _Server {
     if (path == '/api/deliveries/${v2.id}') return _json(delivery);
     expect(path, '/api/deliveries');
     final tab = request.url.queryParameters['tab'];
-    final closed = ['DELIVERED', 'CANCELLED'].contains(delivery['status']);
+    final closed = [
+      'DELIVERED',
+      'FAILED',
+      'CANCELLED',
+    ].contains(delivery['status']);
     final matches = tab == 'ALL' || (tab == 'HISTORY' ? closed : !closed);
     return _json({
       'content': [
@@ -154,6 +164,13 @@ void main() {
       false,
     ),
     (
+      v2.failed,
+      [_failed, _collected, _pickupStarted, _assigned, _created],
+      'Failed',
+      false,
+      false,
+    ),
+    (
       {...v2.cancelled, 'version': 3},
       [_cancelled, _assigned, _created],
       'Cancelled',
@@ -178,7 +195,20 @@ void main() {
         find.text('Cancel delivery'),
         cancel ? findsOneWidget : findsNothing,
       );
-      expect(find.text('Track delivery'), findsNothing);
+      // CLI-06 opens with EPIC-05: the button is visible but disabled.
+      final track = find.widgetWithText(
+        FilledButton,
+        'Track delivery (coming soon)',
+      );
+      if (label == 'Picking up' || label == 'In transit') {
+        expect(tester.widget<FilledButton>(track).onPressed, isNull);
+      } else {
+        expect(track, findsNothing);
+      }
+      expect(
+        find.text('Delivery completed'),
+        label == 'Delivered' ? findsOneWidget : findsNothing,
+      );
     });
   }
 
