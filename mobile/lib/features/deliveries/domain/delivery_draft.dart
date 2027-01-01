@@ -82,6 +82,16 @@ class TimeWindow {
     endAt: center.add(const Duration(minutes: 15)),
   );
 
+  /// The window of a stop, as the system planned it. A return lasts until the
+  /// end of the day, and a transfer until its next stop.
+  TimeWindow.ofStop(Json json)
+    : startAt = parseInstant(json['startAt'] as String),
+      endAt = parseInstant(json['endAt'] as String) {
+    if (endAt.isBefore(startAt)) {
+      throw const FormatException('Expected an end after the start');
+    }
+  }
+
   factory TimeWindow.fromJson(Json json) => TimeWindow(
     startAt: parseInstant(json['startAt'] as String),
     endAt: parseInstant(json['endAt'] as String),

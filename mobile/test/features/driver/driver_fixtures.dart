@@ -114,6 +114,15 @@ final dropOffStep = <String, dynamic>{
   "instructions": null,
 };
 
+/// Delivery Service contract, section 6.9, before the departure.
+final returnStep = <String, dynamic>{
+  ...pickupStep,
+  "status": "IN_TRANSIT",
+  "requiredAt": "2027-01-11T11:50:00Z",
+  "startedAt": null,
+  "returnedAt": null,
+};
+
 /// Section 6.12: the pickup is done and the drop-off is next.
 const startedRoute = <String, dynamic>{
   "reference": "RT-038",

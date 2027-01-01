@@ -204,6 +204,9 @@ class DropOffHandlerIT {
         store.append(delivery.startReturn(new StartReturn(UUID.randomUUID(), id, delivery.version(),
                 assignment), UUID.randomUUID(), Instant.now()));
         assertThrows(InvalidDeliveryStateException.class, () -> returns.confirm(account, id, "123456"));
+        ReturnView leaving = returns.find(account, id);
+        assertNull(leaving.code());
+        assertEquals(PICKUP.contact(), leaving.contact());
         returns.arrive(account, id);
         ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
         verify(sms).send(eq(PICKUP.contact().phoneNumber()), text.capture());
@@ -218,6 +221,7 @@ class DropOffHandlerIT {
         assertEquals(DeliveryStatus.FAILED, closed.status());
         assertNotNull(closed.returnedAt());
         assertNull(closed.code());
+        assertNull(closed.contact());
         assertEquals(closed, returns.confirm(account, id, value));
         assertThrows(CodeRefusedException.class, () -> returns.confirm(account, id, wrong));
         assertEquals(12, store.loadEvents(id).size());

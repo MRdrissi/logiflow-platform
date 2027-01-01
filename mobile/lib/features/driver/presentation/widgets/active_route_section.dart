@@ -18,12 +18,14 @@ class ActiveRouteSection extends StatelessWidget {
     required this.route,
     required this.onViewRoute,
     required this.onViewStop,
+    required this.onReport,
   });
 
   final RouteController controller;
   final DriverRoute route;
   final VoidCallback onViewRoute;
   final Future<void> Function(RouteStop stop) onViewStop;
+  final VoidCallback onReport;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +58,7 @@ class ActiveRouteSection extends StatelessWidget {
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.titleSmall,
         ),
-        const IncidentLink(),
+        IncidentLink(onPressed: onReport),
       ],
     );
   }
@@ -187,7 +189,8 @@ class _NextStopCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(addressLabel(stop.address), style: bold),
-            Text(windowLabel(stop.timeWindow), style: muted),
+            if (stop.type != StopType.parcelReturn)
+              Text(windowLabel(stop.timeWindow), style: muted),
             if (!readOnly) ...[
               const SizedBox(height: 12),
               ViewStopButton(stop: stop, onViewStop: onViewStop),

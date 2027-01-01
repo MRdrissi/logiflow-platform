@@ -54,7 +54,7 @@ class RouteStop {
       deliveryReference = json['deliveryReference'] as String,
       acknowledged = json['acknowledged'] as bool,
       address = DeliveryAddress.fromJson(json['address'] as Json),
-      timeWindow = TimeWindow.fromJson(json['timeWindow'] as Json),
+      timeWindow = TimeWindow.ofStop(json['timeWindow'] as Json),
       estimatedArrivalAt = parseOptionalInstant(json['estimatedArrivalAt']),
       completedAt = parseOptionalInstant(json['completedAt']) {
     if ((status == StopStatus.completed) != (completedAt != null)) {

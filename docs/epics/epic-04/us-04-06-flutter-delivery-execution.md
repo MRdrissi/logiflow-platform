@@ -56,7 +56,7 @@ Home and the Route tab read the same route in the application, so they always ag
 
 The assignments stay under the route, which the SFD does not show: a driver can receive one during a route and must still acknowledge it.
 
-`Report an incident` stays disabled until SDA-212.
+`Report an incident` is described in [US-04-07](us-04-07-flutter-incidents-transfers.md).
 
 ## ST-04-06-03 — Pickup journey, DRV-04 (SDA-209)
 
@@ -85,7 +85,7 @@ After a lost answer, the code stays in the field and can be sent again: the serv
 
 ### Left for the next tickets
 
-- Report of a parcel that does not match, or of an absent sender: SDA-212.
+- Report of a parcel that does not match, or of an absent sender: [US-04-07](us-04-07-flutter-incidents-transfers.md).
 
 ### Tests
 
@@ -116,7 +116,7 @@ As for the pickup, each step is read again from the server. A verified recipient
 | --- | --- |
 | A screen between the code and the end, not drawn in the SFD | The SFD requires `Confirm delivery` after the verification, when the parcel has changed hands. |
 | DRV-04 and DRV-05 share `stop_view.dart` and `stop_controller.dart` | Same departure, code and progress. Each view keeps only its own steps. |
-| A parcel that must go back leaves the drop-off screen | The details of the assignment replace it until the return screens of SDA-212. |
+| A parcel that must go back leaves the drop-off screen | The [return](us-04-07-flutter-incidents-transfers.md#st-04-07-02--return-to-the-sender-drv-06-c-sda-213) replaces it. |
 
 ### API change
 
@@ -124,7 +124,7 @@ As for the pickup, each step is read again from the server. A verified recipient
 
 ### Left for the next tickets
 
-- Report of an absent recipient or a refused parcel, and return to the sender: SDA-212.
+- Report of an absent recipient or a refused parcel, and return to the sender: [US-04-07](us-04-07-flutter-incidents-transfers.md).
 
 ## ST-04-06-05 — Validation (SDA-211)
 
@@ -149,5 +149,4 @@ The Flutter tests run in the CI with a simulated Gateway that follows the contra
 
 - No push notification before EPIC-06: an open screen reads the server every 30 seconds, and every 2 seconds while a departure or the route is awaited.
 - The codes are sent as simulated SMS, readable in Mailpit.
-- `Report an incident` is disabled, and a return only shows the details of its assignment, until SDA-212.
 - No map or navigation before EPIC-05.

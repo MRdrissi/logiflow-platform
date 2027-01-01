@@ -174,6 +174,35 @@ class PickupController extends StopController<Pickup> {
       repository.confirmPickup(deliveryId, code);
 }
 
+/// DRV-06. The code of the sender ends the return. Nothing here closes the
+/// delivery: the system does it once the parcel is given back.
+class ReturnController extends StopController<ParcelReturn> {
+  ReturnController(super.repository, super.deliveryId);
+
+  @override
+  bool get departed =>
+      arrived || details?.startedAt != null || mission?.returnStartedAt != null;
+  @override
+  bool get awaitsDeparture => !departed && mission?.returnRequestedAt != null;
+  @override
+  bool get done => details?.returnedAt != null;
+
+  /// A failed mission stays here, to show the return after a lost answer.
+  @override
+  bool isWithdrawn(Mission mission) => mission.isRemoved;
+  @override
+  Future<ParcelReturn> read() => repository.parcelReturn(deliveryId);
+  @override
+  Future<Mission> sendStart() => repository.startReturn(deliveryId);
+  @override
+  Future<ParcelReturn> sendArrival() => repository.arriveAtSender(deliveryId);
+  @override
+  Future<ParcelReturn> sendResend() => repository.resendReturnCode(deliveryId);
+  @override
+  Future<ParcelReturn> sendCode(String code) =>
+      repository.confirmReturn(deliveryId, code);
+}
+
 /// DRV-05. The code verifies the recipient, then the driver confirms the handover.
 class DropOffController extends StopController<DropOff> {
   DropOffController(super.repository, super.deliveryId);

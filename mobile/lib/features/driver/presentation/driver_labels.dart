@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../deliveries/domain/delivery_draft.dart';
 import '../data/driver_repository.dart';
 import '../domain/driver_route.dart';
+import '../domain/incident.dart';
 
 const _months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
@@ -52,6 +53,40 @@ String stopLabel(StopType type) => switch (type) {
   StopType.parcelReturn => 'Return to sender',
 };
 
+String reasonLabel(IncidentReason reason) => switch (reason) {
+  IncidentReason.vehicleBreakdown => 'Vehicle breakdown',
+  IncidentReason.senderUnavailable => 'Sender unavailable',
+  IncidentReason.recipientUnavailable => 'Recipient unavailable',
+  IncidentReason.parcelNotCompliant => 'Parcel does not match',
+  IncidentReason.parcelRefused => 'Parcel refused',
+  IncidentReason.handoverFailed => 'Handover not possible',
+  IncidentReason.other => 'Other',
+};
+
+/// Line of the timeline of an incident.
+String incidentStepLabel(IncidentStep step, IncidentReason reason) {
+  final next = step.nextAttemptAt;
+  final driver = step.driverName ?? 'another driver';
+  return switch (step.type) {
+    IncidentStepType.reported =>
+      reason == IncidentReason.vehicleBreakdown
+          ? 'Breakdown reported'
+          : 'Incident reported',
+    IncidentStepType.reassigned ||
+    IncidentStepType.transferAssigned => 'Assigned to $driver',
+    IncidentStepType.transferOpened => 'Searching for another driver',
+    IncidentStepType.handoverConfirmed => 'Handover confirmed',
+    IncidentStepType.receiptConfirmed => 'Receipt confirmed by $driver',
+    IncidentStepType.attemptRescheduled =>
+      next == null
+          ? 'Another attempt is planned'
+          : 'Next attempt from ${clockLabel(next)}',
+    IncidentStepType.attemptsExhausted => 'No other attempt is possible',
+    IncidentStepType.returnPlanned => 'Return to the sender planned',
+    IncidentStepType.deliveryFailed => 'Delivery closed as failed',
+  };
+}
+
 /// An estimate that has passed is no longer shown.
 String? etaLabel(RouteStop stop) {
   final estimate = stop.estimatedArrivalAt;
@@ -99,6 +134,12 @@ String driverFailureMessage(DriverFailure failure) => switch (failure) {
   DriverFailure.driverOffline => 'Start your shift on Home before leaving.',
   DriverFailure.deliveryInterrupted =>
     'This delivery has not resumed yet. Try again in a moment.',
+  DriverFailure.driverNotArrived =>
+    'Report this once your arrival is recorded.',
+  DriverFailure.waitNotOver =>
+    'Wait ten minutes after your arrival before reporting an absence.',
+  DriverFailure.missionCompleted => 'This delivery is already closed.',
+  DriverFailure.incidentNotFound => 'This incident is not available.',
   DriverFailure.stepChanged =>
     'This stop has changed. Check the latest information.',
   DriverFailure.codeInvalid => 'This code is not correct.',

@@ -33,12 +33,21 @@ public class IncidentQueries {
 
     public Incident detail(String accountId, UUID incidentId) {
 
-        UUID driverId = drivers.findByAccount(accountId)
-                .orElseThrow(DriverNotFoundException::new).id();
+        UUID driverId = driver(accountId);
 
         return incidents.find(incidentId)
                 .filter(incident -> incident.reportedBy().driverId().equals(driverId))
                 .orElseThrow(IncidentNotFoundException::new);
+    }
+
+    // Only those reported by the driver of this account.
+    @Transactional(readOnly = true, isolation = Isolation.SERIALIZABLE)
+    public IncidentPage list(String accountId, int page, int size, UUID deliveryId) {
+        return list(new IncidentFilter(page, size, driver(accountId), deliveryId));
+    }
+
+    private UUID driver(String accountId) {
+        return drivers.findByAccount(accountId).orElseThrow(DriverNotFoundException::new).id();
     }
 
     // The total and the page see the same Oracle snapshot, even during a report.

@@ -1,6 +1,7 @@
 import '../../../core/network/api_client.dart';
 import '../domain/driver.dart';
 import '../domain/driver_route.dart';
+import '../domain/incident.dart';
 import '../domain/mission.dart';
 import '../domain/stop_details.dart';
 import 'driver_api_service.dart';
@@ -36,6 +37,12 @@ enum DriverFailure {
 
   /// The delivery has not resumed yet after a transfer between two drivers.
   deliveryInterrupted,
+
+  /// The report of an incident is refused.
+  driverNotArrived,
+  waitNotOver,
+  missionCompleted,
+  incidentNotFound,
 
   /// The displayed step is out of date: read it again.
   stepChanged,
@@ -82,6 +89,10 @@ class DriverException implements Exception {
         (409, 'NEXT_ATTEMPT_TOO_EARLY') => DriverFailure.nextAttemptTooEarly,
         (409, 'DRIVER_OFFLINE') => DriverFailure.driverOffline,
         (409, 'DELIVERY_INTERRUPTED') => DriverFailure.deliveryInterrupted,
+        (404, 'INCIDENT_NOT_FOUND') => DriverFailure.incidentNotFound,
+        (409, 'DRIVER_NOT_ARRIVED') => DriverFailure.driverNotArrived,
+        (409, 'WAIT_NOT_OVER') => DriverFailure.waitNotOver,
+        (409, 'MISSION_COMPLETED') => DriverFailure.missionCompleted,
         (409, 'INVALID_DELIVERY_STATE') ||
         (409, 'VERSION_CONFLICT') ||
         (409, 'CODE_ALREADY_USED') => DriverFailure.stepChanged,
@@ -235,6 +246,70 @@ class DriverRepository {
     () => _api.confirmDropOff(deliveryId),
     DropOff.fromJson,
     (dropOff) => dropOff.deliveredAt != null,
+  );
+
+  /// The parcel goes back to the sender. Same rule as for a pickup.
+  Future<Mission> startReturn(String deliveryId) => _read(
+    () => _api.startReturn(deliveryId),
+    (json) => _expect(
+      Mission.fromJson(json),
+      (mission) => mission.deliveryId == deliveryId,
+    ),
+  );
+
+  Future<ParcelReturn> parcelReturn(String deliveryId) => _details(
+    deliveryId,
+    () => _api.parcelReturn(deliveryId),
+    ParcelReturn.fromJson,
+    (_) => true,
+  );
+
+  /// Also sends the code to the sender.
+  Future<ParcelReturn> arriveAtSender(String deliveryId) => _details(
+    deliveryId,
+    () => _api.arriveAtSender(deliveryId),
+    ParcelReturn.fromJson,
+    (details) => details.arrivedAt != null,
+  );
+
+  Future<ParcelReturn> resendReturnCode(String deliveryId) => _details(
+    deliveryId,
+    () => _api.resendReturnCode(deliveryId),
+    ParcelReturn.fromJson,
+    (details) => details.code != null,
+  );
+
+  /// The sender has the parcel: the system then closes the delivery.
+  Future<ParcelReturn> confirmReturn(String deliveryId, String code) =>
+      _details(
+        deliveryId,
+        () => _api.confirmReturn(deliveryId, code),
+        ParcelReturn.fromJson,
+        (details) => details.returnedAt != null,
+      );
+
+  /// The same report can be sent again: it creates one incident.
+  Future<Incident> reportIncident(IncidentReport report) => _read(
+    () => _api.reportIncident(report),
+    (json) => _expect(
+      Incident.fromJson(json),
+      (incident) => incident.id == report.commandKey,
+    ),
+  );
+
+  Future<Incident> incident(String id) => _read(
+    () => _api.incident(id),
+    (json) => _expect(Incident.fromJson(json), (incident) => incident.id == id),
+  );
+
+  /// The latest incidents of the driver, newest first.
+  Future<List<Incident>> incidents({int size = 1, String? deliveryId}) => _read(
+    () => _api.incidents(size: size, deliveryId: deliveryId),
+    (json) => List.unmodifiable(
+      (json['content'] as List).cast<Map<String, dynamic>>().map(
+        Incident.fromJson,
+      ),
+    ),
   );
 
   Future<D> _details<D extends StopDetails>(

@@ -17,6 +17,7 @@ import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateExcep
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.CodePurpose;
 import com.logiflow.delivery.domain.model.enums.ExecutionStep;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.dto.ReturnView;
 
@@ -143,14 +144,19 @@ public class ReturnHandler {
     }
 
     private ReturnView current(Return parcel) {
-        return view(parcel, parcel.returnedAt() != null ? null
+        // The code of a failed attempt no longer counts.
+        return view(parcel, parcel.arrivedAt() == null || parcel.returnedAt() != null ? null
                 : codes.status(parcel.delivery().id(), CodePurpose.RETURN).orElse(null));
     }
 
     private static ReturnView view(Return parcel, CodeStatus code) {
         Delivery delivery = parcel.delivery();
+        // The sender is no longer contacted once the parcel is given back.
+        DeliveryPoint sender = parcel.returnedAt() == null ? delivery.pickup() : null;
         return new ReturnView(delivery.id(), delivery.reference(), delivery.status(),
                 parcel.requiredAt(), parcel.startedAt(), parcel.arrivedAt(),
-                parcel.returnedAt(), delivery.parcel(), code);
+                parcel.returnedAt(), delivery.parcel(),
+                sender == null ? null : sender.contact(),
+                sender == null ? null : sender.instructions(), code);
     }
 }

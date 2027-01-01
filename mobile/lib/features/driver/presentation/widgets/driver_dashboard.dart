@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../domain/driver.dart';
 import '../../domain/driver_route.dart';
+import '../../domain/incident.dart';
 import '../../domain/mission.dart';
 import '../driver_home_controller.dart';
 import '../driver_labels.dart';
@@ -23,6 +24,8 @@ class DriverDashboard extends StatelessWidget {
     required this.onOpenMission,
     required this.onViewRoute,
     required this.onViewStop,
+    required this.onReport,
+    required this.onOpenIncident,
   });
 
   final DriverHomeController controller;
@@ -33,6 +36,8 @@ class DriverDashboard extends StatelessWidget {
   final ValueChanged<Mission> onOpenMission;
   final VoidCallback onViewRoute;
   final Future<void> Function(RouteStop stop) onViewStop;
+  final VoidCallback onReport;
+  final ValueChanged<Incident> onOpenIncident;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +46,7 @@ class DriverDashboard extends StatelessWidget {
       builder: (context, _) {
         final driver = controller.driver;
         final failure = controller.driverFailure;
+        final incident = controller.incident;
         final current = driver?.availability == DriverAvailability.busy
             ? route.route
             : null;
@@ -71,11 +77,26 @@ class DriverDashboard extends StatelessWidget {
                       route: current,
                       onViewRoute: onViewRoute,
                       onViewStop: onViewStop,
+                      onReport: onReport,
                     )
                   else ...[
                     _ShiftCard(controller: controller, driver: driver),
                     const _SectionTitle('Your vehicle'),
                     _VehicleCard(vehicle: driver.vehicle),
+                  ],
+                  if (incident != null) ...[
+                    const _SectionTitle('Latest incident'),
+                    _AssignmentCard(
+                      icon: LucideIcons.triangleAlert,
+                      title:
+                          '${incident.reference} · '
+                          '${reasonLabel(incident.reason)}',
+                      detail: incidentStepLabel(
+                        incident.lastStep,
+                        incident.reason,
+                      ),
+                      onTap: () => onOpenIncident(incident),
+                    ),
                   ],
                   const _SectionTitle('Assignments'),
                   _Assignments(
@@ -482,12 +503,14 @@ class _AssignmentCard extends StatelessWidget {
   const _AssignmentCard({
     required this.title,
     required this.detail,
+    this.icon = LucideIcons.package,
     this.chip,
     this.onTap,
   });
 
   final String title;
   final String detail;
+  final IconData icon;
   final Widget? chip;
   final VoidCallback? onTap;
 
@@ -502,10 +525,7 @@ class _AssignmentCard extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              Icon(
-                LucideIcons.package,
-                color: Theme.of(context).colorScheme.primary,
-              ),
+              Icon(icon, color: Theme.of(context).colorScheme.primary),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

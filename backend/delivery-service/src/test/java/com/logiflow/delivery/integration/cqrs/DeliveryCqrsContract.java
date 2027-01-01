@@ -472,6 +472,8 @@ abstract class DeliveryCqrsContract {
                 .andExpect(jsonPath("$.requiredAt").isNotEmpty())
                 .andExpect(jsonPath("$.arrivedAt").isNotEmpty())
                 .andExpect(jsonPath("$.returnedAt").isEmpty())
+                .andExpect(jsonPath("$.contact.fullName").value(PICKUP.contact().fullName()))
+                .andExpect(jsonPath("$.contact.phoneNumber").value(PICKUP.contact().phoneNumber()))
                 .andExpect(jsonPath("$.code.length()").value(4));
         jdbc.update("UPDATE ONE_TIME_CODES SET CODE_HASH = ? WHERE DELIVERY_ID = ? AND PURPOSE = 'RETURN'",
                 new BCryptPasswordEncoder().encode("777777"), id.toString());
@@ -483,6 +485,8 @@ abstract class DeliveryCqrsContract {
                         .content("{\"code\":\"777777\"}")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FAILED"))
                 .andExpect(jsonPath("$.returnedAt").isNotEmpty())
+                .andExpect(jsonPath("$.contact").isEmpty())
+                .andExpect(jsonPath("$.instructions").isEmpty())
                 .andExpect(jsonPath("$.code").isEmpty()));
         assertEquals(closed, body(mvc.perform(get(path + "/return").with(driver))));
 

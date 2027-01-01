@@ -13,6 +13,7 @@ import 'failure_card.dart';
 import 'incident_link.dart';
 import 'notice_card.dart';
 import 'status_chip.dart';
+import 'view_header.dart';
 
 /// DRV-02, views A (new assignment), B (acknowledged) and C (removed).
 /// A removed mission only leads to the updated route.
@@ -24,6 +25,8 @@ class MissionView extends StatefulWidget {
     required this.depotName,
     required this.onViewRoute,
     required this.onChanged,
+    required this.onReport,
+    required this.onViewReturn,
   });
 
   final DriverRepository repository;
@@ -33,6 +36,8 @@ class MissionView extends StatefulWidget {
 
   /// Receives the latest mission, to reopen this view without older data.
   final ValueChanged<Mission> onChanged;
+  final ValueChanged<Mission> onReport;
+  final ValueChanged<Mission> onViewReturn;
 
   @override
   State<MissionView> createState() => _MissionViewState();
@@ -74,7 +79,6 @@ class _MissionViewState extends State<MissionView> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
@@ -98,22 +102,13 @@ class _MissionViewState extends State<MissionView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                ViewHeader(
+                  title: title,
+                  subtitle: [
+                    dayLabel(DateTime.now()),
+                    ?widget.depotName,
+                  ].join(' · '),
                 ),
-                Text(
-                  [dayLabel(DateTime.now()), ?widget.depotName].join(' · '),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 12),
                 if (failure != null) ...[
                   FailureCard(
                     message: driverFailureMessage(failure),
@@ -162,13 +157,19 @@ class _MissionViewState extends State<MissionView> {
           onPressed: acknowledging ? null : _controller.acknowledge,
           child: Text(acknowledging ? 'Acknowledging...' : 'Acknowledge'),
         )
+      else if (mission.isReturning)
+        FilledButton(
+          onPressed: () => widget.onViewReturn(mission),
+          child: const Text('View return'),
+        )
       else
         FilledButton(
           onPressed: widget.onViewRoute,
           child: const Text('View route'),
         ),
       const SizedBox(height: 8),
-      if (!mission.isClosed) const IncidentLink(),
+      if (mission.isOpen)
+        IncidentLink(onPressed: () => widget.onReport(mission)),
     ];
   }
 }
@@ -192,7 +193,9 @@ class _Notice extends StatelessWidget {
       MissionStatus.acknowledged => (
         LucideIcons.check,
         'Acknowledged ${momentLabel(mission.acknowledgedAt!)}',
-        mission.pickupStartedAt == null
+        mission.returnRequiredAt != null
+            ? 'The parcel goes back to its sender.'
+            : mission.pickupStartedAt == null
             ? 'Pickup has not started.'
             : 'This delivery is in progress.',
         AppTheme.success,

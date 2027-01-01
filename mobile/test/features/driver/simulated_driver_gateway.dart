@@ -25,6 +25,10 @@ class SimulatedDriverGateway {
   String smsCode = '482913';
   Json pickup = {...fixtures.pickupStep};
   Json dropOff = {...fixtures.dropOffStep};
+  Json parcelReturn = {...fixtures.returnStep};
+
+  /// Newest first.
+  final incidents = <Json>[];
 
   /// False while the system has not answered a departure.
   bool acceptsDepartures = true;
@@ -106,6 +110,122 @@ class SimulatedDriverGateway {
     routeVersion++;
   }
 
+  /// The next step of the latest incident, decided by the system.
+  void decide(
+    String type, {
+    String? driver,
+    int? attempt,
+    DateTime? nextAttemptAt,
+  }) {
+    final names = driver?.split(' ');
+    (incidents.first['timeline'] as List).add({
+      'type': type,
+      'occurredAt': _instant(now),
+      'deliveryId': fixtures.deliveryId,
+      'driver': names == null
+          ? null
+          : {
+              'driverId': '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+              'firstName': names.first,
+              'lastName': names.last,
+            },
+      'attempt': attempt,
+      'nextAttemptAt': nextAttemptAt == null ? null : _instant(nextAttemptAt),
+    });
+  }
+
+  /// The parcel can no longer be handed over.
+  void requireReturn(String deliveryId) {
+    _find(deliveryId)!
+      ..['returnRequiredAt'] = _instant(now)
+      ..['nextAttemptAt'] = null;
+    parcelReturn['requiredAt'] = _instant(now);
+    routeVersion++;
+  }
+
+  void acceptReturn(String deliveryId) {
+    _find(deliveryId)!['returnStartedAt'] = _instant(now);
+    parcelReturn['startedAt'] = _instant(now);
+  }
+
+  http.Response _report(http.Request request) {
+    final path = request.url.path;
+    final body = jsonDecode(request.body) as Json;
+    final key = request.headers['Idempotency-Key']!;
+    final saved = incidents.where((i) => i['id'] == key).firstOrNull;
+    if (saved != null) return json(saved, 201);
+    final open = missions.where(
+      (m) => m['completedAt'] == null && m['removedAt'] == null,
+    );
+    final concerned = body['deliveryId'] == null
+        ? open.toList()
+        : open.where((m) => m['deliveryId'] == body['deliveryId']).toList();
+    if (concerned.isEmpty) return error(409, 'MISSION_COMPLETED', path);
+    final breakdown = body['reason'] == 'VEHICLE_BREAKDOWN';
+    final incident = {
+      'id': key,
+      'reference': 'INC-${14 + incidents.length}',
+      'scope': body['scope'],
+      'reason': body['reason'],
+      'description': body['description'],
+      'reportedBy': {
+        'driverId': driver!['id'],
+        'firstName': driver!['firstName'],
+        'lastName': driver!['lastName'],
+      },
+      'route': {
+        'id': '9f4e2b7c-6d1a-4c38-8b05-7e3f2a1d0c94',
+        'reference': 'RT-038',
+      },
+      'position': body['position'],
+      'reportedAt': _instant(now),
+      'operations': [
+        for (final m in concerned)
+          {
+            'deliveryId': m['deliveryId'],
+            'deliveryReference': m['reference'],
+            'parcelOnBoard':
+                m['deliveryId'] == pickup['deliveryId'] &&
+                pickup['collectedAt'] != null,
+          },
+      ],
+      'timeline': <Json>[
+        {
+          'type': 'REPORTED',
+          'occurredAt': _instant(now),
+          'deliveryId': null,
+          'driver': null,
+          'attempt': null,
+          'nextAttemptAt': null,
+        },
+      ],
+    };
+    incidents.insert(0, incident);
+    if (breakdown) setAvailability('OFFLINE');
+    return json(incident, 201);
+  }
+
+  http.Response _incidents(http.Request request) {
+    final query = request.url.queryParameters;
+    final size = int.parse(query['size'] ?? '20');
+    final found = incidents
+        .where(
+          (i) =>
+              query['deliveryId'] == null ||
+              (i['operations'] as List).any(
+                (o) => o['deliveryId'] == query['deliveryId'],
+              ),
+        )
+        .toList();
+    return json({
+      'content': found.take(size).toList(),
+      'page': 0,
+      'size': size,
+      'totalElements': found.length,
+      'totalPages': (found.length / size).ceil(),
+    });
+  }
+
   void _sendCode(Json step, {int resendsLeft = 3}) => step['code'] = {
     'expiresAt': _instant(now.add(const Duration(minutes: 10))),
     'attemptsLeft': 3,
@@ -132,14 +252,14 @@ class SimulatedDriverGateway {
       return http.Response('', 401);
     }
     final step = RegExp(
-      r'^/api/deliveries/([^/]+)/(pickup|drop-off)(?:/(\w+))?$',
+      r'^/api/deliveries/([^/]+)/(pickup|drop-off|return)(?:/(\w+))?$',
     ).firstMatch(path);
     if (step != null) {
       return _stopStep(
         request,
         step.group(1)!,
         step.group(3),
-        isPickup: step.group(2) == 'pickup',
+        type: step.group(2)!,
       );
     }
     if (path != _base && !path.startsWith('$_base/')) {
@@ -163,6 +283,18 @@ class SimulatedDriverGateway {
         id,
         path,
       ),
+      ('POST', ['missions', final id, 'start-return']) => _startReturn(
+        id,
+        path,
+      ),
+      ('POST', ['incidents']) => _report(request),
+      ('GET', ['incidents']) => _incidents(request),
+      ('GET', ['incidents', final id]) => switch (incidents
+          .where((i) => i['id'] == id)
+          .firstOrNull) {
+        null => error(404, 'INCIDENT_NOT_FOUND', path),
+        final incident => json(incident),
+      },
       ('GET', ['route']) => _route(null, path),
       ('GET', ['routes', final reference]) => _route(reference, path),
       _ => http.Response('', 404),
@@ -228,32 +360,55 @@ class SimulatedDriverGateway {
     return answer;
   }
 
+  http.Response _startReturn(String id, String path) {
+    final mission = _find(id)!;
+    final next = mission['nextAttemptAt'] as String?;
+    if (next != null && now.isBefore(DateTime.parse(next))) {
+      return error(409, 'NEXT_ATTEMPT_TOO_EARLY', path);
+    }
+    mission['returnRequestedAt'] ??= _instant(now);
+    final answer = json(mission);
+    if (acceptsDepartures) acceptReturn(id);
+    return answer;
+  }
+
   http.Response _stopStep(
     http.Request request,
     String id,
     String? step, {
-    required bool isPickup,
+    required String type,
   }) {
     final path = request.url.path;
+    final isPickup = type == 'pickup';
+    final isReturn = type == 'return';
     final mission = _find(id);
     if (mission == null || mission['removedAt'] != null) {
       return error(404, 'DELIVERY_NOT_FOUND', path);
     }
-    if (!isPickup && mission['returnRequiredAt'] != null) {
+    if (!isPickup && isReturn == (mission['returnRequiredAt'] == null)) {
       return error(409, 'INVALID_DELIVERY_STATE', path);
     }
-    final details = isPickup ? pickup : dropOff;
+    final details = switch (type) {
+      'pickup' => pickup,
+      'return' => parcelReturn,
+      _ => dropOff,
+    };
     final code = details['code'] as Json?;
     switch (step) {
       case null:
         return json(details);
       case 'arrival':
-        if (mission[isPickup ? 'pickupStartedAt' : 'dropOffStartedAt'] ==
-            null) {
+        final prefix = switch (type) {
+          'pickup' => 'pickup',
+          'return' => 'return',
+          _ => 'dropOff',
+        };
+        if (mission['${prefix}StartedAt'] == null) {
           return error(409, 'INVALID_DELIVERY_STATE', path);
         }
         if (details['arrivedAt'] == null) {
           details['arrivedAt'] = _instant(now);
+          mission['${prefix}ReachedAt'] = _instant(now);
           _sendCode(details);
         }
       case 'code':
@@ -261,7 +416,7 @@ class SimulatedDriverGateway {
           return error(409, 'CODE_RESEND_TOO_SOON', path);
         }
         _sendCode(details, resendsLeft: (code['resendsLeft'] as int) - 1);
-      case 'confirmation' when !isPickup:
+      case 'confirmation' when !isPickup && !isReturn:
         if (details['deliveredAt'] != null) break;
         if (details['verifiedAt'] == null) {
           return error(409, 'INVALID_DELIVERY_STATE', path);
@@ -276,7 +431,12 @@ class SimulatedDriverGateway {
         }
         routeVersion++;
       case 'confirmation' || 'verification':
-        if (details[isPickup ? 'collectedAt' : 'verifiedAt'] != null) break;
+        final end = isPickup
+            ? 'collectedAt'
+            : isReturn
+            ? 'returnedAt'
+            : 'verifiedAt';
+        if (details[end] != null) break;
         if (code!['attemptsLeft'] == 0) {
           return error(409, 'CODE_BLOCKED', path);
         }
@@ -287,13 +447,22 @@ class SimulatedDriverGateway {
         }
         if (isPickup) {
           collect(id);
+        } else if (isReturn) {
+          details
+            ..['status'] = 'FAILED'
+            ..['returnedAt'] = _instant(now)
+            ..['contact'] = null
+            ..['code'] = null;
+          failMission(id);
+          setAvailability('AVAILABLE');
+          routeVersion++;
         } else {
           details
             ..['verifiedAt'] = _instant(now)
             ..['code'] = null;
         }
     }
-    return json(isPickup ? pickup : dropOff);
+    return json(isPickup ? pickup : details);
   }
 
   /// One route, with a pickup and a drop-off for each remaining mission.
@@ -309,12 +478,17 @@ class SimulatedDriverGateway {
     for (final m in planned.where((m) => m['removedAt'] == null)) {
       for (final (type, point) in [
         ('PICKUP', 'pickup'),
-        ('DROP_OFF', 'destination'),
+        if (m['returnRequiredAt'] == null)
+          ('DROP_OFF', 'destination')
+        else
+          ('RETURN', 'pickup'),
       ]) {
         final completedAt = m['deliveryId'] != pickup['deliveryId']
             ? null
             : type == 'PICKUP'
             ? pickup['collectedAt']
+            : type == 'RETURN'
+            ? parcelReturn['returnedAt']
             : dropOff['deliveredAt'];
         final waiting = stops.any((stop) => stop['completedAt'] == null);
         stops.add({
@@ -329,6 +503,14 @@ class SimulatedDriverGateway {
           'deliveryReference': m['reference'],
           'acknowledged': m['status'] == 'ACKNOWLEDGED',
           ...m[point] as Json,
+          // Like the server: a return can be done until the end of the day.
+          if (type == 'RETURN')
+            'timeWindow': {
+              'startAt': m['returnRequiredAt'],
+              'endAt': DateTime.parse(m['returnRequiredAt'] as String)
+                  .add(const Duration(hours: 5, minutes: 12))
+                  .toIso8601String(),
+            },
           'estimatedArrivalAt': null,
           'completedAt': completedAt,
         });
@@ -336,7 +518,11 @@ class SimulatedDriverGateway {
     }
     final completed = stops.where((s) => s['completedAt'] != null).length;
     final onBoard =
-        pickup['collectedAt'] != null && dropOff['deliveredAt'] == null ? 1 : 0;
+        pickup['collectedAt'] != null &&
+            dropOff['deliveredAt'] == null &&
+            parcelReturn['returnedAt'] == null
+        ? 1
+        : 0;
     return json({
       ...planned.first['route'] as Json,
       'version': routeVersion,

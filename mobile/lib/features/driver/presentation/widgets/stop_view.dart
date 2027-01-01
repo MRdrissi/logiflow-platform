@@ -20,9 +20,10 @@ import 'failure_card.dart';
 import 'incident_link.dart';
 import 'notice_card.dart';
 import 'status_chip.dart';
+import 'view_header.dart';
 import 'view_stop_button.dart';
 
-/// What DRV-04 and DRV-05 share: departure, arrival, code and route progress.
+/// What DRV-04, DRV-05 and the return of DRV-06 share: departure, arrival, code and route progress.
 abstract class StopView extends StatefulWidget {
   const StopView({
     super.key,
@@ -32,6 +33,7 @@ abstract class StopView extends StatefulWidget {
     required this.onClosed,
     required this.onViewRoute,
     required this.onViewStop,
+    required this.onReport,
     this.open = launchUrl,
   });
 
@@ -43,6 +45,9 @@ abstract class StopView extends StatefulWidget {
   final ValueChanged<Mission> onClosed;
   final VoidCallback onViewRoute;
   final Future<void> Function(RouteStop stop) onViewStop;
+
+  /// Opens the report of an incident on this delivery.
+  final VoidCallback onReport;
   final Future<bool> Function(Uri uri) open;
 }
 
@@ -52,6 +57,8 @@ abstract class StopViewState<V extends StopView, D extends StopDetails>
 
   /// `Pickup` or `Drop-off`.
   String get name => stopLabel(widget.stop.type);
+
+  String get arrivalLabel => 'Arrived at ${name.toLowerCase()}';
 
   /// The person met there.
   String get person;
@@ -135,7 +142,6 @@ abstract class StopViewState<V extends StopView, D extends StopDetails>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return ListenableBuilder(
       listenable: Listenable.merge([controller, widget.route]),
       builder: (context, _) {
@@ -150,22 +156,7 @@ abstract class StopViewState<V extends StopView, D extends StopDetails>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Text(
-                  _subtitle,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 12),
+                ViewHeader(title: title, subtitle: _subtitle),
                 if (failure != null) ...[
                   FailureCard(
                     message: driverFailureMessage(failure),
@@ -180,7 +171,7 @@ abstract class StopViewState<V extends StopView, D extends StopDetails>
                   ...content(mission, details),
                   if (!controller.done) ...[
                     const SizedBox(height: 8),
-                    const IncidentLink(),
+                    IncidentLink(onPressed: widget.onReport),
                   ],
                 ] else if (failure == null)
                   LinearProgressIndicator(
@@ -235,7 +226,7 @@ abstract class StopViewState<V extends StopView, D extends StopDetails>
           child: Text(
             command == StopCommand.arrive
                 ? 'Recording your arrival...'
-                : 'Arrived at $place',
+                : arrivalLabel,
           ),
         ),
       ] else ...[
@@ -473,7 +464,9 @@ class _DetailsCard extends StatelessWidget {
               ],
             ),
             DetailRow('Address', addressLabel(stop.address)),
-            DetailRow('Time window', windowLabel(stop.timeWindow)),
+            // Nothing was agreed with the sender for a return.
+            if (stop.type != StopType.parcelReturn)
+              DetailRow('Time window', windowLabel(stop.timeWindow)),
             if (contact != null) ...[
               DetailRow(
                 '${person[0].toUpperCase()}${person.substring(1)}',

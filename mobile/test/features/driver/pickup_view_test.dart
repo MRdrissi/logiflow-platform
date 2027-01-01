@@ -328,6 +328,7 @@ void main() {
             onClosed: (_) {},
             onViewRoute: () {},
             onViewStop: (_) async {},
+            onReport: () {},
             open: (uri) async {
               calls.add(uri);
               return false;

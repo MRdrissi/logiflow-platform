@@ -3,6 +3,7 @@ package com.logiflow.driver.integration.incident;
 import com.logiflow.driver.application.command.incident.ReportIncidentHandler;
 import com.logiflow.driver.application.query.IncidentQueries;
 import com.logiflow.driver.domain.command.ReportIncident;
+import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.incident.IncidentNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
 import com.logiflow.driver.domain.model.Driver;
@@ -215,6 +216,10 @@ class ReportIncidentIT {
 
         assertEquals(first, incidents.detail(first.id()));
         assertEquals(first, incidents.detail(accountId, first.id()));
+        assertEquals(List.of(second), incidents.list(accountId, 0, 1, delivery).content());
+        assertEquals(0, incidents.list(accountId, 0, 1, UUID.randomUUID()).totalElements());
+        assertThrows(DriverNotFoundException.class,
+                () -> incidents.list("another-account", 0, 1, null));
         assertThrows(IncidentNotFoundException.class, () -> incidents.detail(UUID.randomUUID()));
     }
 

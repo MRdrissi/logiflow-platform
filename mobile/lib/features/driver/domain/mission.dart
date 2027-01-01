@@ -29,7 +29,7 @@ class MissionPoint {
 
   MissionPoint.fromJson(Json json)
     : address = DeliveryAddress.fromJson(json['address'] as Json),
-      timeWindow = TimeWindow.fromJson(json['timeWindow'] as Json);
+      timeWindow = TimeWindow.ofStop(json['timeWindow'] as Json);
 }
 
 class MissionParcel {
@@ -65,13 +65,18 @@ class Mission {
 
   /// Departure to the pickup, recorded by the system.
   final DateTime? pickupStartedAt;
+  final DateTime? pickupReachedAt;
 
-  /// The same two steps for the drop-off.
+  /// The same steps for the drop-off.
   final DateTime? dropOffRequestedAt;
   final DateTime? dropOffStartedAt;
+  final DateTime? dropOffReachedAt;
 
   /// The parcel can no longer be handed over: it goes back to the sender.
   final DateTime? returnRequiredAt;
+  final DateTime? returnRequestedAt;
+  final DateTime? returnStartedAt;
+  final DateTime? returnReachedAt;
 
   /// After a failed attempt, the driver may leave again from this time.
   final DateTime? nextAttemptAt;
@@ -82,6 +87,11 @@ class Mission {
 
   bool get isRemoved => status.isRemoved;
   bool get isClosed => status.isClosed;
+  bool get isOpen => !isRemoved && !isClosed;
+
+  /// The parcel is on board and goes back to its sender.
+  bool get isReturning =>
+      status == MissionStatus.acknowledged && returnRequiredAt != null;
 
   /// The client may still cancel until the system answers.
   bool get awaitsDeparture =>
@@ -105,9 +115,14 @@ class Mission {
       acknowledgedAt = parseOptionalInstant(json['acknowledgedAt']),
       pickupRequestedAt = parseOptionalInstant(json['pickupRequestedAt']),
       pickupStartedAt = parseOptionalInstant(json['pickupStartedAt']),
+      pickupReachedAt = parseOptionalInstant(json['pickupReachedAt']),
       dropOffRequestedAt = parseOptionalInstant(json['dropOffRequestedAt']),
       dropOffStartedAt = parseOptionalInstant(json['dropOffStartedAt']),
+      dropOffReachedAt = parseOptionalInstant(json['dropOffReachedAt']),
       returnRequiredAt = parseOptionalInstant(json['returnRequiredAt']),
+      returnRequestedAt = parseOptionalInstant(json['returnRequestedAt']),
+      returnStartedAt = parseOptionalInstant(json['returnStartedAt']),
+      returnReachedAt = parseOptionalInstant(json['returnReachedAt']),
       nextAttemptAt = parseOptionalInstant(json['nextAttemptAt']),
       completedAt = parseOptionalInstant(json['completedAt']),
       removedAt = parseOptionalInstant(json['removedAt']) {

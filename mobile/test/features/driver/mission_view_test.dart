@@ -129,15 +129,14 @@ void main() {
     expect(find.text('Assignment details'), findsNothing);
   });
 
-  testWidgets('The incident link waits for DRV-06', (tester) async {
+  testWidgets('The incident link opens the report of this delivery', (
+    tester,
+  ) async {
     await openMission(tester);
-    final link = tester.widget<TextButton>(
-      find.ancestor(
-        of: find.textContaining('Report an incident'),
-        matching: find.byWidgetPredicate((widget) => widget is TextButton),
-      ),
-    );
-    expect(link.onPressed, isNull);
+    await tap(tester, find.text('Report an incident'));
+    expect(find.text('#LF-20270110-0042 · Pickup'), findsOneWidget);
+    await tap(tester, find.byType(BackButton));
+    expect(find.text('New assignment'), findsOneWidget);
   });
 
   testWidgets('A lost response can be acknowledged again', (tester) async {

@@ -207,7 +207,7 @@ void main() {
     await openDropOff(tester);
     gateway.missions.single['returnRequiredAt'] = '2027-01-11T11:50:00Z';
     await wait(tester, 30);
-    expect(find.text('Assignment details'), findsOneWidget);
+    expect(find.text('Return required'), findsOneWidget);
     expect(find.text('Start drop-off'), findsNothing);
     expect(find.text('Salma Test'), findsNothing);
   });

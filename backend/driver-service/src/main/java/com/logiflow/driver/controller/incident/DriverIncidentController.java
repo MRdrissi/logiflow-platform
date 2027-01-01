@@ -4,6 +4,7 @@ import com.logiflow.driver.application.command.incident.ReportIncidentHandler;
 import com.logiflow.driver.application.query.IncidentQueries;
 import com.logiflow.driver.controller.RequestBodies;
 import com.logiflow.driver.domain.model.incident.Incident;
+import com.logiflow.driver.dto.incident.IncidentPage;
 import com.logiflow.driver.dto.incident.IncidentRequest;
 
 import org.springframework.http.ResponseEntity;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
@@ -43,6 +45,16 @@ public class DriverIncidentController {
 
         return ResponseEntity.created(URI.create("/api/drivers/me/incidents/" + incident.id()))
                 .body(incident);
+    }
+
+    @GetMapping
+    public IncidentPage list(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) UUID deliveryId,
+            JwtAuthenticationToken authentication
+    ) {
+        return incidents.list(authentication.getToken().getSubject(), page, size, deliveryId);
     }
 
     @GetMapping("/{incidentId}")

@@ -316,7 +316,8 @@ class _StopTile extends StatelessWidget {
                     '${stopLabel(stop.type)} · #${stop.deliveryReference}',
                     style: muted,
                   ),
-                  if (!completed)
+                  // Nothing was agreed with the sender for a return.
+                  if (!completed && stop.type != StopType.parcelReturn)
                     Text(windowLabel(stop.timeWindow), style: muted),
                   if (isNext) ...[
                     const SizedBox(height: 8),

@@ -18,7 +18,7 @@ class CodeState {
       resendAt = parseInstant(json['resendAt'] as String);
 }
 
-/// What a pickup and a drop-off both give to the driver in charge.
+/// What every stop gives to the driver in charge.
 abstract class StopDetails {
   final String deliveryId;
   final DeliveryStatus status;
@@ -70,5 +70,17 @@ class DropOff extends StopDetails {
     : startedAt = parseOptionalInstant(json['startedAt']),
       verifiedAt = parseOptionalInstant(json['verifiedAt']),
       deliveredAt = parseOptionalInstant(json['deliveredAt']),
+      super.fromJson();
+}
+
+/// DRV-06. The code of the sender gives the parcel back. The system then closes
+/// the delivery.
+class ParcelReturn extends StopDetails {
+  final DateTime? startedAt;
+  final DateTime? returnedAt;
+
+  ParcelReturn.fromJson(super.json)
+    : startedAt = parseOptionalInstant(json['startedAt']),
+      returnedAt = parseOptionalInstant(json['returnedAt']),
       super.fromJson();
 }

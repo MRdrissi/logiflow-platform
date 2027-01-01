@@ -4,17 +4,56 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/widgets/account_panel.dart';
+import '../../data/device_position.dart';
 import '../../data/driver_repository.dart';
 import '../../domain/driver_route.dart';
+import '../../domain/incident.dart';
 import '../../domain/mission.dart';
 import '../driver_home_controller.dart';
 import '../driver_labels.dart';
 import '../route_controller.dart';
 import '../widgets/driver_dashboard.dart';
 import '../widgets/drop_off_view.dart';
+import '../widgets/incident_report_view.dart';
+import '../widgets/incident_view.dart';
 import '../widgets/mission_view.dart';
 import '../widgets/pickup_view.dart';
+import '../widgets/return_required_view.dart';
+import '../widgets/return_view.dart';
 import '../widgets/route_view.dart';
+
+/// What is opened above a tab. One at a time.
+sealed class _Detail {
+  const _Detail();
+}
+
+class _MissionDetail extends _Detail {
+  const _MissionDetail(this.mission);
+  final Mission mission;
+}
+
+class _StopDetail extends _Detail {
+  const _StopDetail(this.stop);
+  final RouteStop stop;
+}
+
+class _ReturnDetail extends _Detail {
+  const _ReturnDetail(this.deliveryId);
+  final String deliveryId;
+}
+
+class _IncidentDetail extends _Detail {
+  const _IncidentDetail(this.incident);
+  final Incident incident;
+}
+
+class _ReportDetail extends _Detail {
+  const _ReportDetail(this.deliveryId, this.origin);
+  final String? deliveryId;
+
+  /// Opened again when the report is cancelled.
+  final _Detail? origin;
+}
 
 /// Driver space: Home, Route and History. The avatar opens the account.
 class DriverHomeScreen extends StatefulWidget {
@@ -23,6 +62,7 @@ class DriverHomeScreen extends StatefulWidget {
   final int refreshCount;
   final VoidCallback onRefresh;
   final VoidCallback onSignOut;
+  final Future<DevicePosition?> Function() readPosition;
 
   const DriverHomeScreen({
     super.key,
@@ -31,6 +71,7 @@ class DriverHomeScreen extends StatefulWidget {
     required this.refreshCount,
     required this.onRefresh,
     required this.onSignOut,
+    this.readPosition = readDevicePosition,
   });
 
   @override
@@ -49,13 +90,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   late RouteController _route;
   int _selectedIndex = 0;
 
-  /// The account and the opened mission stay inside this screen: the bar
+  /// The account and the opened detail stay inside this screen: the bar
   /// remains visible, and signing out also closes them.
   bool _showAccount = false;
-  Mission? _mission;
-  RouteStop? _stop;
+  _Detail? _detail;
 
-  bool get _showDetails => _mission != null || _stop != null;
+  bool get _showDetails => _detail != null;
 
   @override
   void initState() {
@@ -112,17 +152,16 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         (index != 1 || _route.reference == route)) {
       return;
     }
-    final afterStop = _stop != null;
+    final afterDetail = _showDetails;
     setState(() {
       _selectedIndex = index;
       _showAccount = false;
-      _mission = null;
-      _stop = null;
+      _detail = null;
     });
     if (index == 0) {
       unawaited(_home.refresh());
-    } else if (afterStop) {
-      // A stop changes the state of the driver: Home must be right even if the
+    } else if (afterDetail) {
+      // A stop or an incident changes the state of the driver: Home must be right even if the
       // network is lost before it is opened again.
       unawaited(_home.check());
     }
@@ -130,11 +169,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     if (index != 2) unawaited(_route.open(index == 0 ? null : route));
   }
 
-  /// Opens DRV-04 or DRV-05 once the mission is acknowledged. Until SDA-212, a
-  /// return opens the details of its mission.
+  /// Opens the stop once its mission is acknowledged, otherwise the mission.
   Future<void> _viewStop(RouteStop stop) async {
     final repository = widget.repository;
-    final origin = (_selectedIndex, _mission, _stop);
+    final origin = (_selectedIndex, _detail);
     Mission? mission;
     DriverFailure? failure;
     try {
@@ -145,7 +183,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     // The driver may have opened something else in the meantime.
     if (!mounted ||
         repository != widget.repository ||
-        origin != (_selectedIndex, _mission, _stop) ||
+        origin != (_selectedIndex, _detail) ||
         _showAccount) {
       return;
     }
@@ -157,19 +195,33 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     final active =
         mission!.status == MissionStatus.acknowledged &&
         (stop.type == StopType.pickup ||
-            stop.type == StopType.dropOff && mission.returnRequiredAt == null);
-    setState(() {
-      _stop = active ? stop : null;
-      _mission = active ? null : mission;
-    });
+            (stop.type == StopType.parcelReturn) == mission.isReturning);
+    if (active) {
+      _open(_StopDetail(stop));
+    } else {
+      _openMission(mission);
+    }
   }
 
-  /// Closes the account first, then the mission or the stop.
+  void _open(_Detail? detail) => setState(() => _detail = detail);
+
+  /// A parcel that must go back to its sender has its own view.
+  void _openMission(Mission mission) => _open(
+    mission.isReturning
+        ? _ReturnDetail(mission.deliveryId)
+        : _MissionDetail(mission),
+  );
+
+  void _report([String? deliveryId]) =>
+      _open(_ReportDetail(deliveryId, _detail));
+
+  /// Closes the account first, then the detail. A report returns to its origin.
   void _back() {
-    if (!_showAccount || !_showDetails) {
-      return _selectTab(_selectedIndex, route: _route.reference);
+    if (_showAccount && _showDetails) {
+      return setState(() => _showAccount = false);
     }
-    setState(() => _showAccount = false);
+    if (_detail case _ReportDetail(:final _Detail origin)) return _open(origin);
+    _selectTab(_selectedIndex, route: _route.reference);
   }
 
   Widget _buildBody() {
@@ -182,43 +234,18 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         onSignOut: widget.onSignOut,
       );
     }
-    final mission = _mission;
-    if (mission != null) {
-      return MissionView(
-        key: ValueKey(mission.deliveryId),
-        repository: widget.repository,
-        mission: mission,
-        depotName: _home.driver?.depot.name,
-        onViewRoute: () => _selectTab(1, route: mission.routeReference),
-        onChanged: (latest) => _mission = latest,
-      );
-    }
-    final stop = _stop;
-    if (stop != null) {
-      final open = stop.type == StopType.pickup
-          ? PickupView.new
-          : DropOffView.new;
-      return open(
-        key: ValueKey((stop.deliveryId, stop.type)),
-        repository: widget.repository,
-        stop: stop,
-        route: _route,
-        onClosed: (mission) => setState(() {
-          _stop = null;
-          _mission = mission;
-        }),
-        onViewRoute: () => _selectTab(1, route: _route.reference),
-        onViewStop: _viewStop,
-      );
-    }
+    final detail = _detail;
+    if (detail != null) return _buildDetail(detail);
     return switch (_selectedIndex) {
       0 => DriverDashboard(
         controller: _home,
         route: _route,
         onRefresh: _refreshHome,
-        onOpenMission: (mission) => setState(() => _mission = mission),
+        onOpenMission: (mission) => _open(_MissionDetail(mission)),
         onViewRoute: () => _selectTab(1),
         onViewStop: _viewStop,
+        onReport: _report,
+        onOpenIncident: (incident) => _open(_IncidentDetail(incident)),
       ),
       1 => RouteView(controller: _route, onViewStop: _viewStop),
       // DRV-08 belongs to US-04-07.
@@ -229,6 +256,61 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       ),
     };
   }
+
+  Widget _buildDetail(_Detail detail) => switch (detail) {
+    _MissionDetail(:final mission) => MissionView(
+      key: ValueKey(mission.deliveryId),
+      repository: widget.repository,
+      mission: mission,
+      depotName: _home.driver?.depot.name,
+      onViewRoute: () => _selectTab(1, route: mission.routeReference),
+      onChanged: (latest) => _detail = _MissionDetail(latest),
+      onReport: (mission) => _report(mission.deliveryId),
+      onViewReturn: _openMission,
+    ),
+    _StopDetail(:final stop) =>
+      switch (stop.type) {
+        StopType.pickup => PickupView.new,
+        StopType.dropOff => DropOffView.new,
+        StopType.parcelReturn => ReturnView.new,
+      }(
+        key: ValueKey((stop.deliveryId, stop.type)),
+        repository: widget.repository,
+        stop: stop,
+        route: _route,
+        onClosed: _openMission,
+        onViewRoute: () => _selectTab(1, route: _route.reference),
+        onViewStop: _viewStop,
+        onReport: () => _report(stop.deliveryId),
+      ),
+    _ReturnDetail(:final deliveryId) => ReturnRequiredView(
+      key: ValueKey(deliveryId),
+      repository: widget.repository,
+      deliveryId: deliveryId,
+      route: _route,
+      onClosed: (mission) => _open(_MissionDetail(mission)),
+      onViewRoute: () => _selectTab(1),
+      onViewStop: _viewStop,
+    ),
+    _ReportDetail(:final deliveryId, :final origin) => IncidentReportView(
+      repository: widget.repository,
+      deliveryId: deliveryId,
+      driverName: switch (_home.driver) {
+        null => null,
+        final driver => '${driver.firstName} ${driver.lastName}',
+      },
+      readPosition: widget.readPosition,
+      onReported: (incident) => _open(_IncidentDetail(incident)),
+      onCancel: () => origin == null ? _back() : _open(origin),
+    ),
+    _IncidentDetail(:final incident) => IncidentView(
+      key: ValueKey(incident.id),
+      repository: widget.repository,
+      incident: incident,
+      onViewRoute: () => _selectTab(1),
+      onViewReturn: (deliveryId) => _open(_ReturnDetail(deliveryId)),
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {

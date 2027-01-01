@@ -124,7 +124,7 @@ class DriverSecurityIT {
     @ParameterizedTest
     @ValueSource(strings = {
             "/api/drivers/me", "/api/drivers/me/missions", "/api/drivers/me/route",
-            "/api/drivers/me/transfers", "/api/drivers/me/history",
+            "/api/drivers/me/transfers", "/api/drivers/me/history", "/api/drivers/me/incidents",
             "/api/drivers/me/history/a18a512b-7f91-44ac-8f07-c5e29e2db311",
             "/api/drivers/me/incidents/a18a512b-7f91-44ac-8f07-c5e29e2db311"
     })

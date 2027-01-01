@@ -1,7 +1,8 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
 import '../data/driver_repository.dart';
 import '../domain/driver.dart';
+import '../domain/incident.dart';
 import '../domain/mission.dart';
 
 /// DRV-01. The server decides every change of the shift.
@@ -14,6 +15,7 @@ class DriverHomeController extends ChangeNotifier {
   DriverFailure? _driverFailure;
   List<Mission>? _missions;
   DriverFailure? _missionsFailure;
+  Incident? _incident;
   DriverFailure? _shiftFailure;
   bool _loading = false;
   bool _changingShift = false;
@@ -26,6 +28,18 @@ class DriverHomeController extends ChangeNotifier {
   /// Null until the first successful response: not the same as empty.
   List<Mission>? get missions => _missions;
   DriverFailure? get missionsFailure => _missionsFailure;
+
+  /// The latest incident reported today, or the one that still leaves a parcel
+  /// waiting for another driver.
+  Incident? get incident {
+    final latest = _incident;
+    if (latest == null) return null;
+    final followed =
+        DateUtils.isSameDay(latest.reportedAt.toLocal(), DateTime.now()) ||
+        latest.reason == IncidentReason.vehicleBreakdown &&
+            latest.inCare(_missions ?? const []).isNotEmpty;
+    return followed ? latest : null;
+  }
 
   /// Why the last start or end of shift was not confirmed.
   DriverFailure? get shiftFailure => _shiftFailure;
@@ -57,6 +71,10 @@ class DriverHomeController extends ChangeNotifier {
       _load(generation, _repository.missions, (missions, failure) {
         _missions = missions ?? _missions;
         _missionsFailure = failure;
+      }),
+      // Only a shortcut: a failure stays silent.
+      _load(generation, _repository.incidents, (incidents, failure) {
+        if (incidents != null) _incident = incidents.firstOrNull;
       }),
     ]);
     if (generation != _generation) return;
@@ -126,6 +144,7 @@ class DriverHomeController extends ChangeNotifier {
     _loading = false;
     _driver = null;
     _missions = null;
+    _incident = null;
     _driverFailure = failure;
   }
 

@@ -21,6 +21,7 @@ class DropOffView extends StopView {
     required super.onClosed,
     required super.onViewRoute,
     required super.onViewStop,
+    required super.onReport,
     super.open,
   });
 

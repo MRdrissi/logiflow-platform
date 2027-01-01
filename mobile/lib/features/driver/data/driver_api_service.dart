@@ -1,6 +1,7 @@
 import '../../../core/network/api_client.dart';
 import '../../deliveries/domain/delivery.dart';
 import '../../deliveries/domain/delivery_draft.dart';
+import '../domain/incident.dart';
 
 /// The token alone identifies the driver: no request names one.
 class DriverApiService {
@@ -58,11 +59,49 @@ class DriverApiService {
   Future<Json> confirmDropOff(String deliveryId) =>
       _client.postEmpty('${_dropOff(deliveryId)}/confirmation');
 
+  Future<Json> startReturn(String deliveryId) => _client.postEmpty(
+    '$_base/missions/${requireId(deliveryId)}/start-return',
+  );
+
+  Future<Json> parcelReturn(String deliveryId) =>
+      _client.getJson(_return(deliveryId));
+
+  Future<Json> arriveAtSender(String deliveryId) =>
+      _client.postEmpty('${_return(deliveryId)}/arrival');
+
+  Future<Json> resendReturnCode(String deliveryId) =>
+      _client.postEmpty('${_return(deliveryId)}/code');
+
+  Future<Json> confirmReturn(String deliveryId, String code) =>
+      _client.postJson('${_return(deliveryId)}/confirmation', {'code': code});
+
+  Future<Json> reportIncident(IncidentReport report) => _client.postJson(
+    '$_base/incidents',
+    report.toJson(),
+    idempotencyKey: report.commandKey,
+    expectedStatus: 201,
+  );
+
+  Future<Json> incident(String id) =>
+      _client.getJson('$_base/incidents/${requireId(id)}');
+
+  Future<Json> incidents({required int size, String? deliveryId}) =>
+      _client.getJson(
+        '$_base/incidents',
+        query: {
+          'size': '$size',
+          if (deliveryId != null) 'deliveryId': requireId(deliveryId),
+        },
+      );
+
   static String _pickup(String deliveryId) =>
       '/api/deliveries/${requireId(deliveryId)}/pickup';
 
   static String _dropOff(String deliveryId) =>
       '/api/deliveries/${requireId(deliveryId)}/drop-off';
+
+  static String _return(String deliveryId) =>
+      '/api/deliveries/${requireId(deliveryId)}/return';
 
   Future<Json> currentRoute() => _client.getJson('$_base/route');
 

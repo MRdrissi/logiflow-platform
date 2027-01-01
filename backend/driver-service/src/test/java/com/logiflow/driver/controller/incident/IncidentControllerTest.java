@@ -212,6 +212,18 @@ class IncidentControllerTest {
     }
 
     @Test
+    void listsTheIncidentsOfTheDriver() throws Exception {
+        when(incidents.list("account-1", 0, 1, DELIVERY))
+                .thenReturn(new IncidentPage(List.of(INCIDENT), 0, 1, 1, 1));
+
+        mvc.perform(get("/api/drivers/me/incidents").principal(driver())
+                        .param("size", "1").param("deliveryId", DELIVERY.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"content\":[" + BODY + "],\"page\":0,\"size\":1,"
+                        + "\"totalElements\":1,\"totalPages\":1}", JsonCompareMode.STRICT));
+    }
+
+    @Test
     void listsTheIncidentsForAnAdministrator() throws Exception {
         when(incidents.list(new IncidentFilter(0, 20, null, DELIVERY)))
                 .thenReturn(new IncidentPage(List.of(INCIDENT), 0, 20, 1, 1));
