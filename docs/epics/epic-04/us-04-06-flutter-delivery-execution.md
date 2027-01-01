@@ -125,3 +125,29 @@ As for the pickup, each step is read again from the server. A verified recipient
 ### Left for the next tickets
 
 - Report of an absent recipient or a refused parcel, and return to the sender: SDA-212.
+
+## ST-04-06-05 — Validation (SDA-211)
+
+| Subject | Evidence |
+| --- | --- |
+| Complete journey in one session: shift, route, pickup, network loss, drop-off, end of shift | `delivery_execution_journey_test.dart` |
+| Order of the stops and only the next one executable | `route_view_test.dart` |
+| Last route readable and read only without network, token expired | `route_view_test.dart`, `widget_test.dart` |
+| Home during a route: progress, next stop, load | `driver_home_screen_test.dart` |
+| Departure shown only once recorded, cancellation saved first | `pickup_view_test.dart`, `drop_off_view_test.dart` |
+| Codes: wrong, blocked, expired, resent | `pickup_view_test.dart`, `drop_off_view_test.dart` |
+| No handover with the code alone | `drop_off_view_test.dart`, `DeliveryCqrsContract` |
+| Lost answer, repeated taps, screen reopened | `pickup_view_test.dart`, `drop_off_view_test.dart` |
+| Contact hidden once the stop is done or the access is lost | `pickup_view_test.dart`, `drop_off_view_test.dart`, `DeliveryCqrsContract` |
+| Responses and refusals of the API | `driver_repository_test.dart` |
+| Narrow screen with a large text | One test for each screen |
+| Real services | [Pickup](../../../tests/e2e/README.md#pickup-journey) and [drop-off](../../../tests/e2e/README.md#drop-off-journey) journeys in the CI, by the API |
+
+The Flutter tests run in the CI with a simulated Gateway that follows the contracts. `DeliveryCqrsContract` also runs on Oracle locally, with `PickupHandlerIT` and `DropOffHandlerIT`.
+
+### Known limits
+
+- No push notification before EPIC-06: an open screen reads the server every 30 seconds, and every 2 seconds while a departure or the route is awaited.
+- The codes are sent as simulated SMS, readable in Mailpit.
+- `Report an incident` is disabled, and a return only shows the details of its assignment, until SDA-212.
+- No map or navigation before EPIC-05.
