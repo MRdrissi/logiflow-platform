@@ -6,6 +6,7 @@ import com.logiflow.driver.domain.exception.mission.MissionNotAcknowledgedExcept
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
 import com.logiflow.driver.domain.exception.route.RouteNotStartedException;
+import com.logiflow.driver.domain.exception.route.RouteUpdateNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.exception.shift.DriverOfflineException;
 import com.logiflow.driver.domain.model.Driver;
@@ -18,6 +19,7 @@ import com.logiflow.driver.domain.model.route.StopType;
 import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.mission.MissionStore;
 import com.logiflow.driver.domain.repository.route.RouteStore;
+import com.logiflow.driver.domain.repository.transfer.TransferStore;
 import com.logiflow.driver.domain.service.MissionEvents;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -45,11 +47,12 @@ class StartPickupHandlerTest {
     private final DriverStore drivers = mock(DriverStore.class);
     private final MissionStore missions = mock(MissionStore.class);
     private final RouteStore routes = mock(RouteStore.class);
+    private final TransferStore transfers = mock(TransferStore.class);
     private final DriverActivityHandler activity = mock(DriverActivityHandler.class);
     private final MissionEvents events = mock(MissionEvents.class);
 
     private final StartPickupHandler handler = new StartPickupHandler(
-            drivers, missions, routes, activity, events,
+            drivers, missions, routes, transfers, activity, events,
             TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -90,6 +93,18 @@ class StartPickupHandlerTest {
         assertEquals(departing, handler.handle("account-1", DELIVERY_ID));
         verify(activity).routeStarted(DRIVER_ID);
         verify(events).pickupRequested(MISSION_ID, DELIVERY_ID, DRIVER_ID, ROUTE_ID, NOW);
+    }
+
+    @Test
+    void waitsForTheAcknowledgementOfAnUpdatedRoute() {
+
+        stored(mission(MissionStatus.ACKNOWLEDGED, NOW, null));
+        nextPickup(DELIVERY_ID);
+        when(transfers.awaitsAcknowledgement(DRIVER_ID)).thenReturn(true);
+
+        assertThrows(RouteUpdateNotAcknowledgedException.class,
+                () -> handler.handle("account-1", DELIVERY_ID));
+        verifyNoInteractions(activity, events);
     }
 
     @Test

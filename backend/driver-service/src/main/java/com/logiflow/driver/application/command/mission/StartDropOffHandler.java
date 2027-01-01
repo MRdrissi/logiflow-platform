@@ -5,6 +5,7 @@ import com.logiflow.driver.application.query.MissionQueries;
 import com.logiflow.driver.domain.exception.delivery.DeliveryInterruptedException;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
+import com.logiflow.driver.domain.exception.route.RouteUpdateNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.model.mission.Mission;
 import com.logiflow.driver.domain.model.transfer.Transfer;
@@ -81,6 +82,11 @@ public class StartDropOffHandler {
                     .orElseThrow(StopNotNextException::new);
 
             mission.requireAttemptOpen(now);
+
+            // The driver must know the new stops before going on.
+            if (transfers.awaitsAcknowledgement(driverId)) {
+                throw new RouteUpdateNotAcknowledgedException();
+            }
 
             // Refused when the driver is not on shift.
             activity.routeStarted(driverId);

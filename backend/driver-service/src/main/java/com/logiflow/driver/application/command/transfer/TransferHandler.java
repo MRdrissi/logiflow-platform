@@ -3,6 +3,7 @@ package com.logiflow.driver.application.command.transfer;
 import com.logiflow.driver.application.command.shift.DriverActivityHandler;
 import com.logiflow.driver.application.query.MissionQueries;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
+import com.logiflow.driver.domain.exception.route.RouteUpdateNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.exception.transfer.HandoverNotConfirmedException;
 import com.logiflow.driver.domain.exception.transfer.TransferNotFoundException;
@@ -91,6 +92,11 @@ public class TransferHandler {
             routes.findCurrent(driverId, LocalDate.ofInstant(now, MissionQueries.LOCAL_ZONE))
                     .filter(route -> route.nextIsPickupOf(deliveryId))
                     .orElseThrow(StopNotNextException::new);
+
+            // The driver must know the new stops before going on.
+            if (transfers.awaitsAcknowledgement(driverId)) {
+                throw new RouteUpdateNotAcknowledgedException();
+            }
 
             // Refused when the driver is not on shift.
             activity.routeStarted(driverId);

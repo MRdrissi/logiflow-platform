@@ -17,6 +17,7 @@ import com.logiflow.driver.domain.exception.mission.NextAttemptTooEarlyException
 import com.logiflow.driver.domain.exception.mission.WaitNotOverException;
 import com.logiflow.driver.domain.exception.route.RouteNotFoundException;
 import com.logiflow.driver.domain.exception.route.RouteNotStartedException;
+import com.logiflow.driver.domain.exception.route.RouteUpdateNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.exception.shift.AccountSuspendedException;
 import com.logiflow.driver.domain.exception.shift.DriverOfflineException;
@@ -183,6 +184,14 @@ public class ApiExceptionHandler {
             TransferWithoutReceiverException exception, HttpServletRequest request
     ) {
         return error(HttpStatus.CONFLICT, "TRANSFER_WITHOUT_RECEIVER",
+                exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(RouteUpdateNotAcknowledgedException.class)
+    public ResponseEntity<ApiError> routeUpdateNotAcknowledged(
+            RouteUpdateNotAcknowledgedException exception, HttpServletRequest request
+    ) {
+        return error(HttpStatus.CONFLICT, "ROUTE_UPDATE_NOT_ACKNOWLEDGED",
                 exception.getMessage(), request);
     }
 

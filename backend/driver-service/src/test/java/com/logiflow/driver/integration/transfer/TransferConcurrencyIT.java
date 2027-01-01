@@ -67,6 +67,7 @@ class TransferConcurrencyIT extends DeliveryScenario {
             UUID receiver = driver("Sara");
             breakDown(omar, HAY_RIAD);
             interrupt(6, BREAKDOWN);
+            missions.acknowledgeTransfer(receiver, delivery, BREAKDOWN);
             handler.confirmHandover(omar.toString(), delivery);
             return receiver;
         });

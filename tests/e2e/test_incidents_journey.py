@@ -60,7 +60,7 @@ LATER_STOPS = (60, 150)
 # A second attempt must fit in the current day.
 DAY_MARGIN_MINUTES = 120
 
-EXPECTED_CHECKS = 70
+EXPECTED_CHECKS = 71
 
 
 # ==================================================
@@ -420,6 +420,12 @@ def breakdown(admin, client, account, replacement, other_driver, depot):
         "Handover alone does not move the parcel",
         route_summary(account)[0]["load"]["parcelCount"] == 1,
     )
+    refused(
+        "Receipt is refused before the updated route is acknowledged",
+        replacement.call("POST", path + "/confirm-receipt"),
+        409, "ROUTE_UPDATE_NOT_ACKNOWLEDGED",
+    )
+    step(replacement, mission_path(delivery) + "/acknowledge")
     step(replacement, path + "/confirm-receipt")
 
     def resumed():

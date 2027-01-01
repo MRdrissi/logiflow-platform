@@ -3,6 +3,7 @@ package com.logiflow.driver.integration.transfer;
 import com.logiflow.driver.application.command.mission.StartDropOffHandler;
 import com.logiflow.driver.application.command.transfer.TransferHandler;
 import com.logiflow.driver.domain.exception.delivery.DeliveryInterruptedException;
+import com.logiflow.driver.domain.exception.route.RouteUpdateNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.transfer.HandoverNotConfirmedException;
 import com.logiflow.driver.domain.exception.transfer.TransferNotFoundException;
 import com.logiflow.driver.domain.exception.transfer.TransferWithoutReceiverException;
@@ -57,6 +58,7 @@ class TransferIT extends DeliveryScenario {
     }
 
     private Transfer receive(UUID driver, Instant now) {
+        missions.acknowledgeTransfer(driver, delivery, now);
         return at(now).confirmReceipt(driver.toString(), delivery);
     }
 
@@ -126,6 +128,34 @@ class TransferIT extends DeliveryScenario {
                 "SELECT ROUTE_ID FROM ROUTES WHERE DRIVER_ID = ?", String.class, omar.toString()));
         assertEquals("Street", breakdowns.meetingPoint(breakdowns.latest(routeId).orElseThrow(),
                 route(omar).reference(), assignments.job(delivery).pickup().address()).street());
+    }
+
+    @Test
+    void theReceiverAcknowledgesTheUpdatedRouteFirst() {
+        collect();
+        var sara = driver("Sara");
+        assertFalse(transfers.awaitsAcknowledgement(sara));
+        breakDown(omar, HAY_RIAD);
+        interrupt(6, BREAKDOWN);
+        handOver(omar, HANDOVER);
+
+        assertTrue(transfers.awaitsAcknowledgement(sara));
+        assertFalse(route(sara).nextStop().orElseThrow().acknowledged());
+        assertThrows(RouteUpdateNotAcknowledgedException.class,
+                () -> at(HANDOVER).confirmReceipt(sara.toString(), delivery));
+
+        // Recorded once. The mission still waits for the parcel.
+        missions.acknowledgeTransfer(sara, delivery, HANDOVER);
+        missions.acknowledgeTransfer(sara, delivery, RECEIPT);
+        assertFalse(transfers.awaitsAcknowledgement(sara));
+        assertTrue(route(sara).nextStop().orElseThrow().acknowledged());
+        assertEquals(MissionStatus.INCOMING, mission(sara).status());
+        assertEquals(HANDOVER, mission(sara).acknowledgedAt());
+
+        // The receipt keeps the time of the acknowledgement.
+        at(RECEIPT).confirmReceipt(sara.toString(), delivery);
+        assertEquals(MissionStatus.ACKNOWLEDGED, mission(sara).status());
+        assertEquals(HANDOVER, mission(sara).acknowledgedAt());
     }
 
     @Test

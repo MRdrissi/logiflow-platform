@@ -19,6 +19,9 @@ public interface TransferStore {
     // The latest transfer of this delivery for this driver, even completed.
     Optional<Transfer> find(UUID driverId, UUID deliveryId);
 
+    // A parcel to receive was added to the route, and the driver has not acknowledged it.
+    boolean awaitsAcknowledgement(UUID driverId);
+
     // The caller holds the lock and has checked the state of the transfer.
     void confirmHandover(UUID deliveryId, Instant at);
 

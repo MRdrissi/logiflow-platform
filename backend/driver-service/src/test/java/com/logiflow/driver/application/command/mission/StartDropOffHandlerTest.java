@@ -4,6 +4,7 @@ import com.logiflow.driver.application.command.shift.DriverActivityHandler;
 import com.logiflow.driver.domain.exception.delivery.DeliveryInterruptedException;
 import com.logiflow.driver.domain.exception.mission.MissionNotFoundException;
 import com.logiflow.driver.domain.exception.mission.MissionRemovedException;
+import com.logiflow.driver.domain.exception.route.RouteUpdateNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.exception.shift.DriverOfflineException;
 import com.logiflow.driver.domain.model.Driver;
@@ -149,6 +150,18 @@ class StartDropOffHandlerTest {
 
         handler.handle("account-1", DELIVERY_ID);
         verify(events).dropOffRequested(MISSION_ID, DELIVERY_ID, DRIVER_ID, ROUTE_ID, NOW);
+    }
+
+    @Test
+    void waitsForTheAcknowledgementOfAnUpdatedRoute() {
+
+        stored(leavingForTheDropOff(null));
+        parcelOnBoard();
+        when(transfers.awaitsAcknowledgement(DRIVER_ID)).thenReturn(true);
+
+        assertThrows(RouteUpdateNotAcknowledgedException.class,
+                () -> handler.handle("account-1", DELIVERY_ID));
+        verifyNoInteractions(activity, events);
     }
 
     @Test

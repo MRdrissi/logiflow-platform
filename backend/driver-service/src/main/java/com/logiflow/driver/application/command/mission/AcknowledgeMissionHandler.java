@@ -49,6 +49,9 @@ public class AcknowledgeMissionHandler {
             missions.acknowledge(driverId, deliveryId, now).ifPresent(missionId ->
                     events.acknowledged(missionId, deliveryId, driverId, now));
 
+            // A transfer changes the route, not the delivery: no message.
+            missions.acknowledgeTransfer(driverId, deliveryId, now);
+
             Mission mission = missions.find(driverId, deliveryId)
                     .orElseThrow(MissionNotFoundException::new);
 

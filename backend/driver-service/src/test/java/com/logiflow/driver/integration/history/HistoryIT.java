@@ -66,6 +66,7 @@ class HistoryIT extends DeliveryScenario {
         var events = mock(MissionEvents.class);
         var handler = new TransferHandler(drivers, transfers, routes, activity, events, transactions,
                 Clock.fixed(RECEIPT, ZoneOffset.UTC));
+        missions.acknowledgeTransfer(receiver, delivery, RECEIPT);
         handler.confirmHandover(omar.toString(), delivery);
         handler.confirmReceipt(receiver.toString(), delivery);
         var receipt = ArgumentCaptor.forClass(Receipt.class);

@@ -66,6 +66,7 @@ class ReturnTransferIT extends DeliveryScenario {
     private Receipt exchange(UUID receiver) {
         var handler = new TransferHandler(drivers, transfers, routes, activity, events, transactions,
                 Clock.fixed(RECEIPT, ZoneOffset.UTC));
+        missions.acknowledgeTransfer(receiver, delivery, RECEIPT);
         handler.confirmHandover(omar.toString(), delivery);
         assertEquals(Transfer.Status.COMPLETED, handler.confirmReceipt(receiver.toString(), delivery).status());
         var receipt = ArgumentCaptor.forClass(Receipt.class);

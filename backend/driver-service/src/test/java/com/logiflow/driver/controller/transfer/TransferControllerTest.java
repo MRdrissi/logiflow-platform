@@ -5,6 +5,7 @@ import com.logiflow.driver.application.command.transfer.TransferHandler;
 import com.logiflow.driver.application.query.transfer.TransferQueries;
 import com.logiflow.driver.controller.error.ApiExceptionHandler;
 import com.logiflow.driver.domain.exception.driver.DriverNotFoundException;
+import com.logiflow.driver.domain.exception.route.RouteUpdateNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.transfer.HandoverNotConfirmedException;
 import com.logiflow.driver.domain.exception.transfer.TransferNotFoundException;
 import com.logiflow.driver.domain.exception.transfer.TransferWithoutReceiverException;
@@ -90,12 +91,15 @@ class TransferControllerTest {
                 .thenThrow(new TransferWithoutReceiverException());
         when(confirmations.confirmReceipt("account-1", MISSION.deliveryId()))
                 .thenThrow(new HandoverNotConfirmedException())
+                .thenThrow(new RouteUpdateNotAcknowledgedException())
                 .thenThrow(new TransferNotFoundException());
 
         confirm("confirm-handover").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("TRANSFER_WITHOUT_RECEIVER"));
         confirm("confirm-receipt").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("HANDOVER_NOT_CONFIRMED"));
+        confirm("confirm-receipt").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROUTE_UPDATE_NOT_ACKNOWLEDGED"));
         confirm("confirm-receipt").andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("TRANSFER_NOT_FOUND"));
     }

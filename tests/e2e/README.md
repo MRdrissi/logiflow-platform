@@ -104,12 +104,12 @@ takes it over. The codes of the sender are read in Mailpit.
 | Return | Wrong code refused, code of the sender required, `Failed` only once the parcel is returned |
 | Breakdown | Delivery not started reassigned and still cancellable, parcel on board kept by the first driver |
 | Disagreement during the transfer | Recorded, nothing moves |
-| Transfer | Receipt refused before the handover, one load at a time, delivery resumed |
+| Transfer | Receipt refused before the handover and before the acknowledgement of the updated route, one load at a time, delivery resumed |
 | Refusal after the transfer | Return by the second driver, without another attempt |
 | Supervision | Incidents of the delivery, timelines, access refused to a driver |
 
 ```text
-ALL TESTS PASSED: 70/70
+ALL TESTS PASSED: 71/71
 ```
 
 - The script moves the arrivals and the next attempts back in the database, instead of waiting ten

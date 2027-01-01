@@ -1,6 +1,7 @@
 package com.logiflow.driver.application.command.transfer;
 
 import com.logiflow.driver.application.command.shift.DriverActivityHandler;
+import com.logiflow.driver.domain.exception.route.RouteUpdateNotAcknowledgedException;
 import com.logiflow.driver.domain.exception.route.StopNotNextException;
 import com.logiflow.driver.domain.exception.shift.DriverOfflineException;
 import com.logiflow.driver.domain.exception.transfer.HandoverNotConfirmedException;
@@ -118,6 +119,19 @@ class TransferHandlerTest {
         assertThrows(HandoverNotConfirmedException.class,
                 () -> handler.confirmReceipt("account-1", DELIVERY_ID));
         assertThrows(StopNotNextException.class,
+                () -> handler.confirmReceipt("account-1", DELIVERY_ID));
+        nothingSaved();
+        verifyNoInteractions(activity);
+    }
+
+    @Test
+    void refusesTheReceiptBeforeTheAcknowledgementOfTheRoute() {
+
+        stored(transfer(RECEIVER, NOW, null), transfer(RECEIVER, NOW, null));
+        nextPickup(DELIVERY_ID);
+        when(transfers.awaitsAcknowledgement(DRIVER_ID)).thenReturn(true);
+
+        assertThrows(RouteUpdateNotAcknowledgedException.class,
                 () -> handler.confirmReceipt("account-1", DELIVERY_ID));
         nothingSaved();
         verifyNoInteractions(activity);

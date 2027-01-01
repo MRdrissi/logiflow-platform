@@ -70,6 +70,18 @@ class AcknowledgeMissionHandlerTest {
         verifyNoInteractions(events);
     }
 
+    // The delivery stays interrupted: only the route of the receiver has changed.
+    @Test
+    void publishesNothingForATransfer() {
+
+        Mission incoming = mission(MissionStatus.INCOMING, NOW, null);
+        stored(incoming);
+
+        assertEquals(incoming, handler.handle("account-1", DELIVERY_ID));
+        verify(missions).acknowledgeTransfer(DRIVER_ID, DELIVERY_ID, NOW);
+        verifyNoInteractions(events);
+    }
+
     @Test
     void explainsRefusals() {
 

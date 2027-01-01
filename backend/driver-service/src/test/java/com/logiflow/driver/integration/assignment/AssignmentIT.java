@@ -299,7 +299,7 @@ class AssignmentIT {
     }
 
     private void leave(UUID driver, UUID id) {
-        new StartPickupHandler(drivers, missions, routes, activity, events, transactions,
+        new StartPickupHandler(drivers, missions, routes, transfers, activity, events, transactions,
                 Clock.fixed(ROUTE_DAY, ZoneOffset.UTC)).handle(driver.toString(), id);
     }
 

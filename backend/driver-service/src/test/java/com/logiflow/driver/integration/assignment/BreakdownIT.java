@@ -136,7 +136,7 @@ class BreakdownIT extends DeliveryScenario {
 
         // Nothing starts before the transfer, and a new attempt changes nothing.
         assertThrows(StopNotNextException.class, () -> new StartPickupHandler(drivers, missions, routes,
-                activity, missionEvents, transactions, Clock.fixed(BREAKDOWN, ZoneOffset.UTC))
+                transfers, activity, missionEvents, transactions, Clock.fixed(BREAKDOWN, ZoneOffset.UTC))
                 .handle(sara.toString(), delivery));
         retryAt(BREAKDOWN.plusSeconds(120));
         assertEquals(incoming, mission(sara));

@@ -105,6 +105,14 @@ public class JdbcTransferStore implements TransferStore {
     }
 
     @Override
+    public boolean awaitsAcknowledgement(UUID driverId) {
+        return jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM MISSIONS
+                WHERE DRIVER_ID = ? AND STATUS = 'INCOMING' AND ACKNOWLEDGED_AT IS NULL
+                """, Integer.class, driverId.toString()) > 0;
+    }
+
+    @Override
     public void confirmHandover(UUID deliveryId, Instant at) {
         assignments.handOver(deliveryId, at);
     }

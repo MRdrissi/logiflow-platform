@@ -341,7 +341,7 @@ public class AssignmentStore {
         withdraw(holder, "REASSIGNED", at);
         // The attempts belong to the delivery, as for a reassignment.
         jdbc.update("""
-                UPDATE MISSIONS SET STATUS = 'ACKNOWLEDGED', ACKNOWLEDGED_AT = ?,
+                UPDATE MISSIONS SET STATUS = 'ACKNOWLEDGED', ACKNOWLEDGED_AT = NVL(ACKNOWLEDGED_AT, ?),
                     (FAILED_ATTEMPTS, NEXT_ATTEMPT_AT) = (
                         SELECT p.FAILED_ATTEMPTS, p.NEXT_ATTEMPT_AT FROM MISSIONS p WHERE p.MISSION_ID = ?)
                 WHERE MISSION_ID = ?

@@ -63,6 +63,15 @@ public class JdbcMissionStore implements MissionStore {
             WHERE MISSION_ID = ?
             """;
 
+    private static final String ACKNOWLEDGE_TRANSFER = """
+            UPDATE MISSIONS
+            SET ACKNOWLEDGED_AT = ?
+            WHERE DRIVER_ID = ?
+              AND DELIVERY_ID = ?
+              AND STATUS = 'INCOMING'
+              AND ACKNOWLEDGED_AT IS NULL
+            """;
+
     private static final String SELECT_READY = """
             SELECT m.MISSION_ID, r.ROUTE_ID
             FROM MISSIONS m
@@ -107,6 +116,13 @@ public class JdbcMissionStore implements MissionStore {
         }));
 
         return missionId.map(UUID::fromString);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void acknowledgeTransfer(UUID driverId, UUID deliveryId, Instant acknowledgedAt) {
+        jdbcTemplate.update(ACKNOWLEDGE_TRANSFER, acknowledgedAt.atOffset(ZoneOffset.UTC),
+                driverId.toString(), deliveryId.toString());
     }
 
     @Override

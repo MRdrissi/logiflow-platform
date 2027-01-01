@@ -21,6 +21,10 @@ public interface MissionStore {
     // A simultaneous acknowledgement or removal is awaited: the first change wins.
     Optional<UUID> acknowledge(UUID driverId, UUID deliveryId, Instant acknowledgedAt);
 
+    // Records that the driver has read the update of the route. The mission stays INCOMING
+    // until the receipt. Changes nothing for another status or a repeated command.
+    void acknowledgeTransfer(UUID driverId, UUID deliveryId, Instant acknowledgedAt);
+
     record Departure(UUID missionId, UUID routeId) {
     }
 
