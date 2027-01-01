@@ -44,6 +44,7 @@ import {
 
 import {
     getDriverRoute,
+    listDeliveryIncidents,
     listDrivers,
 } from "@/lib/api/driver-queries";
 
@@ -152,9 +153,10 @@ async function OpenDelivery({
   id: string;
   search: DeliverySearch;
 }) {
-    const [delivery, history] = await Promise.all([
+    const [delivery, history, incidents] = await Promise.all([
         loadOrFailure(getDelivery(id)),
         loadOrFailure(getDeliveryHistory(id)),
+        loadOrFailure(listDeliveryIncidents(id)),
     ]);
 
     const route = typeof delivery !== "string" && delivery.assignment
@@ -180,6 +182,7 @@ async function OpenDelivery({
             delivery={delivery}
             route={route}
             history={history}
+            incidents={incidents}
         />
     );
 }

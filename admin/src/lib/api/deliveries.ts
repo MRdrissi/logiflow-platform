@@ -57,6 +57,13 @@ const DELIVERY_EVENT_TYPES = [
     "DeliveryCancelled",
 ] as const;
 
+const DELIVERY_ALERTS = [
+    "INTERRUPTED",
+    "ABSENCE",
+    "DELAYED",
+    "RETURN",
+] as const;
+
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 export type CancellationReason =
@@ -64,6 +71,8 @@ export type CancellationReason =
 
 export type DeliveryEventType =
     (typeof DELIVERY_EVENT_TYPES)[number];
+
+export type DeliveryAlert = (typeof DELIVERY_ALERTS)[number];
 
 const DELIVERY_OPERATIONS = ["PICKUP", "DROP_OFF", "RETURN"] as const;
 
@@ -141,9 +150,19 @@ export type Delivery = {
     assignment?: DeliveryAssignment;
     /** Can be missing for a short time after the assignment. */
     driver?: AssignedDriver;
+    /** Only while the execution needs attention. */
+    alert?: DeliveryAlert;
+    /** Only with the alert DELAYED. */
+    delayMinutes?: number;
 };
 
 export type DeliveryPage = Page<Delivery>;
+
+/** The name can arrive after the driver. */
+export type StepDriver = {
+    id: string;
+    name?: string;
+};
 
 export type DeliveryEvent = {
     type: DeliveryEventType;
@@ -156,6 +175,8 @@ export type DeliveryEvent = {
     // Only for a resumption. The delay is 0 inside the agreed window.
     estimatedArrivalAt?: string;
     delayMinutes?: number;
+    /** In charge after this step. Missing for a step of the client. */
+    driver?: StepDriver;
 };
 
 export type DeliveryHistory = {
@@ -171,6 +192,7 @@ export type DeliveryFilters = {
     createdTo?: string;
     clientId?: string;
     driverId?: string;
+    alerts?: readonly DeliveryAlert[];
     page?: number;
     size?: number;
     sort?: DeliverySort;
@@ -202,6 +224,10 @@ export function deliveriesPath(
         params.append("statuses", status);
     }
 
+    for (const alert of filters.alerts ?? []) {
+        params.append("alerts", alert);
+    }
+
     const query = params.toString();
 
     return query ? `${DELIVERIES_PATH}?${query}` : DELIVERIES_PATH;
@@ -228,7 +254,7 @@ export function parseDelivery(body: unknown): Delivery | null {
 
     const {
         id, reference, clientId, status,
-        version, createdAt, updatedAt,
+        version, createdAt, updatedAt, alert, delayMinutes,
     } = delivery;
 
     const pickup = parsePoint(delivery.pickup);
@@ -263,6 +289,8 @@ export function parseDelivery(body: unknown): Delivery | null {
         (delivery.cancellation !== null && !cancellation) ||
         assignment === null ||
         driver === null ||
+        (alert !== undefined && !isOneOf(DELIVERY_ALERTS, alert)) ||
+        (delayMinutes !== undefined && !isNumber(delayMinutes)) ||
         !isNumber(version) ||
         !isInstant(createdAt) ||
         !isInstant(updatedAt)
@@ -275,6 +303,8 @@ export function parseDelivery(body: unknown): Delivery | null {
         price, status, cancellation, version, createdAt, updatedAt,
         ...(assignment && { assignment }),
         ...(driver && { driver }),
+        ...(alert && { alert }),
+        ...(delayMinutes !== undefined && { delayMinutes }),
     };
 }
 
@@ -299,10 +329,15 @@ export function parseDeliveryHistory(
 function parseEvent(body: unknown): DeliveryEvent | null {
     const {
         type, status, version, occurredAt, operation, attempt,
-        estimatedArrivalAt, delayMinutes,
+        estimatedArrivalAt, delayMinutes, driver,
     } = asRecord(body);
 
+    const stepDriver = driver === undefined
+        ? undefined
+        : parseStepDriver(driver);
+
     if (
+        stepDriver === null ||
         !isOneOf(DELIVERY_EVENT_TYPES, type) ||
         !isOneOf(DELIVERY_STATUSES, status) ||
         !isNumber(version) ||
@@ -311,21 +346,31 @@ function parseEvent(body: unknown): DeliveryEvent | null {
         return null;
     }
 
+    const step = {
+        type, status, version, occurredAt,
+        ...(stepDriver && { driver: stepDriver }),
+    };
+
     if (type === "DeliveryResumed") {
         return isInstant(estimatedArrivalAt) && isNumber(delayMinutes)
-            ? {
-                type, status, version, occurredAt,
-                estimatedArrivalAt, delayMinutes,
-            }
+            ? { ...step, estimatedArrivalAt, delayMinutes }
             : null;
     }
 
     if (type !== "DeliveryAttemptFailed") {
-        return { type, status, version, occurredAt };
+        return step;
     }
 
     return isOneOf(DELIVERY_OPERATIONS, operation) && isNumber(attempt)
-        ? { type, status, version, occurredAt, operation, attempt }
+        ? { ...step, operation, attempt }
+        : null;
+}
+
+function parseStepDriver(body: unknown): StepDriver | null {
+    const { id, name } = asRecord(body);
+
+    return isString(id) && (name === undefined || isString(name))
+        ? { id, ...(name !== undefined && { name }) }
         : null;
 }
 

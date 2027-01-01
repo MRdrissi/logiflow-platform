@@ -746,7 +746,8 @@ abstract class DeliveryCqrsContract {
                 "DeliveryInterrupted");
         mvc.perform(get(BASE).with(admin).param("clientId", owner).param("alerts", "INTERRUPTED"))
                 .andExpect(jsonPath("$.totalElements").value(1))
-                .andExpect(jsonPath("$.content[0].alert").value("INTERRUPTED"));
+                .andExpect(jsonPath("$.content[0].alert").value("INTERRUPTED"))
+                .andExpect(jsonPath("$.content[0].delayMinutes").doesNotExist());
         var sara = resumeLate(id, omar);
 
         mvc.perform(get(BASE).with(admin).param("clientId", owner).param("alerts", "INTERRUPTED"))
@@ -756,6 +757,7 @@ abstract class DeliveryCqrsContract {
                         .param("size", "1"))
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(id.toString()))
+                .andExpect(jsonPath("$.content[0].delayMinutes").value(8))
                 .andExpect(jsonPath("$.content[0].assignment.driverId").value(sara.driverId().toString()));
         mvc.perform(get(BASE).with(admin).param("clientId", owner))
                 .andExpect(jsonPath("$.totalElements").value(2));
@@ -774,7 +776,8 @@ abstract class DeliveryCqrsContract {
                 .andExpect(jsonPath("$.events[6].driver").doesNotExist());
 
         // The client sees the delay, but neither the drivers of the steps nor a raw payload.
-        mvc.perform(get(path).with(client)).andExpect(jsonPath("$.alert").value("DELAYED"));
+        mvc.perform(get(path).with(client)).andExpect(jsonPath("$.alert").value("DELAYED"))
+                .andExpect(jsonPath("$.delayMinutes").value(8));
         mvc.perform(get(BASE).with(client).param("tab", "ACTIVE").param("statuses", "IN_TRANSIT"))
                 .andExpect(jsonPath("$.content[0].alert").value("DELAYED"));
         String visible = body(mvc.perform(get(path + "/history").with(client)).andExpect(status().isOk()))
@@ -787,7 +790,8 @@ abstract class DeliveryCqrsContract {
         execute(id, sara, "DeliveryDropOffStarted", "DeliveryDropOffReached", "DeliveryRecipientVerified",
                 "DeliveryCompleted");
         replay.rebuild();
-        mvc.perform(get(path).with(client)).andExpect(jsonPath("$.alert").doesNotExist());
+        mvc.perform(get(path).with(client)).andExpect(jsonPath("$.alert").doesNotExist())
+                .andExpect(jsonPath("$.delayMinutes").doesNotExist());
         // Closed, and still among the deliveries of both drivers.
         for (var assignment : List.of(omar, sara)) {
             mvc.perform(get(BASE).with(admin).param("driverId", assignment.driverId().toString())
@@ -857,6 +861,27 @@ abstract class DeliveryCqrsContract {
                     .andExpect(jsonPath("$.events[0].delayMinutes").value(Math.max(0, delay)))
                     .andExpect(jsonPath("$.events[1].delayMinutes").doesNotExist());
         }
+    }
+
+    // A second breakdown hides the first delay, then the latest arrival replaces it.
+    @Test
+    @Transactional
+    void theDelayComesFromTheLatestResumption() throws Exception {
+        UUID id = UUID.fromString(createOrder().get("id").asString());
+        var omar = assign(id);
+        execute(id, omar, "DeliveryPickupStarted", "DeliveryPickupReached", "DeliveryCollected",
+                "DeliveryInterrupted");
+        var sara = resumeLate(id, omar);
+        execute(id, sara, "DeliveryInterrupted");
+        mvc.perform(get(BASE + "/" + id).with(admin)).andExpect(jsonPath("$.alert").value("INTERRUPTED"))
+                .andExpect(jsonPath("$.delayMinutes").doesNotExist());
+
+        var interrupted = store.load(id).orElseThrow();
+        store.append(interrupted.resume(new ResumeDelivery(UUID.randomUUID(), id, interrupted.version(), sara,
+                new DeliveryAssignment(UUID.randomUUID(), UUID.randomUUID()),
+                interrupted.destination().timeWindow().endAt().plusSeconds(1500)), UUID.randomUUID(), Instant.now()));
+        mvc.perform(get(BASE + "/" + id).with(admin)).andExpect(jsonPath("$.alert").value("DELAYED"))
+                .andExpect(jsonPath("$.delayMinutes").value(25));
     }
 
     // The parcel goes back to its sender: the window of the recipient no longer counts.

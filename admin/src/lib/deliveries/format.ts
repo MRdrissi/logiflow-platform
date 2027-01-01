@@ -1,5 +1,7 @@
 import type {
     CancellationReason,
+    Delivery,
+    DeliveryAlert,
     DeliveryEvent,
     DeliveryEventType,
     DeliveryPoint,
@@ -18,6 +20,13 @@ const STATUS_LABELS: Record<DeliveryStatus, string> = {
     DELIVERED: "Delivered",
     FAILED: "Failed",
     CANCELLED: "Cancelled",
+};
+
+const ALERT_LABELS: Record<DeliveryAlert, string> = {
+    INTERRUPTED: "Interrupted",
+    ABSENCE: "Absence",
+    DELAYED: "Delayed",
+    RETURN: "Return",
 };
 
 const EVENT_LABELS: Record<DeliveryEventType, string> = {
@@ -59,6 +68,19 @@ export function deliveryStatusLabel(
     status: DeliveryStatus
 ): string {
     return STATUS_LABELS[status];
+}
+
+export function deliveryAlertLabel(alert: DeliveryAlert): string {
+    return ALERT_LABELS[alert];
+}
+
+/** What needs attention now: a delay gives its minutes. */
+export function attentionLabel(
+    { alert, delayMinutes }: Pick<Delivery, "alert" | "delayMinutes">
+): string | undefined {
+    return alert === "DELAYED" && delayMinutes
+        ? `${delayMinutes} min late`
+        : alert && ALERT_LABELS[alert];
 }
 
 export function deliveryEventLabel(

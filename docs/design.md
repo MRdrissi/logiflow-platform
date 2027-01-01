@@ -56,6 +56,9 @@ and logical pixels for Flutter.
 | Primary | #173B67 | Brand and primary actions |
 | Primary Hover | #102B4D | Interactive states |
 | Primary Container | #DCE8F8 | Selected elements |
+| Primary Soft | #A9C6EA | Scheduled delivery, in the admin |
+| Primary Light | #3F74B5 | Delivery being picked up, in the admin |
+| Primary Medium | #28568F | Delivery in transit, in the admin |
 | Background | #F6F8FC | Application background |
 | Surface | #FFFFFF | Cards and navigation |
 | Foreground | #1E293B | Primary text |

@@ -26,6 +26,8 @@ public record DeliveryView(
         @JsonInclude(JsonInclude.Include.NON_NULL) AssignedDriver driver,
         // Only during the execution, when something needs attention.
         @JsonInclude(JsonInclude.Include.NON_NULL) DeliveryAlert alert,
+        // Full minutes after the agreed window, only with the alert DELAYED.
+        @JsonInclude(JsonInclude.Include.NON_NULL) Integer delayMinutes,
         List<DeliveryAction> allowedActions
 ) {
     // The result of a command of the owner: created or cancelled, so without an alert.
@@ -33,7 +35,8 @@ public record DeliveryView(
         return new DeliveryView(delivery.id(), delivery.reference(), delivery.clientId(),
                 delivery.pickup(), delivery.destination(), delivery.parcel(),
                 delivery.price(), delivery.status(), delivery.cancellation(),
-                delivery.version(), delivery.createdAt(), delivery.updatedAt(), delivery.assignment(), null, null,
+                delivery.version(), delivery.createdAt(), delivery.updatedAt(), delivery.assignment(),
+                null, null, null,
                 DeliveryAction.ofOwner(delivery.status(), false));
     }
 }

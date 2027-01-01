@@ -98,7 +98,7 @@ function render(component, props) {
     return { html, text };
 }
 
-function details(delivery, events = [], route) {
+function details(delivery, events = [], route, incidents = []) {
     return render(DeliveryDetails, {
         delivery,
         route: route ?? (delivery.assignment && {
@@ -114,6 +114,7 @@ function details(delivery, events = [], route) {
                 occurredAt: delivery.updatedAt,
             })),
         },
+        incidents,
     });
 }
 
@@ -167,6 +168,135 @@ test("a scheduled delivery shows its driver, route and assignment", () => {
     }
 });
 
+const omar = "Omar Idrissi";
+const sara = "Sara Amrani";
+const day = time => `2026-01-11T${time}:00Z`;
+
+// SFD ADM-03-C, in UTC: the delivery after the breakdown INC-014.
+const late = {
+    ...inTransit,
+    alert: "DELAYED",
+    delayMinutes: 8,
+    driver: { ...inTransit.driver, name: sara },
+};
+
+const breakdown = {
+    id: "4c1d7e2a-9b35-4f60-8a17-2e6d5c0b9f38",
+    reference: "INC-014",
+    reason: "VEHICLE_BREAKDOWN",
+    description: "The van will not start.",
+    reportedBy: omar,
+    routeReference: "RT-032",
+    reportedAt: day("08:56"),
+    timeline: [
+        ["REPORTED", "08:56", null, null],
+        // Another delivery of the same route.
+        ["REASSIGNED", "08:58", "another-delivery", "Karim Test"],
+        ["TRANSFER_OPENED", "08:56", late.id, null],
+        ["TRANSFER_ASSIGNED", "08:57", late.id, sara],
+        ["HANDOVER_CONFIRMED", "09:09", late.id, omar],
+        ["RECEIPT_CONFIRMED", "09:10", late.id, sara],
+    ].map(([type, time, deliveryId, driver]) => ({
+        type, occurredAt: day(time), deliveryId, driver,
+    })),
+};
+
+const lateEvents = [
+    ["DeliveryResumed", "IN_TRANSIT", day("09:11"), sara, {
+        estimatedArrivalAt: day("09:38"), delayMinutes: 8,
+    }],
+    ["DeliveryInterrupted", "IN_TRANSIT", day("08:56"), omar],
+    ["DeliveryCollected", "IN_TRANSIT", day("08:32"), omar],
+    ["DeliveryAssigned", "SCHEDULED", "2026-01-10T15:30:00Z", omar],
+    ["DeliveryCreated", "REQUESTED", "2026-01-10T11:10:00Z"],
+].map(([type, status, occurredAt, name, more], index) => ({
+    type, status, occurredAt, version: 5 - index,
+    ...(name && { driver: { id: name, name } }),
+    ...more,
+}));
+
+function lateDetails({ events = lateEvents, incidents = [breakdown] } = {}) {
+    return render(DeliveryDetails, {
+        delivery: late,
+        route: { reference: "RT-041", date: "2026-01-11" },
+        history: { deliveryId: late.id, events },
+        incidents,
+    });
+}
+
+test("the list shows what needs attention under the status", () => {
+    const row = delivery => render(DeliveryTable, {
+        deliveries: [delivery],
+        search,
+    }).text;
+
+    assert.match(row(late), /In transit 8 min late/);
+    assert.match(
+        row({ ...late, alert: "INTERRUPTED", delayMinutes: undefined }),
+        /In transit Interrupted/
+    );
+    assert.doesNotMatch(row(scheduled), /late|Interrupted|Absence/);
+});
+
+test("the details tell the whole story of INC-014", () => {
+    const rendered = lateDetails();
+    const { text } = rendered;
+
+    for (const value of [
+        "Collected 11 Jan 26, 09:32",
+        "ETA 11 Jan 26, 10:38",
+        `Name ${sara}`,
+        "RT-041, 11 Jan 26",
+        "Incident INC-014",
+        "Vehicle breakdown, transfer complete",
+        `Reported by ${omar}`,
+    ]) {
+        assert.ok(text.includes(value), value);
+    }
+
+    // Newest first, with the driver in charge.
+    const story = text.slice(text.indexOf("Event history"));
+
+    assert.match(story, new RegExp([
+        `Delivery resumed \\(8 min late\\) ${sara}`,
+        `Parcel received from the first driver ${sara}`,
+        `Parcel given to the other driver ${omar}`,
+        `Transfer planned with another driver ${sara}`,
+        `Delivery interrupted ${omar}`,
+        `Parcel collected ${omar}`,
+        `Driver assigned ${omar}`,
+        "Delivery created",
+    ].join(".*")));
+
+    assert.doesNotMatch(text, /Karim/);
+    assertReadOnly(rendered);
+});
+
+test("an arrival no longer counts after another problem", () => {
+    for (const type of ["DeliveryInterrupted", "DeliveryAttemptFailed"]) {
+        const { text } = lateDetails({
+            events: [
+                {
+                    type, status: "IN_TRANSIT", version: 6,
+                    occurredAt: day("09:20"),
+                    operation: "DROP_OFF", attempt: 1,
+                },
+                ...lateEvents,
+            ],
+        });
+
+        assert.doesNotMatch(text, /ETA/);
+    }
+});
+
+test("missing incidents keep the history readable", () => {
+    const { text } = lateDetails({ incidents: "unavailable" });
+
+    assert.match(text, /The incidents are unavailable/);
+    assert.match(text, /Delivery interrupted/);
+    assert.doesNotMatch(text, /INC-014/);
+});
+
 test("a missing route or contact keeps the details readable", () => {
     const { text } = details(
         { ...scheduled, driver: undefined }, [], "unavailable"
@@ -214,7 +344,8 @@ test("the filters offer the drivers and every status", () => {
 
     for (const label of [
         "Pending", "Scheduled", "Picking up", "In transit", "Cancelled",
-        "Any driver",
+        "Any driver", "Operational alerts", "All deliveries", "All alerts",
+        "Interrupted", "Absence", "Delayed", "Return",
     ]) {
         assert.ok(text.includes(label), label);
     }

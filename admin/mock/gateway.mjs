@@ -44,6 +44,7 @@ function listDeliveries(params) {
     const statuses = params.getAll("statuses");
     const clientId = params.get("clientId");
     const driverId = params.get("driverId");
+    const alerts = params.getAll("alerts");
     const from = Date.parse(params.get("createdFrom") ?? "");
     const to = Date.parse(params.get("createdTo") ?? "");
     const order = params.get("sort") === "createdAt,asc" ? 1 : -1;
@@ -70,6 +71,8 @@ function listDeliveries(params) {
                     delivery.assignment?.driverId === driverId) &&
                 (statuses.length === 0 ||
                     statuses.includes(delivery.status)) &&
+                (alerts.length === 0 ||
+                    alerts.includes(delivery.alert)) &&
                 texts.some(
                     text => text.toLowerCase().includes(search)
                 );
@@ -158,7 +161,91 @@ function listDelayedReturns() {
 
 const NOT_FOUND = { status: 404, code: "DELIVERY_NOT_FOUND" };
 
-function history({ id, status, version, createdAt, updatedAt }) {
+const MINUTE = 60 * 1000;
+
+function minutesBefore(instant, minutes) {
+    return new Date(Date.parse(instant) - minutes * MINUTE).toISOString();
+}
+
+/** A breakdown with the parcel on board, as in the example of ADM-03-C. */
+function delayedHistory({ id, createdAt, updatedAt, destination }) {
+    const [next, , , first] = drivers;
+
+    const steps = [
+        ["DeliveryResumed", "IN_TRANSIT", updatedAt, next, {
+            estimatedArrivalAt:
+                minutesBefore(destination.timeWindow.endAt, -8),
+            delayMinutes: 8,
+        }],
+        ["DeliveryInterrupted", "IN_TRANSIT",
+            minutesBefore(updatedAt, 15), first],
+        ["DeliveryCollected", "IN_TRANSIT",
+            minutesBefore(updatedAt, 39), first],
+        ["DeliveryPickupReached", "PICKING_UP",
+            minutesBefore(updatedAt, 44), first],
+        ["DeliveryPickupStarted", "PICKING_UP",
+            minutesBefore(updatedAt, 60), first],
+        ["DeliveryAssigned", "SCHEDULED", createdAt, first],
+        ["DeliveryCreated", "REQUESTED", createdAt],
+    ];
+
+    return {
+        deliveryId: id,
+        events: steps.map(
+            ([type, status, occurredAt, driver, details], index) => ({
+                type,
+                status,
+                version: steps.length - index,
+                occurredAt,
+                ...(driver && { driver: {
+                    id: driver.id,
+                    name: `${driver.firstName} ${driver.lastName}`,
+                } }),
+                ...details,
+            })
+        ),
+    };
+}
+
+/** Only the fields that the admin application reads. */
+function listIncidents(params) {
+    const [next, , , first] = drivers;
+
+    const incidents = deliveries
+        .filter(({ id, alert }) =>
+            alert === "DELAYED" && id === params.get("deliveryId"))
+        .map(({ id, updatedAt }) => ({
+            id: "00000000-0000-4000-b000-000000000014",
+            reference: "INC-014",
+            reason: "VEHICLE_BREAKDOWN",
+            description: "The van will not start.",
+            reportedBy: first,
+            route: { reference: "RT-032" },
+            reportedAt: minutesBefore(updatedAt, 15),
+            timeline: [
+                ["REPORTED", 15, null],
+                ["TRANSFER_OPENED", 15, null],
+                ["TRANSFER_ASSIGNED", 14, next],
+                ["HANDOVER_CONFIRMED", 2, first],
+                ["RECEIPT_CONFIRMED", 1, next],
+            ].map(([type, minutes, driver], index) => ({
+                type,
+                occurredAt: minutesBefore(updatedAt, minutes),
+                deliveryId: index === 0 ? null : id,
+                driver,
+            })),
+        }));
+
+    return paginate(incidents, params);
+}
+
+function history(delivery) {
+    const { id, status, version, createdAt, updatedAt } = delivery;
+
+    if (delivery.alert === "DELAYED") {
+        return delayedHistory(delivery);
+    }
+
     const events = [{
         type: "DeliveryCreated",
         status: "REQUESTED",
@@ -278,6 +365,8 @@ function read(pathname, params) {
             return listDrivers(params);
         case "/api/drivers/depots":
             return depots;
+        case "/api/drivers/incidents":
+            return listIncidents(params);
         case "/api/drivers/unassigned-deliveries":
             return listUnassignedDeliveries();
         case "/api/drivers/delayed-returns":

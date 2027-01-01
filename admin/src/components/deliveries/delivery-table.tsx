@@ -177,7 +177,7 @@ function DeliveryRow({
             </TableCell>
 
             <TableCell label="Status">
-                <DeliveryStatusBadge status={delivery.status} />
+                <DeliveryStatusBadge delivery={delivery} stacked />
             </TableCell>
 
             <TableCell label="Price (MAD)">

@@ -11,6 +11,10 @@ import {
 } from "@/components/deliveries/delivery-history";
 
 import {
+    DeliveryIncidents,
+} from "@/components/deliveries/delivery-incidents";
+
+import {
     DeliveryStatusBadge,
 } from "@/components/deliveries/delivery-status-badge";
 
@@ -32,6 +36,8 @@ import type {
     GatewayFailure,
 } from "@/lib/api/gateway-client";
 
+import type { Incident } from "@/lib/api/incidents";
+
 import {
     cancellationReasonLabel,
     formatAddress,
@@ -42,23 +48,33 @@ import {
     parcelCategoryLabel,
 } from "@/lib/deliveries/format";
 
+import {
+    expectedArrival,
+    timeOf,
+} from "@/lib/deliveries/progress";
+
 import { formatInstant } from "@/lib/format-instant";
 
 export function DeliveryDetails({
   delivery,
   route,
   history,
+  incidents,
 }: {
   delivery: Delivery;
   /** Undefined without an assigned driver. */
   route: DriverRoute | GatewayFailure | undefined;
   history: DeliveryHistory | GatewayFailure;
+  incidents: Incident[] | GatewayFailure;
 }) {
     const { parcel, cancellation } = delivery;
 
     const category = parcelCategoryLabel(parcel.category);
     const weight = `${parcel.weightKg} kg`;
     const price = `${formatAmount(delivery.price)} MAD`;
+
+    const events = typeof history === "string" ? [] : history.events;
+    const arrival = expectedArrival(delivery.status, events);
 
     return (
         <>
@@ -72,7 +88,7 @@ export function DeliveryDetails({
                         {delivery.reference}
                     </h2>
 
-                    <DeliveryStatusBadge status={delivery.status} />
+                    <DeliveryStatusBadge delivery={delivery} />
                 </div>
 
                 {/* The API gives no name for the client account. */}
@@ -117,6 +133,8 @@ export function DeliveryDetails({
                     icon={MapPin}
                     contactLabel="Sender"
                     point={delivery.pickup}
+                    doneLabel="Collected"
+                    doneAt={timeOf(events, "DeliveryCollected")}
                 />
 
                 <Stop
@@ -124,6 +142,9 @@ export function DeliveryDetails({
                     icon={Flag}
                     contactLabel="Recipient"
                     point={delivery.destination}
+                    doneLabel="Delivered"
+                    doneAt={timeOf(events, "DeliveryCompleted")}
+                    arrival={arrival}
                 />
 
                 <CollapsibleSection
@@ -158,7 +179,15 @@ export function DeliveryDetails({
                     />
                 )}
 
-                <DeliveryHistorySection history={history} />
+                <DeliveryIncidents
+                    deliveryId={delivery.id}
+                    incidents={incidents}
+                />
+
+                <DeliveryHistorySection
+                    history={history}
+                    incidents={incidents}
+                />
             </div>
         </>
     );
@@ -210,19 +239,30 @@ function Stop({
   icon,
   contactLabel,
   point,
+  doneLabel,
+  doneAt,
+  arrival,
 }: {
   title: string;
   icon: LucideIcon;
   contactLabel: string;
   point: DeliveryPoint;
+  doneLabel: string;
+  /** Missing until the parcel has changed hands. */
+  doneAt?: string;
+  arrival?: ReturnType<typeof expectedArrival>;
 }) {
     const timeWindow = formatTimeWindow(point.timeWindow);
+
+    const progress = doneAt
+        ? `${doneLabel} ${formatInstant(doneAt)}`
+        : arrival && `ETA ${formatInstant(arrival.at)}`;
 
     return (
         <CollapsibleSection
             title={title}
             icon={icon}
-            summary={`${point.address.city}, ${timeWindow}`}
+            summary={`${point.address.city}, ${progress ?? timeWindow}`}
         >
             <ItemList>
                 <Item label={contactLabel}>
@@ -240,6 +280,24 @@ function Stop({
                 <Item label="Time window" wide>
                     {timeWindow}
                 </Item>
+
+                {doneAt && (
+                    <Item label={doneLabel} wide>
+                        {formatInstant(doneAt)}
+                    </Item>
+                )}
+
+                {arrival && (
+                    <Item label="ETA" wide>
+                        {formatInstant(arrival.at)}
+
+                        {arrival.delayMinutes > 0 && (
+                            <span className="text-warning">
+                                , {arrival.delayMinutes} min late
+                            </span>
+                        )}
+                    </Item>
+                )}
 
                 {point.instructions && (
                     <Item label="Instructions" wide>

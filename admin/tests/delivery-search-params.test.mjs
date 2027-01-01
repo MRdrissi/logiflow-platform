@@ -22,6 +22,7 @@ const defaults = {
     createdTo: "",
     clientId: "",
     driverId: "",
+    alert: "",
     page: 0,
     size: 6,
     sort: "createdAt,desc",
@@ -34,6 +35,7 @@ const complete = {
     createdTo: "2026-01-11",
     clientId,
     driverId,
+    alert: "DELAYED",
     page: 2,
     size: 12,
     sort: "createdAt,asc",
@@ -92,6 +94,7 @@ test("replaces invalid values with the defaults", () => {
         { createdTo: "2026-13-01" },
         { search: "   " },
         { driverId: "RT-038" },
+        { alerts: "LATE" },
     ];
 
     for (const params of invalidParams) {
@@ -145,7 +148,7 @@ test("detects and counts the filters", () => {
         countAdvancedFilters({ ...defaults, search: "Rabat" }),
         0
     );
-    assert.equal(countAdvancedFilters(complete), 5);
+    assert.equal(countAdvancedFilters(complete), 6);
 });
 
 test("omits unused API filters", () => {
@@ -156,10 +159,31 @@ test("omits unused API filters", () => {
         createdTo: undefined,
         clientId: undefined,
         driverId: undefined,
+        alerts: [],
         page: 0,
         size: 6,
         sort: "createdAt,desc",
     });
+});
+
+test("asks for every alert with the All alerts filter", () => {
+    const search = parseDeliverySearch({ alerts: "ALL" });
+
+    assert.equal(search.alert, "ALL");
+    assert.deepEqual(
+        toDeliveryFilters(search).alerts,
+        ["INTERRUPTED", "ABSENCE", "DELAYED", "RETURN"]
+    );
+    assert.deepEqual(paramsOf(deliverySearchHref(search)).alerts, ["ALL"]);
+    assert.equal(countAdvancedFilters(search), 1);
+});
+
+test("sends the alert with its API name", () => {
+    assert.deepEqual(toDeliveryFilters(complete).alerts, ["DELAYED"]);
+    assert.deepEqual(
+        paramsOf(deliverySearchHref(complete)).alerts,
+        ["DELAYED"]
+    );
 });
 
 test("converts Moroccan days to inclusive UTC instants", () => {

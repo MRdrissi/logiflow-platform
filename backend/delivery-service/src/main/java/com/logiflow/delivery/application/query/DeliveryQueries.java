@@ -57,8 +57,15 @@ import java.util.UUID;
 public class DeliveryQueries {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     // DRIVER_ID is null in every state where nobody may contact the driver.
-    private static final String COLUMNS =
-            "SELECT d.*, c.FIRST_NAME, c.LAST_NAME, c.PHONE_NUMBER, c.VEHICLE_BRAND, c.VEHICLE_MODEL";
+    // EXPECTED_AT is the arrival given by the latest resumption of a late delivery.
+    private static final String COLUMNS = """
+            SELECT d.*, c.FIRST_NAME, c.LAST_NAME, c.PHONE_NUMBER, c.VEHICLE_BRAND, c.VEHICLE_MODEL,
+                (SELECT t.ESTIMATED_ARRIVAL_AT FROM DELIVERY_TIMELINE t
+                 WHERE d.CURRENT_ALERT = 'DELAYED' AND t.DELIVERY_ID = d.DELIVERY_ID
+                   AND t.AGGREGATE_VERSION = (SELECT MAX(r.AGGREGATE_VERSION) FROM DELIVERY_TIMELINE r
+                        WHERE r.DELIVERY_ID = t.DELIVERY_ID AND r.ESTIMATED_ARRIVAL_AT IS NOT NULL)
+                ) EXPECTED_AT
+            """;
     private static final String TABLES = """
              FROM DELIVERY_READ_MODEL d
             LEFT JOIN DRIVER_CONTACTS c ON c.DRIVER_ID = d.DRIVER_ID
@@ -280,6 +287,9 @@ public class DeliveryQueries {
         DeliveryStatus status = DeliveryStatus.valueOf(row.getString("STATUS"));
         AssignedDriver contact = withContact ? contact(row, admin) : null;
         String alert = row.getString("CURRENT_ALERT");
+        DeliveryPoint destination = JSON.readValue(row.getString("DESTINATION_JSON"), DeliveryPoint.class);
+        var expected = row.getObject("EXPECTED_AT", OffsetDateTime.class);
+        Integer delay = expected == null ? null : destination.timeWindow().minutesLate(expected.toInstant());
         String reason = row.getString("CANCEL_REASON");
         String driver = row.getString("DRIVER_ID");
         DeliveryAssignment assignment = driver == null ? null : new DeliveryAssignment(
@@ -287,7 +297,7 @@ public class DeliveryQueries {
         return new DeliveryView(UUID.fromString(row.getString("DELIVERY_ID")),
                 row.getString("PUBLIC_REFERENCE"), row.getString("CLIENT_ID"),
                 JSON.readValue(row.getString("PICKUP_JSON"), DeliveryPoint.class),
-                JSON.readValue(row.getString("DESTINATION_JSON"), DeliveryPoint.class),
+                destination,
                 JSON.readValue(row.getString("PARCEL_JSON"), Parcel.class),
                 Money.mad(row.getBigDecimal("PRICE_MAD")),
                 status,
@@ -296,7 +306,7 @@ public class DeliveryQueries {
                 row.getInt("AGGREGATE_VERSION"),
                 row.getObject("CREATED_AT", OffsetDateTime.class).toInstant(),
                 row.getObject("UPDATED_AT", OffsetDateTime.class).toInstant(), assignment, contact,
-                alert == null ? null : DeliveryAlert.valueOf(alert),
+                alert == null ? null : DeliveryAlert.valueOf(alert), delay,
                 admin ? List.of() : DeliveryAction.ofOwner(status, contact != null));
     }
 }

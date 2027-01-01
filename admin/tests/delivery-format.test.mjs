@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+    attentionLabel,
     cancellationReasonLabel,
     deliveryEventLabel,
     deliveryStatusLabel,
@@ -62,6 +63,18 @@ test("labels statuses as in the contract", () => {
     assert.equal(deliveryEventLabel({ type: "DeliveryDropOffReached" }), "Arrived at drop-off");
     assert.equal(deliveryEventLabel({ type: "DeliveryRecipientVerified" }), "Recipient code verified");
     assert.equal(deliveryStatusLabel("CANCELLED"), "Cancelled");
+});
+
+test("labels what needs attention", () => {
+    assert.equal(attentionLabel({}), undefined);
+    assert.equal(
+        attentionLabel({ alert: "DELAYED", delayMinutes: 8 }),
+        "8 min late"
+    );
+    assert.equal(attentionLabel({ alert: "DELAYED" }), "Delayed");
+    assert.equal(attentionLabel({ alert: "INTERRUPTED" }), "Interrupted");
+    assert.equal(attentionLabel({ alert: "ABSENCE" }), "Absence");
+    assert.equal(attentionLabel({ alert: "RETURN" }), "Return");
 });
 
 test("formats amounts with two decimals", () => {

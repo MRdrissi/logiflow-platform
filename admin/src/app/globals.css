@@ -4,6 +4,9 @@
   --primary: #173B67;
   --primary-hover: #102B4D;
   --primary-container: #DCE8F8;
+  --primary-soft: #A9C6EA;
+  --primary-light: #3F74B5;
+  --primary-medium: #28568F;
 
   --background: #F6F8FC;
   --surface: #FFFFFF;
@@ -31,6 +34,9 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-container: var(--primary-container);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-light: var(--primary-light);
+  --color-primary-medium: var(--primary-medium);
   --color-background: var(--background);
   --color-surface: var(--surface);
   --color-foreground: var(--foreground);

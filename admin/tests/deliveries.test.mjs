@@ -134,6 +134,7 @@ test("sends every filter with its contract name", () => {
         deliveriesPath({
             ...filters,
             statuses: ["REQUESTED", "CANCELLED"],
+            alerts: ["DELAYED", "RETURN"],
         }),
         "http://gateway.test"
     );
@@ -144,7 +145,13 @@ test("sends every filter with its contract name", () => {
         ["REQUESTED", "CANCELLED"]
     );
 
+    assert.deepEqual(
+        url.searchParams.getAll("alerts"),
+        ["DELAYED", "RETURN"]
+    );
+
     url.searchParams.delete("statuses");
+    url.searchParams.delete("alerts");
 
     assert.deepEqual(
         Object.fromEntries(url.searchParams),
@@ -260,6 +267,23 @@ test("parses a scheduled delivery and its assignment history", () => {
         );
     }
 
+    const interrupted = {
+        type: "DeliveryInterrupted", status: "IN_TRANSIT", version: 6,
+        occurredAt: requested.updatedAt,
+        driver: { id: scheduled.assignment.driverId, name: "Omar Idrissi" },
+    };
+    const unnamed = {
+        ...interrupted, driver: { id: scheduled.assignment.driverId },
+    };
+    const byDriver = { ...history, events: [interrupted, unnamed] };
+    assert.deepEqual(parseDeliveryHistory(byDriver), byDriver);
+    assert.equal(
+        parseDeliveryHistory({
+            ...history, events: [{ ...interrupted, driver: {} }],
+        }),
+        null
+    );
+
     const resumed = {
         type: "DeliveryResumed", status: "IN_TRANSIT", version: 7,
         occurredAt: requested.updatedAt,
@@ -273,6 +297,27 @@ test("parses a scheduled delivery and its assignment history", () => {
         parseDeliveryHistory({
             ...history, events: [{ ...resumed, delayMinutes: undefined }],
         }),
+        null
+    );
+});
+
+test("parses the alert of a delivery and its delay", () => {
+    for (const attention of [
+        { alert: "INTERRUPTED" },
+        { alert: "ABSENCE" },
+        { alert: "DELAYED", delayMinutes: 8 },
+        { alert: "RETURN" },
+    ]) {
+        const delivery = {
+            ...requested, status: "IN_TRANSIT", ...attention,
+        };
+
+        assert.deepEqual(parseDelivery(delivery), delivery);
+    }
+
+    assert.equal(parseDelivery({ ...requested, alert: "LATE" }), null);
+    assert.equal(
+        parseDelivery({ ...requested, alert: "DELAYED", delayMinutes: "8" }),
         null
     );
 });

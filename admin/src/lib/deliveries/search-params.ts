@@ -1,4 +1,5 @@
 import type {
+    DeliveryAlert,
     DeliveryFilters,
     DeliverySort,
     DeliveryStatus,
@@ -41,6 +42,21 @@ const STATUSES: Record<DeliveryStatus, true> = {
 export const SEARCHABLE_STATUSES =
     Object.keys(STATUSES) as DeliveryStatus[];
 
+const ALERTS: Record<DeliveryAlert, true> = {
+    INTERRUPTED: true,
+    ABSENCE: true,
+    DELAYED: true,
+    RETURN: true,
+};
+
+export const SEARCHABLE_ALERTS =
+    Object.keys(ALERTS) as DeliveryAlert[];
+
+/** One alert, or ALL for the deliveries that have any alert. */
+export type AlertFilter = DeliveryAlert | "ALL";
+
+export const ALERT_FILTERS: AlertFilter[] = ["ALL", ...SEARCHABLE_ALERTS];
+
 /**
  * An empty value means that the criterion is not used.
  * The page starts from 0, as in the API.
@@ -52,6 +68,7 @@ export type DeliverySearch = {
     createdTo: string;
     clientId: string;
     driverId: string;
+    alert: AlertFilter | "";
     page: number;
     size: number;
     sort: DeliverySort;
@@ -73,6 +90,9 @@ export function parseDeliverySearch(
         createdTo: parseDay(firstValue(params.createdTo)),
         clientId: firstValue(params.clientId),
         driverId: isUuid(driverId) ? driverId : "",
+        alert: ALERT_FILTERS.find(
+            alert => alert === firstValue(params.alerts)
+        ) ?? "",
         ...parsePaging(params),
         sort: firstValue(params.sort) === "createdAt,asc"
             ? "createdAt,asc"
@@ -94,10 +114,20 @@ export function toDeliveryFilters(
             : undefined,
         clientId: search.clientId || undefined,
         driverId: search.driverId || undefined,
+        alerts: toAlerts(search.alert),
         page: search.page,
         size: search.size,
         sort: search.sort,
     };
+}
+
+/** ALL belongs to the page: the API expects the name of each alert. */
+function toAlerts(alert: DeliverySearch["alert"]): DeliveryAlert[] {
+    if (alert === "ALL") {
+        return SEARCHABLE_ALERTS;
+    }
+
+    return alert === "" ? [] : [alert];
 }
 
 /** Lists the URL parameters, without the default values. */
@@ -113,6 +143,7 @@ export function deliverySearchEntries(
         ["createdTo", search.createdTo],
         ["clientId", search.clientId],
         ["driverId", search.driverId],
+        ["alerts", search.alert],
         ...pagingEntries(search),
         ["sort", search.sort === DEFAULT_SORT ? "" : search.sort],
     ];
@@ -155,6 +186,7 @@ export function clearFiltersHref(search: DeliverySearch): string {
         createdTo: "",
         clientId: "",
         driverId: "",
+        alert: "",
     });
 }
 
@@ -172,6 +204,7 @@ export function countAdvancedFilters(
         search.createdTo !== "",
         search.clientId !== "",
         search.driverId !== "",
+        search.alert !== "",
     ].filter(Boolean).length;
 }
 

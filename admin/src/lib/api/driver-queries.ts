@@ -20,6 +20,12 @@ import {
     type DriverRoute,
 } from "@/lib/api/drivers";
 
+import {
+    deliveryIncidentsPath,
+    parseIncidents,
+    type Incident,
+} from "@/lib/api/incidents";
+
 /*
  * Driver reads for Server Components.
  *
@@ -41,6 +47,15 @@ export async function getDriverRoute(
     routeId: string
 ): Promise<DriverRoute> {
     return fetchForAdmin(driverRoutePath(routeId), parseDriverRoute);
+}
+
+export async function listDeliveryIncidents(
+    deliveryId: string
+): Promise<Incident[]> {
+    return fetchForAdmin(
+        deliveryIncidentsPath(deliveryId),
+        parseIncidents
+    );
 }
 
 export async function listDepots(): Promise<Depot[]> {
