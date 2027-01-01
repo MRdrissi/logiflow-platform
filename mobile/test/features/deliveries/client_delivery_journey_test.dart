@@ -63,11 +63,25 @@ class _Server {
   List<Map<String, dynamic>> events = [_created];
   final commands = <http.Request>[];
 
+  /// Set when the driver leaves first: the cancellation is then refused.
+  (Map<String, dynamic>, List<Map<String, dynamic>>)? departure;
+
   Future<http.Response> answer(http.Request request) async {
     final path = request.url.path;
     if (request.method == 'POST') {
       expect(path, '/api/deliveries/${v2.id}/cancel');
       commands.add(request);
+      if (departure case (final departed, final steps)) {
+        delivery = departed;
+        events = steps;
+        return _json({
+          'status': 409,
+          'code': 'INVALID_DELIVERY_STATE',
+          'message': 'The delivery can no longer be cancelled.',
+          'path': path,
+          'timestamp': '2027-01-11T09:30:01Z',
+        }, 409);
+      }
       delivery = {...v2.cancelled, 'version': 3};
       events = [_cancelled, _assigned, _created];
       return _json(delivery);
@@ -95,8 +109,8 @@ class _Server {
     });
   }
 
-  static http.Response _json(Object body) =>
-      http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+  static http.Response _json(Object body, [int status = 200]) =>
+      http.Response.bytes(utf8.encode(jsonEncode(body)), status);
 }
 
 Future<void> _open(WidgetTester tester, _Server server) async {
@@ -209,6 +223,44 @@ void main() {
         find.text('Delivery completed'),
         label == 'Delivered' ? findsOneWidget : findsNothing,
       );
+    });
+  }
+
+  // CLI-07: the driver leaves while the client fills in the form.
+  for (final (departed, events, label) in [
+    (v2.pickingUp, [_pickupStarted, _assigned, _created], 'Picking up'),
+    (
+      v2.inTransit,
+      [_collected, _pickupStarted, _assigned, _created],
+      'In transit',
+    ),
+  ]) {
+    testWidgets('A cancellation refused by the server shows $label', (
+      tester,
+    ) async {
+      final server = _Server()
+        ..delivery = v2.scheduled
+        ..events = [_assigned, _created];
+      await _open(tester, server);
+      await _openDetail(tester);
+      await _tap(tester, 'Cancel delivery');
+      await _tap(tester, 'Change of plans');
+      await _tap(tester, 'Continue');
+      server.departure = (departed, events);
+      await _tap(tester, 'Confirm cancellation');
+
+      expect(find.byType(DeliveryDetailScreen), findsOneWidget);
+      expect(find.text(label), findsOneWidget);
+      expect(find.textContaining('can no longer be cancelled'), findsOneWidget);
+      expect(find.text('Cancel delivery'), findsNothing);
+      expect(server.commands, hasLength(1));
+
+      // The list behind the detail shows the new status too.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(DeliveryDetailScreen), findsNothing);
+      expect(find.text(label), findsOneWidget);
+      expect(find.text('Scheduled'), findsNothing);
     });
   }
 
