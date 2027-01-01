@@ -1137,6 +1137,9 @@ abstract class DeliveryCqrsContract {
 
         mvc.perform(get(path).with(driver)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.startedAt").isEmpty()).andExpect(jsonPath("$.arrivedAt").isEmpty())
+                .andExpect(jsonPath("$.contact.fullName").value(DESTINATION.contact().fullName()))
+                .andExpect(jsonPath("$.contact.phoneNumber").value(DESTINATION.contact().phoneNumber()))
+                .andExpect(jsonPath("$.instructions").value(DESTINATION.instructions()))
                 .andExpect(jsonPath("$.code").isEmpty());
         for (String action : new String[]{"/arrival", "/code"}) {
             mvc.perform(post(path + action).with(driver)).andExpect(status().isConflict())
@@ -1272,6 +1275,8 @@ abstract class DeliveryCqrsContract {
         var delivered = body(mvc.perform(post(confirmation).with(driver)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DELIVERED"))
                 .andExpect(jsonPath("$.deliveredAt").isNotEmpty())
+                .andExpect(jsonPath("$.contact").isEmpty())
+                .andExpect(jsonPath("$.instructions").isEmpty())
                 .andExpect(jsonPath("$.code").isEmpty()));
 
         // A lost response, then each action that came before.

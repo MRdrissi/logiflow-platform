@@ -39,8 +39,30 @@ class DriverApiService {
   Future<Json> confirmPickup(String deliveryId, String code) =>
       _client.postJson('${_pickup(deliveryId)}/confirmation', {'code': code});
 
+  Future<Json> startDropOff(String deliveryId) => _client.postEmpty(
+    '$_base/missions/${requireId(deliveryId)}/start-drop-off',
+  );
+
+  Future<Json> dropOff(String deliveryId) =>
+      _client.getJson(_dropOff(deliveryId));
+
+  Future<Json> arriveAtDropOff(String deliveryId) =>
+      _client.postEmpty('${_dropOff(deliveryId)}/arrival');
+
+  Future<Json> resendDropOffCode(String deliveryId) =>
+      _client.postEmpty('${_dropOff(deliveryId)}/code');
+
+  Future<Json> verifyRecipient(String deliveryId, String code) =>
+      _client.postJson('${_dropOff(deliveryId)}/verification', {'code': code});
+
+  Future<Json> confirmDropOff(String deliveryId) =>
+      _client.postEmpty('${_dropOff(deliveryId)}/confirmation');
+
   static String _pickup(String deliveryId) =>
       '/api/deliveries/${requireId(deliveryId)}/pickup';
+
+  static String _dropOff(String deliveryId) =>
+      '/api/deliveries/${requireId(deliveryId)}/drop-off';
 
   Future<Json> currentRoute() => _client.getJson('$_base/route');
 

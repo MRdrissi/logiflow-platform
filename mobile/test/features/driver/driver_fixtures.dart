@@ -74,6 +74,9 @@ const mission = <String, dynamic>{
   "acknowledgedAt": null,
   "pickupRequestedAt": null,
   "pickupStartedAt": null,
+  "dropOffRequestedAt": null,
+  "dropOffStartedAt": null,
+  "returnRequiredAt": null,
   "nextAttemptAt": null,
   "completedAt": null,
   "removedAt": null,
@@ -98,6 +101,17 @@ const pickupStep = <String, dynamic>{
   "contact": {"fullName": "Amal Test", "phoneNumber": "+212600000001"},
   "instructions": "Call on arrival.",
   "code": null,
+};
+
+/// Delivery Service contract, section 6.8, before the departure.
+final dropOffStep = <String, dynamic>{
+  ...pickupStep,
+  "status": "IN_TRANSIT",
+  "startedAt": null,
+  "verifiedAt": null,
+  "deliveredAt": null,
+  "contact": {"fullName": "Salma Test", "phoneNumber": "+212600000002"},
+  "instructions": null,
 };
 
 /// Section 6.12: the pickup is done and the drop-off is next.

@@ -11,6 +11,7 @@ import '../driver_home_controller.dart';
 import '../driver_labels.dart';
 import '../route_controller.dart';
 import '../widgets/driver_dashboard.dart';
+import '../widgets/drop_off_view.dart';
 import '../widgets/mission_view.dart';
 import '../widgets/pickup_view.dart';
 import '../widgets/route_view.dart';
@@ -52,9 +53,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   /// remains visible, and signing out also closes them.
   bool _showAccount = false;
   Mission? _mission;
-  RouteStop? _pickup;
+  RouteStop? _stop;
 
-  bool get _showDetails => _mission != null || _pickup != null;
+  bool get _showDetails => _mission != null || _stop != null;
 
   @override
   void initState() {
@@ -111,22 +112,29 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         (index != 1 || _route.reference == route)) {
       return;
     }
+    final afterStop = _stop != null;
     setState(() {
       _selectedIndex = index;
       _showAccount = false;
       _mission = null;
-      _pickup = null;
+      _stop = null;
     });
-    if (index == 0) unawaited(_home.refresh());
+    if (index == 0) {
+      unawaited(_home.refresh());
+    } else if (afterStop) {
+      // A stop changes the state of the driver: Home must be right even if the
+      // network is lost before it is opened again.
+      unawaited(_home.check());
+    }
     // Home always shows the current route.
     if (index != 2) unawaited(_route.open(index == 0 ? null : route));
   }
 
-  /// A pickup opens DRV-04 once its mission is acknowledged. Until DRV-05, any
-  /// other stop opens the details of its mission.
+  /// Opens DRV-04 or DRV-05 once the mission is acknowledged. Until SDA-212, a
+  /// return opens the details of its mission.
   Future<void> _viewStop(RouteStop stop) async {
     final repository = widget.repository;
-    final origin = (_selectedIndex, _mission, _pickup);
+    final origin = (_selectedIndex, _mission, _stop);
     Mission? mission;
     DriverFailure? failure;
     try {
@@ -137,7 +145,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     // The driver may have opened something else in the meantime.
     if (!mounted ||
         repository != widget.repository ||
-        origin != (_selectedIndex, _mission, _pickup) ||
+        origin != (_selectedIndex, _mission, _stop) ||
         _showAccount) {
       return;
     }
@@ -146,12 +154,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           .showSnackBar(SnackBar(content: Text(driverFailureMessage(failure))));
       return;
     }
-    final pickup =
-        stop.type == StopType.pickup &&
-        mission!.status == MissionStatus.acknowledged;
+    final active =
+        mission!.status == MissionStatus.acknowledged &&
+        (stop.type == StopType.pickup ||
+            stop.type == StopType.dropOff && mission.returnRequiredAt == null);
     setState(() {
-      _pickup = pickup ? stop : null;
-      _mission = pickup ? null : mission;
+      _stop = active ? stop : null;
+      _mission = active ? null : mission;
     });
   }
 
@@ -184,15 +193,18 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         onChanged: (latest) => _mission = latest,
       );
     }
-    final pickup = _pickup;
-    if (pickup != null) {
-      return PickupView(
-        key: ValueKey(pickup.deliveryId),
+    final stop = _stop;
+    if (stop != null) {
+      final open = stop.type == StopType.pickup
+          ? PickupView.new
+          : DropOffView.new;
+      return open(
+        key: ValueKey((stop.deliveryId, stop.type)),
         repository: widget.repository,
-        stop: pickup,
+        stop: stop,
         route: _route,
         onClosed: (mission) => setState(() {
-          _pickup = null;
+          _stop = null;
           _mission = mission;
         }),
         onViewRoute: () => _selectTab(1, route: _route.reference),

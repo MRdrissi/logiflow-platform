@@ -97,6 +97,8 @@ String driverFailureMessage(DriverFailure failure) => switch (failure) {
   DriverFailure.routeNotStarted => 'This route is planned for another day.',
   DriverFailure.nextAttemptTooEarly => 'It is too early for the next attempt.',
   DriverFailure.driverOffline => 'Start your shift on Home before leaving.',
+  DriverFailure.deliveryInterrupted =>
+    'This delivery has not resumed yet. Try again in a moment.',
   DriverFailure.stepChanged =>
     'This stop has changed. Check the latest information.',
   DriverFailure.codeInvalid => 'This code is not correct.',

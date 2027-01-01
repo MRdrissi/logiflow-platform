@@ -24,6 +24,7 @@ class SimulatedDriverGateway {
   /// The code of the SMS. The driver never receives it in a response.
   String smsCode = '482913';
   Json pickup = {...fixtures.pickupStep};
+  Json dropOff = {...fixtures.dropOffStep};
 
   /// False while the system has not answered a departure.
   bool acceptsDepartures = true;
@@ -80,7 +81,32 @@ class SimulatedDriverGateway {
     pickup['status'] = 'PICKING_UP';
   }
 
-  void _sendCode({int resendsLeft = 3}) => pickup['code'] = {
+  void acceptDropOff(String deliveryId) {
+    _find(deliveryId)!['dropOffStartedAt'] = _instant(now);
+    dropOff['startedAt'] = _instant(now);
+  }
+
+  /// The parcel is on board and its drop-off is the next stop.
+  void collect(String deliveryId) {
+    _find(deliveryId)!
+      ..['status'] = 'ACKNOWLEDGED'
+      ..['acknowledgedAt'] = _instant(now)
+      ..['pickupRequestedAt'] = _instant(now);
+    acceptDeparture(deliveryId);
+    pickup = {
+      ...pickup,
+      'status': 'IN_TRANSIT',
+      'arrivedAt': _instant(now),
+      'collectedAt': _instant(now),
+      'contact': null,
+      'instructions': null,
+      'code': null,
+    };
+    setAvailability('BUSY');
+    routeVersion++;
+  }
+
+  void _sendCode(Json step, {int resendsLeft = 3}) => step['code'] = {
     'expiresAt': _instant(now.add(const Duration(minutes: 10))),
     'attemptsLeft': 3,
     'resendsLeft': resendsLeft,
@@ -105,10 +131,16 @@ class SimulatedDriverGateway {
     if (!(request.headers['Authorization'] ?? '').startsWith('Bearer ')) {
       return http.Response('', 401);
     }
-    final step = RegExp(r'^/api/deliveries/([^/]+)/pickup(?:/(\w+))?$')
-        .firstMatch(path);
+    final step = RegExp(
+      r'^/api/deliveries/([^/]+)/(pickup|drop-off)(?:/(\w+))?$',
+    ).firstMatch(path);
     if (step != null) {
-      return _pickupStep(request, step.group(1)!, step.group(2));
+      return _stopStep(
+        request,
+        step.group(1)!,
+        step.group(3),
+        isPickup: step.group(2) == 'pickup',
+      );
     }
     if (path != _base && !path.startsWith('$_base/')) {
       return http.Response('', 404);
@@ -124,6 +156,10 @@ class SimulatedDriverGateway {
       ('GET', ['missions', final id]) => _mission(id, path),
       ('POST', ['missions', final id, 'acknowledge']) => _acknowledge(id, path),
       ('POST', ['missions', final id, 'start-pickup']) => _startPickup(
+        id,
+        path,
+      ),
+      ('POST', ['missions', final id, 'start-drop-off']) => _startDropOff(
         id,
         path,
       ),
@@ -184,31 +220,63 @@ class SimulatedDriverGateway {
     return answer;
   }
 
-  http.Response _pickupStep(http.Request request, String id, String? step) {
+  http.Response _startDropOff(String id, String path) {
+    final mission = _find(id)!;
+    mission['dropOffRequestedAt'] ??= _instant(now);
+    final answer = json(mission);
+    if (acceptsDepartures) acceptDropOff(id);
+    return answer;
+  }
+
+  http.Response _stopStep(
+    http.Request request,
+    String id,
+    String? step, {
+    required bool isPickup,
+  }) {
     final path = request.url.path;
     final mission = _find(id);
     if (mission == null || mission['removedAt'] != null) {
       return error(404, 'DELIVERY_NOT_FOUND', path);
     }
-    final code = pickup['code'] as Json?;
+    if (!isPickup && mission['returnRequiredAt'] != null) {
+      return error(409, 'INVALID_DELIVERY_STATE', path);
+    }
+    final details = isPickup ? pickup : dropOff;
+    final code = details['code'] as Json?;
     switch (step) {
       case null:
-        return json(pickup);
+        return json(details);
       case 'arrival':
-        if (mission['pickupStartedAt'] == null) {
+        if (mission[isPickup ? 'pickupStartedAt' : 'dropOffStartedAt'] ==
+            null) {
           return error(409, 'INVALID_DELIVERY_STATE', path);
         }
-        if (pickup['arrivedAt'] == null) {
-          pickup['arrivedAt'] = _instant(now);
-          _sendCode();
+        if (details['arrivedAt'] == null) {
+          details['arrivedAt'] = _instant(now);
+          _sendCode(details);
         }
       case 'code':
         if (now.isBefore(DateTime.parse(code!['resendAt'] as String))) {
           return error(409, 'CODE_RESEND_TOO_SOON', path);
         }
-        _sendCode(resendsLeft: (code['resendsLeft'] as int) - 1);
-      case 'confirmation':
-        if (pickup['collectedAt'] != null) break;
+        _sendCode(details, resendsLeft: (code['resendsLeft'] as int) - 1);
+      case 'confirmation' when !isPickup:
+        if (details['deliveredAt'] != null) break;
+        if (details['verifiedAt'] == null) {
+          return error(409, 'INVALID_DELIVERY_STATE', path);
+        }
+        details
+          ..['status'] = 'DELIVERED'
+          ..['deliveredAt'] = _instant(now)
+          ..['contact'] = null;
+        completeMission(id);
+        if (missions.every((m) => m['completedAt'] != null)) {
+          setAvailability('AVAILABLE');
+        }
+        routeVersion++;
+      case 'confirmation' || 'verification':
+        if (details[isPickup ? 'collectedAt' : 'verifiedAt'] != null) break;
         if (code!['attemptsLeft'] == 0) {
           return error(409, 'CODE_BLOCKED', path);
         }
@@ -217,24 +285,22 @@ class SimulatedDriverGateway {
           code['attemptsLeft'] = left;
           return error(409, left == 0 ? 'CODE_BLOCKED' : 'CODE_INVALID', path);
         }
-        pickup = {
-          ...pickup,
-          'status': 'IN_TRANSIT',
-          'collectedAt': _instant(now),
-          'contact': null,
-          'instructions': null,
-          'code': null,
-        };
-        routeVersion++;
+        if (isPickup) {
+          collect(id);
+        } else {
+          details
+            ..['verifiedAt'] = _instant(now)
+            ..['code'] = null;
+        }
     }
-    return json(pickup);
+    return json(isPickup ? pickup : dropOff);
   }
 
   /// One route, with a pickup and a drop-off for each remaining mission.
   http.Response _route(String? reference, String path) {
     final planned = missions.where(
       (m) => reference == null
-          ? m['removedAt'] == null
+          ? m['removedAt'] == null && m['completedAt'] == null
           : m['route']['reference'] == reference,
     );
     if (planned.isEmpty) return error(404, 'ROUTE_NOT_FOUND', path);
@@ -245,15 +311,16 @@ class SimulatedDriverGateway {
         ('PICKUP', 'pickup'),
         ('DROP_OFF', 'destination'),
       ]) {
-        final collectedAt =
-            type == 'PICKUP' && m['deliveryId'] == pickup['deliveryId']
+        final completedAt = m['deliveryId'] != pickup['deliveryId']
+            ? null
+            : type == 'PICKUP'
             ? pickup['collectedAt']
-            : null;
+            : dropOff['deliveredAt'];
         final waiting = stops.any((stop) => stop['completedAt'] == null);
         stops.add({
           'rank': stops.length + 1,
           'type': type,
-          'status': collectedAt != null
+          'status': completedAt != null
               ? 'COMPLETED'
               : waiting
               ? 'PENDING'
@@ -263,11 +330,13 @@ class SimulatedDriverGateway {
           'acknowledged': m['status'] == 'ACKNOWLEDGED',
           ...m[point] as Json,
           'estimatedArrivalAt': null,
-          'completedAt': collectedAt,
+          'completedAt': completedAt,
         });
       }
     }
     final completed = stops.where((s) => s['completedAt'] != null).length;
+    final onBoard =
+        pickup['collectedAt'] != null && dropOff['deliveredAt'] == null ? 1 : 0;
     return json({
       ...planned.first['route'] as Json,
       'version': routeVersion,
@@ -275,9 +344,9 @@ class SimulatedDriverGateway {
       'totalStops': stops.length,
       'remainingDistanceKm': 4.2 * (stops.length - completed),
       'load': {
-        'parcelCount': completed,
-        'weightKg': completed * 2.5,
-        'volumeM3': completed * 0.012,
+        'parcelCount': onBoard,
+        'weightKg': onBoard * 2.5,
+        'volumeM3': onBoard * 0.012,
       },
       'stops': stops,
     });

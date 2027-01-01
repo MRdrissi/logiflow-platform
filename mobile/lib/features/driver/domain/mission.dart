@@ -66,6 +66,13 @@ class Mission {
   /// Departure to the pickup, recorded by the system.
   final DateTime? pickupStartedAt;
 
+  /// The same two steps for the drop-off.
+  final DateTime? dropOffRequestedAt;
+  final DateTime? dropOffStartedAt;
+
+  /// The parcel can no longer be handed over: it goes back to the sender.
+  final DateTime? returnRequiredAt;
+
   /// After a failed attempt, the driver may leave again from this time.
   final DateTime? nextAttemptAt;
 
@@ -98,6 +105,9 @@ class Mission {
       acknowledgedAt = parseOptionalInstant(json['acknowledgedAt']),
       pickupRequestedAt = parseOptionalInstant(json['pickupRequestedAt']),
       pickupStartedAt = parseOptionalInstant(json['pickupStartedAt']),
+      dropOffRequestedAt = parseOptionalInstant(json['dropOffRequestedAt']),
+      dropOffStartedAt = parseOptionalInstant(json['dropOffStartedAt']),
+      returnRequiredAt = parseOptionalInstant(json['returnRequiredAt']),
       nextAttemptAt = parseOptionalInstant(json['nextAttemptAt']),
       completedAt = parseOptionalInstant(json['completedAt']),
       removedAt = parseOptionalInstant(json['removedAt']) {

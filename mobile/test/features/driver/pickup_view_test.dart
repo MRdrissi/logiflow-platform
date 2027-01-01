@@ -131,7 +131,7 @@ void main() {
     );
 
     await tap(tester, find.text('View next stop'));
-    expect(find.text('Assignment details'), findsOneWidget);
+    expect(find.text('Drop-off details'), findsOneWidget);
     await tap(tester, find.text('Home'));
     expect(find.text('Route RT-038'), findsOneWidget);
     expect(find.text('1 of 2 stops completed'), findsOneWidget);

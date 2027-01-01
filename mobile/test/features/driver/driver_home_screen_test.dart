@@ -156,7 +156,7 @@ void main() {
     expect(find.text('#LF-20270110-0042'), findsOneWidget);
 
     await tap(tester, find.text('View stop'));
-    expect(find.text('Assignment details'), findsOneWidget);
+    expect(find.text('Drop-off details'), findsOneWidget);
     await tap(tester, find.byType(BackButton));
     await tap(tester, find.text('View route'));
     expect(find.text('My route'), findsOneWidget);

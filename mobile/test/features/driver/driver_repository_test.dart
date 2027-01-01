@@ -277,6 +277,34 @@ void main() {
     expect((await repository.currentRoute())!.load.parcelCount, 1);
   });
 
+  test('Reads each step of a drop-off, up to the handover', () async {
+    final gateway = SimulatedDriverGateway()
+      ..now = DateTime.now().toUtc()
+      ..acceptsDepartures = false
+      ..collect(id);
+    final repository = gateway.repository();
+    final before = await repository.dropOff(id);
+    expect((before.startedAt, before.code), (null, null));
+    expect(before.contact!.fullName, 'Salma Test');
+
+    final requested = await repository.startDropOff(id);
+    expect(requested.dropOffRequestedAt, isNotNull);
+    expect(requested.dropOffStartedAt, isNull);
+    gateway.acceptDropOff(id);
+    expect((await repository.arriveAtDropOff(id)).code!.attemptsLeft, 3);
+    await expectLater(
+      repository.confirmDropOff(id),
+      fails(DriverFailure.stepChanged),
+    );
+    final verified = await repository.verifyRecipient(id, '482913');
+    expect(verified.status, DeliveryStatus.inTransit);
+    expect((verified.deliveredAt, verified.code), (null, null));
+    final delivered = await repository.confirmDropOff(id);
+    expect(delivered.status, DeliveryStatus.delivered);
+    expect(delivered.contact, isNull);
+    expect(await repository.currentRoute(), isNull);
+  });
+
   test('Types the refusals of a pickup', () async {
     for (final (status, code, failure) in [
       (404, 'DELIVERY_NOT_FOUND', DriverFailure.missionNotFound),
@@ -285,6 +313,7 @@ void main() {
       (409, 'ROUTE_NOT_STARTED', DriverFailure.routeNotStarted),
       (409, 'NEXT_ATTEMPT_TOO_EARLY', DriverFailure.nextAttemptTooEarly),
       (409, 'DRIVER_OFFLINE', DriverFailure.driverOffline),
+      (409, 'DELIVERY_INTERRUPTED', DriverFailure.deliveryInterrupted),
       (409, 'INVALID_DELIVERY_STATE', DriverFailure.stepChanged),
       (409, 'VERSION_CONFLICT', DriverFailure.stepChanged),
       (409, 'CODE_ALREADY_USED', DriverFailure.stepChanged),

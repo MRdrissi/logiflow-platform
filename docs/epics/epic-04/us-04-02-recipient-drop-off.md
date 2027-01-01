@@ -83,4 +83,4 @@ The order of the requests is in the [delivery contract](../../contracts/delivery
 
 Decision on the open question: if the code is accepted but the exchange fails, the driver does not confirm and keeps the parcel. The delivery stays `IN_TRANSIT` until the incident of SDA-194.
 
-The driver screens are not covered: they come with SDA-210.
+The driver screens are covered by [US-04-06](us-04-06-flutter-delivery-execution.md).

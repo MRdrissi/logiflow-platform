@@ -171,7 +171,10 @@ class DropOffHandlerIT {
         var delivery = store.load(id).orElseThrow();
         store.append(delivery.failAttempt(new FailAttempt(UUID.randomUUID(), id, delivery.version(),
                 delivery.assignment(), DeliveryOperation.DROP_OFF), UUID.randomUUID(), Instant.now()));
-        assertNull(dropOff.find(account, id).arrivedAt());
+        DropOffView waiting = dropOff.find(account, id);
+        assertNull(waiting.arrivedAt());
+        assertNull(waiting.code());
+        assertEquals(DESTINATION.contact(), waiting.contact());
         assertThrows(InvalidDeliveryStateException.class, () -> dropOff.confirm(account, id));
 
         delivery = store.load(id).orElseThrow();

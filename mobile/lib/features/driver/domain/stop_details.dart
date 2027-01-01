@@ -18,31 +18,29 @@ class CodeState {
       resendAt = parseInstant(json['resendAt'] as String);
 }
 
-/// DRV-04. The pickup as the driver in charge sees it.
-class Pickup {
+/// What a pickup and a drop-off both give to the driver in charge.
+abstract class StopDetails {
   final String deliveryId;
   final DeliveryStatus status;
   final DateTime? arrivedAt;
-  final DateTime? collectedAt;
 
-  /// Declared by the client, to compare with the real parcel.
+  /// Declared by the client.
   final Parcel parcel;
 
-  /// The sender. Null once the parcel is collected.
+  /// The sender or the recipient. Null once this stop is done.
   final Contact? contact;
   final String? instructions;
 
-  /// Null before the arrival and after the collection.
+  /// Null before the arrival and once the code is used.
   final CodeState? code;
 
-  Pickup.fromJson(Json json)
+  StopDetails.fromJson(Json json)
     : deliveryId = requireId(json['deliveryId'] as String),
       status = DeliveryStatus.values.firstWhere(
         (status) => status.code == json['status'],
         orElse: () => throw const FormatException('Invalid delivery status'),
       ),
       arrivedAt = parseOptionalInstant(json['arrivedAt']),
-      collectedAt = parseOptionalInstant(json['collectedAt']),
       parcel = Parcel.fromJson(json['parcel'] as Json),
       contact = json['contact'] == null
           ? null
@@ -51,4 +49,26 @@ class Pickup {
       code = json['code'] == null
           ? null
           : CodeState.fromJson(json['code'] as Json);
+}
+
+/// DRV-04.
+class Pickup extends StopDetails {
+  final DateTime? collectedAt;
+
+  Pickup.fromJson(super.json)
+    : collectedAt = parseOptionalInstant(json['collectedAt']),
+      super.fromJson();
+}
+
+/// DRV-05. The verification of the recipient is not the handover.
+class DropOff extends StopDetails {
+  final DateTime? startedAt;
+  final DateTime? verifiedAt;
+  final DateTime? deliveredAt;
+
+  DropOff.fromJson(super.json)
+    : startedAt = parseOptionalInstant(json['startedAt']),
+      verifiedAt = parseOptionalInstant(json['verifiedAt']),
+      deliveredAt = parseOptionalInstant(json['deliveredAt']),
+      super.fromJson();
 }

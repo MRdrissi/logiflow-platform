@@ -307,7 +307,8 @@ void main() {
       ..['acknowledgedAt'] = '2027-01-10T12:03:00Z'
       ..['pickupStartedAt'] = '2027-01-11T09:51:00Z';
     await openRoute(tester);
-    await tap(tester, find.text('View stop'));
+    await tap(tester, find.text('Home'));
+    await tap(tester, find.text('#LF-20270110-0042').last);
     expect(find.text('This delivery is in progress.'), findsOneWidget);
     expect(find.text('In progress'), findsOneWidget);
     expect(find.text('Pickup has not started.'), findsNothing);

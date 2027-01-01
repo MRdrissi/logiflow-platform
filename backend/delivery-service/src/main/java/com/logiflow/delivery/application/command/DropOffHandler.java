@@ -17,6 +17,7 @@ import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.CodePurpose;
 import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.enums.ExecutionStep;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.dto.DropOffView;
 
@@ -166,14 +167,19 @@ public class DropOffHandler {
     }
 
     private DropOffView current(DropOff dropOff) {
-        return view(dropOff, dropOff.verifiedAt() != null ? null
+        // The code of a failed attempt no longer counts.
+        return view(dropOff, dropOff.arrivedAt() == null || dropOff.verifiedAt() != null ? null
                 : codes.status(dropOff.delivery().id(), CodePurpose.DROP_OFF).orElse(null));
     }
 
     private static DropOffView view(DropOff dropOff, CodeStatus code) {
         Delivery delivery = dropOff.delivery();
+        // The recipient is no longer contacted after the handover.
+        DeliveryPoint recipient = dropOff.deliveredAt() == null ? delivery.destination() : null;
         return new DropOffView(delivery.id(), delivery.reference(), delivery.status(),
                 dropOff.startedAt(), dropOff.arrivedAt(), dropOff.verifiedAt(),
-                dropOff.deliveredAt(), delivery.parcel(), code);
+                dropOff.deliveredAt(), delivery.parcel(),
+                recipient == null ? null : recipient.contact(),
+                recipient == null ? null : recipient.instructions(), code);
     }
 }

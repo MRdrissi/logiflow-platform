@@ -2,7 +2,7 @@ import '../../../core/network/api_client.dart';
 import '../domain/driver.dart';
 import '../domain/driver_route.dart';
 import '../domain/mission.dart';
-import '../domain/pickup.dart';
+import '../domain/stop_details.dart';
 import 'driver_api_service.dart';
 
 enum DriverFailure {
@@ -33,6 +33,9 @@ enum DriverFailure {
   routeNotStarted,
   nextAttemptTooEarly,
   driverOffline,
+
+  /// The delivery has not resumed yet after a transfer between two drivers.
+  deliveryInterrupted,
 
   /// The displayed step is out of date: read it again.
   stepChanged,
@@ -78,6 +81,7 @@ class DriverException implements Exception {
         (409, 'ROUTE_NOT_STARTED') => DriverFailure.routeNotStarted,
         (409, 'NEXT_ATTEMPT_TOO_EARLY') => DriverFailure.nextAttemptTooEarly,
         (409, 'DRIVER_OFFLINE') => DriverFailure.driverOffline,
+        (409, 'DELIVERY_INTERRUPTED') => DriverFailure.deliveryInterrupted,
         (409, 'INVALID_DELIVERY_STATE') ||
         (409, 'VERSION_CONFLICT') ||
         (409, 'CODE_ALREADY_USED') => DriverFailure.stepChanged,
@@ -157,37 +161,92 @@ class DriverRepository {
     ),
   );
 
-  Future<Pickup> pickup(String deliveryId) =>
-      _pickup(deliveryId, () => _api.pickup(deliveryId), (_) => true);
+  Future<Pickup> pickup(String deliveryId) => _details(
+    deliveryId,
+    () => _api.pickup(deliveryId),
+    Pickup.fromJson,
+    (_) => true,
+  );
 
   /// Also sends the code to the sender.
-  Future<Pickup> arriveAtPickup(String deliveryId) => _pickup(
+  Future<Pickup> arriveAtPickup(String deliveryId) => _details(
     deliveryId,
     () => _api.arriveAtPickup(deliveryId),
+    Pickup.fromJson,
     (pickup) => pickup.arrivedAt != null,
   );
 
-  Future<Pickup> resendPickupCode(String deliveryId) => _pickup(
+  Future<Pickup> resendPickupCode(String deliveryId) => _details(
     deliveryId,
     () => _api.resendPickupCode(deliveryId),
+    Pickup.fromJson,
     (pickup) => pickup.code != null,
   );
 
-  Future<Pickup> confirmPickup(String deliveryId, String code) => _pickup(
+  Future<Pickup> confirmPickup(String deliveryId, String code) => _details(
     deliveryId,
     () => _api.confirmPickup(deliveryId, code),
+    Pickup.fromJson,
     (pickup) => pickup.collectedAt != null,
   );
 
-  Future<Pickup> _pickup(
+  /// As for a pickup, the answer only records the request.
+  Future<Mission> startDropOff(String deliveryId) => _read(
+    () => _api.startDropOff(deliveryId),
+    (json) => _expect(
+      Mission.fromJson(json),
+      (mission) => mission.deliveryId == deliveryId,
+    ),
+  );
+
+  Future<DropOff> dropOff(String deliveryId) => _details(
+    deliveryId,
+    () => _api.dropOff(deliveryId),
+    DropOff.fromJson,
+    (_) => true,
+  );
+
+  /// Also sends the code to the recipient.
+  Future<DropOff> arriveAtDropOff(String deliveryId) => _details(
+    deliveryId,
+    () => _api.arriveAtDropOff(deliveryId),
+    DropOff.fromJson,
+    (dropOff) => dropOff.arrivedAt != null,
+  );
+
+  Future<DropOff> resendDropOffCode(String deliveryId) => _details(
+    deliveryId,
+    () => _api.resendDropOffCode(deliveryId),
+    DropOff.fromJson,
+    (dropOff) => dropOff.code != null,
+  );
+
+  /// The delivery stays in transit until the handover is confirmed.
+  Future<DropOff> verifyRecipient(String deliveryId, String code) => _details(
+    deliveryId,
+    () => _api.verifyRecipient(deliveryId, code),
+    DropOff.fromJson,
+    (dropOff) => dropOff.verifiedAt != null,
+  );
+
+  /// The recipient has the parcel: closes the delivery.
+  Future<DropOff> confirmDropOff(String deliveryId) => _details(
+    deliveryId,
+    () => _api.confirmDropOff(deliveryId),
+    DropOff.fromJson,
+    (dropOff) => dropOff.deliveredAt != null,
+  );
+
+  Future<D> _details<D extends StopDetails>(
     String deliveryId,
     Future<Map<String, dynamic>> Function() request,
-    bool Function(Pickup) check,
+    D Function(Map<String, dynamic>) decode,
+    bool Function(D) check,
   ) => _read(
     request,
     (json) => _expect(
-      Pickup.fromJson(json),
-      (pickup) => pickup.deliveryId == deliveryId && check(pickup),
+      decode(json),
+      (details) => details.deliveryId == deliveryId && check(details),
     ),
   );
 

@@ -64,7 +64,7 @@ The assignments stay under the route, which the SFD does not show: a driver can 
 
 *Rendered by Flutter with simulated data.*
 
-`View stop` opens a pickup whose assignment is acknowledged. The others still open the details of the assignment: to acknowledge it first, or because the drop-off comes with SDA-210.
+`View stop` opens a pickup whose assignment is acknowledged. A delivery not acknowledged opens the details of the assignment first.
 
 | Step | Behavior |
 | --- | --- |
@@ -85,9 +85,43 @@ After a lost answer, the code stays in the field and can be sent again: the serv
 
 ### Left for the next tickets
 
-- Drop-off screens: SDA-210.
 - Report of a parcel that does not match, or of an absent sender: SDA-212.
 
 ### Tests
 
 `flutter test test/features/driver/pickup_view_test.dart` covers the complete journey, a pending or refused departure, a cancellation saved first, wrong, blocked and expired codes, a lost answer and a lost access. `driver_home_screen_test.dart` covers Home during a route. In `delivery-service`, `DeliveryCqrsTest` and `PickupHandlerIT` cover the contact before the departure, after a reassignment and after the collection.
+
+## ST-04-06-04 — Drop-off journey, DRV-05 (SDA-210)
+
+![Departure, code of the recipient, handover and end of the delivery](../../screenshots/epic-04/us-04-06/04-drop-off.png)
+
+*Rendered by Flutter with simulated data.*
+
+`View stop` opens a drop-off whose parcel is on board.
+
+| Step | Behavior |
+| --- | --- |
+| Details | Place, window, recipient, `Call recipient`, parcel and instructions. |
+| Start drop-off | The departure is shown once the system has recorded it. The delivery stays `In transit`. |
+| Arrived at drop-off | Records the arrival and sends a code to the recipient, different from the one of the sender. |
+| Verify code | Same rules as the pickup code. An accepted code does not close the delivery. |
+| Confirm delivery | The driver confirms once the recipient has the parcel. Otherwise, the delivery stays open and the parcel stays on board. |
+| Delivery complete | Time of the verification and of the handover, new progress and load, then `View next stop`. After the last stop, `Your route is complete.` and the driver is `Available` on Home. |
+
+As for the pickup, each step is read again from the server. A verified recipient is not asked for another code when the screen is reopened. After a lost answer, `Retry` shows the handover if it was recorded, and it can otherwise be confirmed again.
+
+### Choices
+
+| Choice | Reason |
+| --- | --- |
+| A screen between the code and the end, not drawn in the SFD | The SFD requires `Confirm delivery` after the verification, when the parcel has changed hands. |
+| DRV-04 and DRV-05 share `stop_view.dart` and `stop_controller.dart` | Same departure, code and progress. Each view keeps only its own steps. |
+| A parcel that must go back leaves the drop-off screen | The details of the assignment replace it until the return screens of SDA-212. |
+
+### API change
+
+`GET /api/deliveries/{deliveryId}/drop-off` now gives the `contact` and the `instructions` of the recipient, from the collection to the handover. After a failed attempt, `code` is null until the next arrival. See the [Delivery Service contract](../../contracts/delivery-service/v2.md#68-drop-off-by-the-driver--drv-05). There is no migration. Deploy `delivery-service` before the application: with an older one, the screen works without the recipient.
+
+### Left for the next tickets
+
+- Report of an absent recipient or a refused parcel, and return to the sender: SDA-212.
