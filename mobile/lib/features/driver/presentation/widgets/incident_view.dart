@@ -11,6 +11,7 @@ import '../incident_controller.dart';
 import 'failure_card.dart';
 import 'notice_card.dart';
 import 'stop_view.dart';
+import 'timeline_row.dart';
 import 'view_header.dart';
 
 /// DRV-06, view B. What the system decided, and the parcels to keep.
@@ -21,6 +22,7 @@ class IncidentView extends StatefulWidget {
     required this.incident,
     required this.onViewRoute,
     required this.onViewReturn,
+    required this.onViewTransfer,
   });
 
   final DriverRepository repository;
@@ -29,6 +31,9 @@ class IncidentView extends StatefulWidget {
 
   /// Receives the delivery to bring back.
   final ValueChanged<String> onViewReturn;
+
+  /// Receives the delivery to give to another driver.
+  final ValueChanged<String> onViewTransfer;
 
   @override
   State<IncidentView> createState() => _IncidentViewState();
@@ -120,15 +125,21 @@ class _IncidentViewState extends State<IncidentView> {
                     child: const Text('View return'),
                   )
                 else ...[
-                  // DRV-07 belongs to SDA-214.
-                  if (inCare.any((o) => _replacement(incident, o) != null))
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 8),
-                      child: FilledButton(
-                        onPressed: null,
-                        child: Text('View handoff (coming soon)'),
+                  for (final operation in inCare)
+                    if (_replacement(incident, operation) != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: FilledButton(
+                          onPressed: () =>
+                              widget.onViewTransfer(operation.deliveryId),
+                          child: Text(
+                            inCare.length == 1
+                                ? 'View handoff'
+                                : 'View handoff of '
+                                      '#${operation.deliveryReference}',
+                          ),
+                        ),
                       ),
-                    ),
                   OutlinedButton(
                     onPressed: widget.onViewRoute,
                     child: const Text('View route'),
@@ -238,28 +249,15 @@ class _Timeline extends StatelessWidget {
           Text(description, style: muted),
         ],
         for (final step in incident.timeline.reversed)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 56,
-                  child: Text(clockLabel(step.occurredAt), style: muted),
-                ),
-                Expanded(
-                  child: Text(
-                    [
-                      incidentStepLabel(step, incident.reason),
-                      if (several)
-                        for (final operation in incident.operations)
-                          if (operation.deliveryId == step.deliveryId)
-                            '#${operation.deliveryReference}',
-                    ].join('\n'),
-                  ),
-                ),
-              ],
-            ),
+          TimelineRow(
+            step.occurredAt,
+            [
+              incidentStepLabel(step, incident.reason),
+              if (several)
+                for (final operation in incident.operations)
+                  if (operation.deliveryId == step.deliveryId)
+                    '#${operation.deliveryReference}',
+            ].join('\n'),
           ),
       ],
     );

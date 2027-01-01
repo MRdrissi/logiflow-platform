@@ -1,9 +1,12 @@
 import '../../../core/network/api_client.dart';
+import '../../deliveries/domain/delivery.dart';
 import '../domain/driver.dart';
+import '../domain/driver_history.dart';
 import '../domain/driver_route.dart';
 import '../domain/incident.dart';
 import '../domain/mission.dart';
 import '../domain/stop_details.dart';
+import '../domain/transfer.dart';
 import 'driver_api_service.dart';
 
 enum DriverFailure {
@@ -37,6 +40,14 @@ enum DriverFailure {
 
   /// The delivery has not resumed yet after a transfer between two drivers.
   deliveryInterrupted,
+
+  /// A parcel to receive changed the route: acknowledge it first.
+  routeUpdateNotAcknowledged,
+
+  /// The transfer belongs to other drivers, or the displayed step is out of date.
+  transferNotFound,
+  transferWithoutReceiver,
+  handoverNotConfirmed,
 
   /// The report of an incident is refused.
   driverNotArrived,
@@ -89,6 +100,12 @@ class DriverException implements Exception {
         (409, 'NEXT_ATTEMPT_TOO_EARLY') => DriverFailure.nextAttemptTooEarly,
         (409, 'DRIVER_OFFLINE') => DriverFailure.driverOffline,
         (409, 'DELIVERY_INTERRUPTED') => DriverFailure.deliveryInterrupted,
+        (409, 'ROUTE_UPDATE_NOT_ACKNOWLEDGED') =>
+          DriverFailure.routeUpdateNotAcknowledged,
+        (404, 'TRANSFER_NOT_FOUND') => DriverFailure.transferNotFound,
+        (409, 'TRANSFER_WITHOUT_RECEIVER') =>
+          DriverFailure.transferWithoutReceiver,
+        (409, 'HANDOVER_NOT_CONFIRMED') => DriverFailure.handoverNotConfirmed,
         (404, 'INCIDENT_NOT_FOUND') => DriverFailure.incidentNotFound,
         (409, 'DRIVER_NOT_ARRIVED') => DriverFailure.driverNotArrived,
         (409, 'WAIT_NOT_OVER') => DriverFailure.waitNotOver,
@@ -159,6 +176,16 @@ class DriverRepository {
       (mission) =>
           mission.deliveryId == deliveryId &&
           mission.status == MissionStatus.acknowledged,
+    ),
+  );
+
+  /// The driver has read the new stops of a parcel to receive. The mission keeps
+  /// its status until the receipt.
+  Future<Mission> acknowledgeUpdate(String deliveryId) => _read(
+    () => _api.acknowledge(deliveryId),
+    (json) => _expect(
+      Mission.fromJson(json),
+      (mission) => mission.deliveryId == deliveryId && !mission.awaitsUpdate,
     ),
   );
 
@@ -310,6 +337,60 @@ class DriverRepository {
         Incident.fromJson,
       ),
     ),
+  );
+
+  /// Parcels to give or to receive, until the receipt.
+  Future<List<Transfer>> transfers() => _read(
+    _api.transfers,
+    (json) => List.unmodifiable(
+      json.cast<Map<String, dynamic>>().map(Transfer.fromJson),
+    ),
+  );
+
+  Future<Transfer> confirmHandover(String deliveryId) => _read(
+    () => _api.confirmHandover(deliveryId),
+    (json) => _expect(
+      Transfer.fromJson(json),
+      (transfer) =>
+          transfer.deliveryId == deliveryId && transfer.handedOverAt != null,
+    ),
+  );
+
+  /// A repeated confirmation also tells when the delivery has resumed.
+  Future<Transfer> confirmReceipt(String deliveryId) => _read(
+    () => _api.confirmReceipt(deliveryId),
+    (json) => _expect(
+      Transfer.fromJson(json),
+      (transfer) =>
+          transfer.deliveryId == deliveryId && transfer.receivedAt != null,
+    ),
+  );
+
+  Future<HistoryPage> history(
+    HistoryFilter filter, {
+    int page = 0,
+    int size = 20,
+  }) => _read(
+    () => _api.history(filter, page: page, size: size),
+    (json) =>
+        _expect(HistoryPage.fromJson(json), (result) => result.page == page),
+  );
+
+  Future<HistoryDetails> historyDetails(String deliveryId) => _read(
+    () => _api.historyDetails(deliveryId),
+    (json) => _expect(
+      HistoryDetails.fromJson(json),
+      (details) => details.deliveryId == deliveryId,
+    ),
+  );
+
+  /// Steps made while this driver was in charge, newest first.
+  Future<List<DeliveryEvent>> deliverySteps(String deliveryId) => _read(
+    () => _api.deliverySteps(deliveryId),
+    (json) => _expect(
+      DeliveryHistory.fromJson(json),
+      (history) => history.deliveryId == deliveryId,
+    ).events,
   );
 
   Future<D> _details<D extends StopDetails>(

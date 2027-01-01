@@ -1,6 +1,8 @@
 // Synthetic examples from docs/contracts/driver-service/v1.md, sections 6.2–6.12.
 const deliveryId = 'a18a512b-7f91-44ac-8f07-c5e29e2db311';
 
+const transferredId = 'b27c613c-80a2-45bd-9f18-d6f30a3ec422';
+
 const driver = <String, dynamic>{
   "id": "5d0c4f0e-3f0b-4a53-9d0e-0b8f5a4c7e21",
   "firstName": "Youssef",
@@ -80,6 +82,68 @@ const mission = <String, dynamic>{
   "nextAttemptAt": null,
   "completedAt": null,
   "removedAt": null,
+};
+
+/// Section 6.21, as read by Omar.
+const transfer = <String, dynamic>{
+  "deliveryId": deliveryId,
+  "deliveryReference": "LF-20270110-0042",
+  "incidentReference": "INC-014",
+  "role": "SENDER",
+  "status": "AWAITING_HANDOVER",
+  "from": {
+    "firstName": "Omar",
+    "lastName": "Idrissi",
+    "routeReference": "RT-032",
+  },
+  "to": {"firstName": "Sara", "lastName": "Amrani", "routeReference": "RT-041"},
+  "meetingPoint": {
+    "street": "Meeting point INC-014",
+    "city": "Rabat",
+    "postalCode": null,
+    "countryCode": "MA",
+    "latitude": 34.01,
+    "longitude": -6.85,
+  },
+  "parcel": {"category": "DOCUMENTS", "weightKg": 0.5, "fragile": false},
+  "openedAt": "2027-01-11T10:21:00Z",
+  "handedOverAt": null,
+  "receivedAt": null,
+  "resumedAt": null,
+};
+
+/// Section 6.25, as read by Omar after the transfer.
+const historyDetails = <String, dynamic>{
+  "deliveryId": deliveryId,
+  "reference": "LF-20270110-0042",
+  "outcome": "TRANSFERRED",
+  "endedAt": "2027-01-11T10:31:00Z",
+  "route": {"reference": "RT-032", "date": "2027-01-11"},
+  "pickupCity": "Rabat",
+  "destinationCity": "Salé",
+  "incidents": [
+    {
+      "incidentId": "4c1d7e2a-9b35-4f60-8a17-2e6d5c0b9f38",
+      "reference": "INC-014",
+      "reason": "VEHICLE_BREAKDOWN",
+      "reportedAt": "2027-01-11T10:20:00Z",
+    },
+  ],
+  "transfer": {
+    "incidentReference": "INC-014",
+    "role": "SENDER",
+    "from": {
+      "firstName": "Omar",
+      "lastName": "Idrissi",
+      "routeReference": "RT-032",
+    },
+    "to": {
+      "firstName": "Sara",
+      "lastName": "Amrani",
+      "routeReference": "RT-041",
+    },
+    "receivedAt": "2027-01-11T10:31:00Z",
+  },
 };
 
 /// Delivery Service contract, section 6.7, before the departure.

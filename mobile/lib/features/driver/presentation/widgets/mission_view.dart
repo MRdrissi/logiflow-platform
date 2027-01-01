@@ -27,6 +27,7 @@ class MissionView extends StatefulWidget {
     required this.onChanged,
     required this.onReport,
     required this.onViewReturn,
+    required this.onViewTransfer,
   });
 
   final DriverRepository repository;
@@ -38,6 +39,7 @@ class MissionView extends StatefulWidget {
   final ValueChanged<Mission> onChanged;
   final ValueChanged<Mission> onReport;
   final ValueChanged<Mission> onViewReturn;
+  final ValueChanged<Mission> onViewTransfer;
 
   @override
   State<MissionView> createState() => _MissionViewState();
@@ -162,10 +164,19 @@ class _MissionViewState extends State<MissionView> {
           onPressed: () => widget.onViewReturn(mission),
           child: const Text('View return'),
         )
+      // The route is acknowledged on its own screen.
+      else if (mission.status == MissionStatus.incoming &&
+          !mission.awaitsUpdate)
+        FilledButton(
+          onPressed: () => widget.onViewTransfer(mission),
+          child: const Text('View handoff'),
+        )
       else
         FilledButton(
           onPressed: widget.onViewRoute,
-          child: const Text('View route'),
+          child: Text(
+            mission.awaitsUpdate ? 'View updated route' : 'View route',
+          ),
         ),
       const SizedBox(height: 8),
       if (mission.isOpen)
@@ -254,7 +265,6 @@ class _MissionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final parcel = mission.parcel;
     return Card.outlined(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -300,11 +310,7 @@ class _MissionCard extends StatelessWidget {
             _Point('Drop-off', LucideIcons.mapPin, mission.destination),
             const Divider(height: 32),
             Text(
-              [
-                categoryLabel(parcel.category),
-                '${numberLabel(parcel.weightKg)} kg',
-                if (parcel.fragile) 'Fragile',
-              ].join(' · '),
+              parcelLabel(mission.parcel),
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontWeight: FontWeight.w700,
               ),

@@ -78,4 +78,4 @@ If the receiver breaks down just after the receipt, and `delivery-service` reads
 ### Left for the next tickets
 
 - A parcel without a replacement stays with the first driver, interrupted: SDA-197 returns only the parcels that could not be handed over. What follows is still to decide.
-- Screens of the transfer: SDA-214. Flutter must also show `DeliveryResumed` and its delay.
+- Screens of the transfer: done in [SDA-214](us-04-07-flutter-incidents-transfers.md).

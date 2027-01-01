@@ -136,7 +136,7 @@ void main() {
       find.text('Wait for Sara Amrani to take the parcel.'),
       findsOneWidget,
     );
-    expect(enabled(tester, 'View handoff (coming soon)'), isFalse);
+    expect(enabled(tester, 'View handoff'), isTrue);
 
     // The incident stays reachable, and the parcel leaves after the receipt.
     await tap(tester, 'Home');

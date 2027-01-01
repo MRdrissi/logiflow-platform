@@ -24,7 +24,7 @@
 | After a lost answer, the fields are locked and the same report is sent again | It may already be recorded. Another text would create a second incident. |
 | The driver chooses to attach the position | It is personal data. Without it, the meeting point of a breakdown is the last executed stop. |
 | A report before the arrival is only possible for `Other` | The system would record the others without deciding anything. |
-| `View handoff` is shown but disabled | The transfer screens are SDA-214. Until then, the name of the new driver is shown. |
+| `View handoff` appears once a new driver is known | Before that, there is nobody to meet. |
 
 ### API change
 
@@ -62,12 +62,69 @@ The application only accepted windows of 30 minutes, the rule of a client order.
 
 `GET /api/deliveries/{deliveryId}/return` now gives the `contact` and the `instructions` of the sender until the parcel is given back. After a failed attempt, `code` is null until the next arrival. See the [Delivery Service contract](../../contracts/delivery-service/v2.md#69-return-to-the-sender--drv-06). There is no migration.
 
+## ST-04-07-03 — Transfer between two drivers, DRV-07 (SDA-214)
+
+![Updated route, receipt and resumption of the delivery](../../screenshots/epic-04/us-04-07/02-transfer.png)
+
+*Rendered by Flutter with simulated data.*
+
+The driver who broke down opens `Hand over parcel` with `View handoff`, in the incident. The other driver opens `Receive parcel` from the next stop or the assignment.
+
+| Step | Driver who gives | Driver who receives |
+| --- | --- | --- |
+| No driver found | Keeps the parcel, no button | No transfer |
+| Driver found | `Confirm handover` | `Confirm receipt` is disabled |
+| Handover confirmed | Waits, still in charge of the parcel | `Confirm receipt` |
+| Receipt confirmed | `Handoff complete` | Waits for the delivery to resume |
+| Delivery resumed | | `Delivery resumed`: timeline, delay, new ETA and `View next stop` |
+
+The screen is read every 5 seconds, then every 2 seconds after the receipt.
+
+| Choice | Reason |
+| --- | --- |
+| The timeline says `Client tracking updated`, not `Client notified` | The client reads the resumption in the tracking. Push notifications are EPIC-06. |
+| The delay and the new ETA come from the step `DeliveryResumed` | The client reads the same values. |
+| A repeated receipt is sent to know when the delivery resumes | A completed transfer leaves the list. The server records the first receipt only. |
+
+A lost answer is safe: the screen finds the recorded confirmation again. A disagreement is reported with `Report an incident`.
+
+## ST-04-07-04 — Updated route, DRV-03-C (SDA-215)
+
+When the system adds a parcel to receive, Home and Route show `Route updated`, with the time and the cause. Route lists the new stops: where to meet the other driver, and the drop-off `On hold`. No stop can be opened before `Acknowledge update`.
+
+The server applies the rule too. Until the acknowledgement, a departure or a receipt returns `409 ROUTE_UPDATE_NOT_ACKNOWLEDGED`. A stop already started can be finished.
+
+| Choice | Reason |
+| --- | --- |
+| Only a parcel to receive blocks the route | A new assignment already has its own acknowledgement, and a cancellation only removes stops. |
+| The existing route `acknowledge` is used | The mission stays `INCOMING`, and nothing is published: the delivery has not changed. |
+
+Migration V20 of `driver-service` lets an `INCOMING` mission keep the time of its acknowledgement. No data changes. Deploy the service and the application together: an older application cannot acknowledge the update, so its driver would stay blocked.
+
+## ST-04-07-05 — History of the driver, DRV-08 (SDA-216)
+
+![List and details of the history](../../screenshots/epic-04/us-04-07/03-history.png)
+
+*Rendered by Flutter with simulated data.*
+
+The `History` tab lists the deliveries and the routes that have ended, newest first. The reference, the month and the outcome combine, and `Reset filters` removes them. The details show the cities, the steps of this driver, the transfer and the own reports.
+
+- The screen only reads. Back returns to the same list, without any request.
+- No street, contact or code is shown: the server does not send them.
+- The steps come from `delivery-service`. If they fail, the other details stay readable.
+
+| Choice | Reason |
+| --- | --- |
+| The history is kept in memory only | It answers the open question of the ticket: nothing is left to purge on the phone after the application is closed or the driver signs out. |
+| A route has no details | Its deliveries have their own lines. |
+| The period is one of the last 12 months, or all dates | The SFD shows a month. |
+
 ## Tests
 
 `flutter test test/features/driver/incident_view_test.dart` covers an invalid report, a breakdown until the receipt, both absences, a lost answer, a refusal, the complete return, the longer time windows and a narrow screen with a large text. In the services, `IncidentControllerTest` and `ReportIncidentIT` cover the list, `DeliveryCqrsContract` and `DropOffHandlerIT` the contact of the return. The [incidents journey](../../../tests/e2e/README.md#incidents-journey) plays the same rules by the API.
 
-## Left for the next tickets
+`transfer_view_test.dart` covers both drivers, a receiver who changes, a lost answer, the updated route and the resumption. `history_view_test.dart` covers the filters, the pages, the details and a failure. In `driver-service`, `TransferIT` and the handler tests cover the blocked receipt and departures.
 
-- Transfer between two drivers: SDA-214.
-- Updated route to acknowledge: SDA-215.
-- History of the driver: DRV-08.
+## Left for the next ticket
+
+- Scenarios INC-014 with two devices and INC-018: SDA-217.

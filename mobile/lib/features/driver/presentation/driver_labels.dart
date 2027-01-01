@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../deliveries/domain/delivery.dart';
 import '../../deliveries/domain/delivery_draft.dart';
 import '../data/driver_repository.dart';
+import '../domain/driver_history.dart';
 import '../domain/driver_route.dart';
 import '../domain/incident.dart';
+import '../domain/mission.dart';
 
 const _months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
@@ -40,6 +43,16 @@ String addressLabel(DeliveryAddress address) => [
 String categoryLabel(ParcelCategory category) =>
     '${category.name[0].toUpperCase()}${category.name.substring(1)}';
 
+String parcelLabel(MissionParcel parcel) => [
+  categoryLabel(parcel.category),
+  '${numberLabel(parcel.weightKg)} kg',
+  if (parcel.fragile) 'Fragile',
+].join(' · ');
+
+/// `11 Jan 2027, 10:31`, for what is already over.
+String stepTimeLabel(DateTime instant) =>
+    '${dayLabel(instant.toLocal())}, ${clockLabel(instant)}';
+
 String dimensionsLabel(Parcel parcel) =>
     '${[parcel.lengthCm, parcel.widthCm, parcel.heightCm].map(numberLabel).join(' × ')} cm';
 
@@ -62,6 +75,40 @@ String reasonLabel(IncidentReason reason) => switch (reason) {
   IncidentReason.handoverFailed => 'Handover not possible',
   IncidentReason.other => 'Other',
 };
+
+String outcomeLabel(HistoryOutcome outcome) => switch (outcome) {
+  HistoryOutcome.completed => 'Completed',
+  HistoryOutcome.failed => 'Failed',
+  HistoryOutcome.transferred => 'Transferred',
+  HistoryOutcome.reassigned => 'Reassigned',
+  HistoryOutcome.cancelled => 'Cancelled',
+};
+
+/// Line of the history of a delivery. Null for a step unknown to this version.
+String? deliveryStepLabel(DeliveryEvent step, HistoryDetails details) =>
+    switch (step.type) {
+      'DeliveryAssigned' || 'DeliveryReassigned' => 'Assigned to you',
+      'DeliveryPickupStarted' => 'Left for the pickup',
+      'DeliveryPickupReached' => 'Arrived at pickup',
+      'DeliveryCollected' => 'Collected in ${details.pickupCity}',
+      'DeliveryDropOffStarted' => 'Left for the drop-off',
+      'DeliveryDropOffReached' => 'Arrived at drop-off',
+      'DeliveryRecipientVerified' => 'Recipient code verified',
+      'DeliveryCompleted' => 'Delivered in ${details.destinationCity}',
+      'DeliveryAttemptFailed' => switch (step.operation) {
+        'PICKUP' => 'Pickup attempt ${step.attempt ?? 1} failed',
+        'RETURN' => 'Return attempt ${step.attempt ?? 1} failed',
+        _ => 'Drop-off attempt ${step.attempt ?? 1} failed',
+      },
+      'DeliveryInterrupted' => 'Delivery interrupted',
+      'DeliveryResumed' => 'Delivery resumed',
+      'DeliveryReturnRequired' => 'Return to the sender planned',
+      'DeliveryReturnStarted' => 'Left for the sender',
+      'DeliveryReturnReached' => 'Arrived at the sender',
+      'DeliveryReturned' => 'Returned to the sender',
+      'DeliveryFailed' => 'Delivery closed as failed',
+      _ => null,
+    };
 
 /// Line of the timeline of an incident.
 String incidentStepLabel(IncidentStep step, IncidentReason reason) {
@@ -134,6 +181,13 @@ String driverFailureMessage(DriverFailure failure) => switch (failure) {
   DriverFailure.driverOffline => 'Start your shift on Home before leaving.',
   DriverFailure.deliveryInterrupted =>
     'This delivery has not resumed yet. Try again in a moment.',
+  DriverFailure.routeUpdateNotAcknowledged =>
+    'Your route has changed. Acknowledge the update on Route first.',
+  DriverFailure.transferNotFound => 'This transfer is not available.',
+  DriverFailure.transferWithoutReceiver =>
+    'No driver can receive this parcel yet. Keep it with you.',
+  DriverFailure.handoverNotConfirmed =>
+    'The other driver has not confirmed the handover yet.',
   DriverFailure.driverNotArrived =>
     'Report this once your arrival is recorded.',
   DriverFailure.waitNotOver =>

@@ -34,7 +34,7 @@ The current route is also loaded with Home, so that it is readable even if the n
 ### Left for the next tickets
 
 - Map and navigation (DRV-03-B): EPIC-05.
-- Updated route to acknowledge (DRV-03-C): SDA-215.
+- Updated route to acknowledge (DRV-03-C): done in [SDA-215](us-04-07-flutter-incidents-transfers.md).
 
 ### Tests
 

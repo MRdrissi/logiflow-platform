@@ -1,6 +1,7 @@
 import '../../../core/network/api_client.dart';
 import '../../deliveries/domain/delivery.dart';
 import '../../deliveries/domain/delivery_draft.dart';
+import '../domain/driver_history.dart';
 import '../domain/incident.dart';
 
 /// The token alone identifies the driver: no request names one.
@@ -93,6 +94,51 @@ class DriverApiService {
           if (deliveryId != null) 'deliveryId': requireId(deliveryId),
         },
       );
+
+  Future<List<dynamic>> transfers() => _client.getJsonList('$_base/transfers');
+
+  Future<Json> confirmHandover(String deliveryId) => _client.postEmpty(
+    '$_base/transfers/${requireId(deliveryId)}/confirm-handover',
+  );
+
+  Future<Json> confirmReceipt(String deliveryId) => _client.postEmpty(
+    '$_base/transfers/${requireId(deliveryId)}/confirm-receipt',
+  );
+
+  Future<Json> history(
+    HistoryFilter filter, {
+    required int page,
+    required int size,
+  }) {
+    final month = filter.month;
+    return _client.getJson(
+      '$_base/history',
+      query: {
+        'page': '$page',
+        'size': '$size',
+        if (filter.search.isNotEmpty) 'search': filter.search,
+        if (month != null) ...{
+          'from': _day(month),
+          'to': _day(DateTime(month.year, month.month + 1, 0)),
+        },
+        if (filter.outcome case final outcome?)
+          'outcome': outcome.name.toUpperCase(),
+      },
+    );
+  }
+
+  Future<Json> historyDetails(String deliveryId) =>
+      _client.getJson('$_base/history/${requireId(deliveryId)}');
+
+  Future<Json> deliverySteps(String deliveryId) => _client.getJson(
+    '/api/deliveries/${requireId(deliveryId)}/driver-history',
+  );
+
+  static String _day(DateTime day) => [
+    day.year.toString().padLeft(4, '0'),
+    day.month.toString().padLeft(2, '0'),
+    day.day.toString().padLeft(2, '0'),
+  ].join('-');
 
   static String _pickup(String deliveryId) =>
       '/api/deliveries/${requireId(deliveryId)}/pickup';

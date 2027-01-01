@@ -11,6 +11,7 @@ import '../driver_labels.dart';
 import '../route_controller.dart';
 import 'active_route_section.dart';
 import 'failure_card.dart';
+import 'route_update_notice.dart';
 import 'status_chip.dart';
 
 /// DRV-01, views A (offline), B (available) and C (during a route).
@@ -71,6 +72,15 @@ class DriverDashboard extends StatelessWidget {
                   const SizedBox(height: 12),
                 ],
                 if (driver != null) ...[
+                  if (route.update case final update?) ...[
+                    RouteUpdateNotice(update),
+                    const SizedBox(height: 8),
+                    FilledButton(
+                      onPressed: onViewRoute,
+                      child: const Text('View updated route'),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (current != null)
                     ActiveRouteSection(
                       controller: route,

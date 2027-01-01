@@ -9,11 +9,15 @@ import '../../data/driver_repository.dart';
 import '../../domain/driver_route.dart';
 import '../../domain/incident.dart';
 import '../../domain/mission.dart';
+import '../../domain/transfer.dart';
 import '../driver_home_controller.dart';
 import '../driver_labels.dart';
+import '../history_controller.dart';
 import '../route_controller.dart';
 import '../widgets/driver_dashboard.dart';
 import '../widgets/drop_off_view.dart';
+import '../widgets/history_detail_view.dart';
+import '../widgets/history_view.dart';
 import '../widgets/incident_report_view.dart';
 import '../widgets/incident_view.dart';
 import '../widgets/mission_view.dart';
@@ -21,6 +25,7 @@ import '../widgets/pickup_view.dart';
 import '../widgets/return_required_view.dart';
 import '../widgets/return_view.dart';
 import '../widgets/route_view.dart';
+import '../widgets/transfer_view.dart';
 
 /// What is opened above a tab. One at a time.
 sealed class _Detail {
@@ -45,6 +50,20 @@ class _ReturnDetail extends _Detail {
 class _IncidentDetail extends _Detail {
   const _IncidentDetail(this.incident);
   final Incident incident;
+}
+
+class _TransferDetail extends _Detail {
+  const _TransferDetail(this.deliveryId, this.role, {this.origin});
+  final String deliveryId;
+  final TransferRole role;
+
+  /// The incident that led to the transfer, opened again by Back.
+  final _Detail? origin;
+}
+
+class _HistoryDetail extends _Detail {
+  const _HistoryDetail(this.deliveryId);
+  final String deliveryId;
 }
 
 class _ReportDetail extends _Detail {
@@ -88,6 +107,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   /// Kept with the screen: the last synchronized route survives a tab change.
   late RouteController _route;
+
+  /// The criteria and the list are found again after the details.
+  late HistoryController _history;
   int _selectedIndex = 0;
 
   /// The account and the opened detail stay inside this screen: the bar
@@ -121,6 +143,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   void _startHome() {
     _home = DriverHomeController(widget.repository);
     _route = RouteController(widget.repository);
+    _history = HistoryController(widget.repository);
     // The route is loaded at once, to be readable if the network is lost.
     unawaited(_refreshHome());
   }
@@ -131,7 +154,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     if (oldWidget.repository != widget.repository) {
       _home.dispose();
       _route.dispose();
+      _history.dispose();
       _startHome();
+      if (_selectedIndex == 2) unawaited(_history.refresh());
     }
   }
 
@@ -141,6 +166,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     _lifecycle.dispose();
     _home.dispose();
     _route.dispose();
+    _history.dispose();
     super.dispose();
   }
 
@@ -153,11 +179,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       return;
     }
     final afterDetail = _showDetails;
+    final fromHistory = _detail is _HistoryDetail && _selectedIndex == index;
     setState(() {
       _selectedIndex = index;
       _showAccount = false;
       _detail = null;
     });
+    // Back to the list: nothing has changed.
+    if (fromHistory) return;
+    if (index == 2) unawaited(_history.refresh());
     if (index == 0) {
       unawaited(_home.refresh());
     } else if (afterDetail) {
@@ -171,6 +201,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   /// Opens the stop once its mission is acknowledged, otherwise the mission.
   Future<void> _viewStop(RouteStop stop) async {
+    // Nothing starts before the update is acknowledged.
+    if (_route.update != null) return _selectTab(1);
     final repository = widget.repository;
     final origin = (_selectedIndex, _detail);
     Mission? mission;
@@ -192,8 +224,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           .showSnackBar(SnackBar(content: Text(driverFailureMessage(failure))));
       return;
     }
+    if (mission!.status == MissionStatus.incoming) {
+      return mission.awaitsUpdate
+          ? _selectTab(1)
+          : _open(_TransferDetail(mission.deliveryId, TransferRole.receiver));
+    }
     final active =
-        mission!.status == MissionStatus.acknowledged &&
+        mission.status == MissionStatus.acknowledged &&
         (stop.type == StopType.pickup ||
             (stop.type == StopType.parcelReturn) == mission.isReturning);
     if (active) {
@@ -220,7 +257,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     if (_showAccount && _showDetails) {
       return setState(() => _showAccount = false);
     }
-    if (_detail case _ReportDetail(:final _Detail origin)) return _open(origin);
+    if (_detail
+        case _ReportDetail(:final _Detail origin) ||
+            _TransferDetail(:final _Detail origin)) {
+      return _open(origin);
+    }
     _selectTab(_selectedIndex, route: _route.reference);
   }
 
@@ -247,12 +288,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         onReport: _report,
         onOpenIncident: (incident) => _open(_IncidentDetail(incident)),
       ),
-      1 => RouteView(controller: _route, onViewStop: _viewStop),
-      // DRV-08 belongs to US-04-07.
-      _ => const _ComingSoon(
-        title: 'History',
-        icon: LucideIcons.history,
-        message: 'Your history is not available in the application yet.',
+      1 => RouteView(
+        controller: _route,
+        onViewStop: _viewStop,
+        onReport: _report,
+      ),
+      _ => HistoryView(
+        controller: _history,
+        driverName: _driverName,
+        onOpen: (entry) => _open(_HistoryDetail(entry.deliveryId!)),
       ),
     };
   }
@@ -267,6 +311,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       onChanged: (latest) => _detail = _MissionDetail(latest),
       onReport: (mission) => _report(mission.deliveryId),
       onViewReturn: _openMission,
+      onViewTransfer: (mission) =>
+          _open(_TransferDetail(mission.deliveryId, TransferRole.receiver)),
     ),
     _StopDetail(:final stop) =>
       switch (stop.type) {
@@ -295,10 +341,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     _ReportDetail(:final deliveryId, :final origin) => IncidentReportView(
       repository: widget.repository,
       deliveryId: deliveryId,
-      driverName: switch (_home.driver) {
-        null => null,
-        final driver => '${driver.firstName} ${driver.lastName}',
-      },
+      driverName: _driverName,
       readPosition: widget.readPosition,
       onReported: (incident) => _open(_IncidentDetail(incident)),
       onCancel: () => origin == null ? _back() : _open(origin),
@@ -309,6 +352,24 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       incident: incident,
       onViewRoute: () => _selectTab(1),
       onViewReturn: (deliveryId) => _open(_ReturnDetail(deliveryId)),
+      onViewTransfer: (deliveryId) => _open(
+        _TransferDetail(deliveryId, TransferRole.sender, origin: detail),
+      ),
+    ),
+    _TransferDetail(:final deliveryId, :final role) => TransferView(
+      key: ValueKey((deliveryId, role)),
+      repository: widget.repository,
+      deliveryId: deliveryId,
+      role: role,
+      route: _route,
+      onViewRoute: () => _selectTab(1),
+      onViewStop: _viewStop,
+      onReport: () => _report(deliveryId),
+    ),
+    _HistoryDetail(:final deliveryId) => HistoryDetailView(
+      key: ValueKey(deliveryId),
+      repository: widget.repository,
+      deliveryId: deliveryId,
     ),
   };
 
@@ -370,6 +431,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     );
   }
 
+  String? get _driverName => switch (_home.driver) {
+    null => null,
+    final driver => '${driver.firstName} ${driver.lastName}',
+  };
+
   String? get _initials {
     final driver = _home.driver;
     if (driver == null) return null;
@@ -406,36 +472,6 @@ class _Avatar extends StatelessWidget {
                 ),
               ),
             ),
-    );
-  }
-}
-
-class _ComingSoon extends StatelessWidget {
-  const _ComingSoon({
-    required this.title,
-    required this.icon,
-    required this.message,
-  });
-
-  final String title;
-  final IconData icon;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: theme.textTheme.headlineMedium),
-          const SizedBox(height: 48),
-          Icon(icon, size: 64, color: theme.colorScheme.primary),
-          const SizedBox(height: 16),
-          Text(message, textAlign: TextAlign.center),
-        ],
-      ),
     );
   }
 }

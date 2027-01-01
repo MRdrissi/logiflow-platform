@@ -6,24 +6,31 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../data/driver_repository.dart';
 import '../../domain/driver_route.dart';
+import '../../domain/mission.dart';
 import '../driver_labels.dart';
 import '../route_controller.dart';
+import 'detail_row.dart';
 import 'failure_card.dart';
+import 'incident_link.dart';
+import 'route_update_notice.dart';
 import 'status_chip.dart';
+import 'stop_view.dart';
 import 'sync_notice.dart';
 import 'view_stop_button.dart';
 
-/// DRV-03, view A. The stops keep the order of the server, and only the next
-/// one has an action.
+/// DRV-03, views A and C (updated route). The stops keep the order of the
+/// server. Only the next one has an action, once the update is acknowledged.
 class RouteView extends StatefulWidget {
   const RouteView({
     super.key,
     required this.controller,
     required this.onViewStop,
+    required this.onReport,
   });
 
   final RouteController controller;
   final Future<void> Function(RouteStop stop) onViewStop;
+  final VoidCallback onReport;
 
   @override
   State<RouteView> createState() => _RouteViewState();
@@ -65,6 +72,7 @@ class _RouteViewState extends State<RouteView> {
         final route = controller.route;
         final failure = controller.failure;
         final syncedAt = controller.syncedAt;
+        final update = controller.update;
         return RefreshIndicator(
           onRefresh: controller.refresh,
           child: SingleChildScrollView(
@@ -90,15 +98,17 @@ class _RouteViewState extends State<RouteView> {
                   const SizedBox(height: 12),
                 ],
                 if (route != null) ...[
-                  _Progress(route),
+                  if (update != null) ..._changes(update) else _Progress(route),
                   const SizedBox(height: 12),
                   for (final (index, stop) in route.stops.indexed)
                     _StopTile(
                       number: index + 1,
                       stop: stop,
                       readOnly: failure != null,
+                      update: update,
                       onViewStop: widget.onViewStop,
                     ),
+                  if (update != null) ..._acknowledgement(),
                 ] else if (syncedAt != null)
                   const _NoRoute()
                 else if (failure == null)
@@ -110,6 +120,74 @@ class _RouteViewState extends State<RouteView> {
           ),
         );
       },
+    );
+  }
+
+  /// View C, before the stops.
+  List<Widget> _changes(RouteUpdate update) => [
+    RouteUpdateNotice(update),
+    for (final mission in update.missions) ...[
+      const SizedBox(height: 12),
+      _Handoff(mission, update),
+    ],
+  ];
+
+  List<Widget> _acknowledgement() {
+    final controller = widget.controller;
+    final refusal = controller.refusal;
+    final acknowledging = controller.acknowledging;
+    return [
+      const SizedBox(height: 4),
+      if (refusal != null) ...[
+        FailureCard(
+          message: driverFailureMessage(refusal),
+          canRetry: false,
+          onRetry: null,
+        ),
+        const SizedBox(height: 12),
+      ],
+      const StopHint('Confirm receipt before resuming delivery.'),
+      FilledButton(
+        onPressed: acknowledging || controller.failure != null
+            ? null
+            : controller.acknowledgeUpdate,
+        child: Text(acknowledging ? 'Acknowledging...' : 'Acknowledge update'),
+      ),
+      const SizedBox(height: 8),
+      IncidentLink(onPressed: widget.onReport),
+    ];
+  }
+}
+
+/// A parcel to receive from another driver.
+class _Handoff extends StatelessWidget {
+  const _Handoff(this.mission, this.update);
+
+  final Mission mission;
+  final RouteUpdate update;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final transfer = update.transfers[mission.deliveryId];
+    return StopPanel(
+      title: '#${mission.reference}',
+      children: [
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: StatusChip(
+            'In transit',
+            color: colors.onPrimaryContainer,
+            background: colors.primaryContainer,
+          ),
+        ),
+        if (transfer != null)
+          DetailRow(
+            'From',
+            '${transfer.from.name} · ${transfer.incidentReference}',
+          ),
+      ],
     );
   }
 }
@@ -132,7 +210,7 @@ class _Header extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  'My route',
+                  controller.update == null ? 'My route' : 'Updated route',
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -228,13 +306,31 @@ class _StopTile extends StatelessWidget {
     required this.number,
     required this.stop,
     required this.readOnly,
+    required this.update,
     required this.onViewStop,
   });
 
   final int number;
   final RouteStop stop;
   final bool readOnly;
+  final RouteUpdate? update;
   final Future<void> Function(RouteStop stop) onViewStop;
+
+  /// Null unless the stop belongs to a parcel to receive.
+  String? get _handoff {
+    final changes = update;
+    if (changes == null ||
+        !changes.missions.any((m) => m.deliveryId == stop.deliveryId)) {
+      return null;
+    }
+    final from = changes.transfers[stop.deliveryId]?.from.firstName;
+    return switch (stop.type) {
+      StopType.pickup =>
+        'Meet ${from ?? 'the other driver'} to receive the parcel',
+      StopType.dropOff => 'Drop-off after handoff',
+      StopType.parcelReturn => 'Return after handoff',
+    };
+  }
 
   /// The completion time, or an estimate that is still valid.
   String? get _time {
@@ -253,6 +349,7 @@ class _StopTile extends StatelessWidget {
       color: colors.onSurfaceVariant,
     );
     final time = _time;
+    final handoff = _handoff;
     return Card.outlined(
       margin: const EdgeInsets.only(bottom: 8),
       shape: isNext
@@ -319,6 +416,21 @@ class _StopTile extends StatelessWidget {
                   // Nothing was agreed with the sender for a return.
                   if (!completed && stop.type != StopType.parcelReturn)
                     Text(windowLabel(stop.timeWindow), style: muted),
+                  if (handoff != null) ...[
+                    const SizedBox(height: 4),
+                    Text(handoff),
+                    if (stop.type != StopType.pickup) ...[
+                      const SizedBox(height: 8),
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: StatusChip(
+                          'On hold',
+                          color: AppTheme.warning,
+                          background: AppTheme.warningContainer,
+                        ),
+                      ),
+                    ],
+                  ],
                   if (isNext) ...[
                     const SizedBox(height: 8),
                     Align(
@@ -329,7 +441,7 @@ class _StopTile extends StatelessWidget {
                         background: colors.primaryContainer,
                       ),
                     ),
-                    if (!readOnly) ...[
+                    if (!readOnly && update == null) ...[
                       const SizedBox(height: 12),
                       ViewStopButton(stop: stop, onViewStop: onViewStop),
                     ],

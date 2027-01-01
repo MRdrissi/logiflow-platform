@@ -49,6 +49,7 @@ class ActiveRouteSection extends StatelessWidget {
             number: route.stops.indexOf(next) + 1,
             stop: next,
             readOnly: failure != null,
+            blocked: controller.update != null,
             onViewStop: onViewStop,
           ),
         ],
@@ -148,12 +149,16 @@ class _NextStopCard extends StatelessWidget {
     required this.number,
     required this.stop,
     required this.readOnly,
+    required this.blocked,
     required this.onViewStop,
   });
 
   final int number;
   final RouteStop stop;
   final bool readOnly;
+
+  /// The updated route must be acknowledged first.
+  final bool blocked;
   final Future<void> Function(RouteStop stop) onViewStop;
 
   @override
@@ -191,7 +196,7 @@ class _NextStopCard extends StatelessWidget {
             Text(addressLabel(stop.address), style: bold),
             if (stop.type != StopType.parcelReturn)
               Text(windowLabel(stop.timeWindow), style: muted),
-            if (!readOnly) ...[
+            if (!readOnly && !blocked) ...[
               const SizedBox(height: 12),
               ViewStopButton(stop: stop, onViewStop: onViewStop),
             ],

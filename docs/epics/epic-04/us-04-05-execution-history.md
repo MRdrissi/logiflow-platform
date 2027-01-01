@@ -81,5 +81,5 @@ The rebuild writes no event and publishes no message. The missions and routes ar
 
 ### Left for the next tickets
 
-- Screens: SDA-216 for the driver, [US-04-08](us-04-08-client-admin-execution.md) for the client and the administrator.
+- Screens: [SDA-216](us-04-07-flutter-incidents-transfers.md) for the driver, [US-04-08](us-04-08-client-admin-execution.md) for the client and the administrator.
 - Rebuild played with the whole platform: SDA-223.

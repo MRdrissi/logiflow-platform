@@ -24,6 +24,11 @@ enum IncidentReason {
   bool get isAbsence =>
       this == senderUnavailable || this == recipientUnavailable;
 
+  static IncidentReason fromCode(Object? code) => values.firstWhere(
+    (reason) => reason.code == code,
+    orElse: () => throw const FormatException('Invalid incident reason'),
+  );
+
   /// What can go wrong at this stop. Null during a transfer.
   static List<IncidentReason> at(StopType? stop) => switch (stop) {
     StopType.pickup => const [
@@ -141,10 +146,7 @@ class Incident {
   Incident.fromJson(Json json)
     : id = requireId(json['id'] as String),
       reference = json['reference'] as String,
-      reason = IncidentReason.values.firstWhere(
-        (reason) => reason.code == json['reason'],
-        orElse: () => throw const FormatException('Invalid incident reason'),
-      ),
+      reason = IncidentReason.fromCode(json['reason']),
       description = json['description'] as String?,
       routeReference = (json['route'] as Json)['reference'] as String,
       reportedAt = parseInstant(json['reportedAt'] as String),

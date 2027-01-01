@@ -30,6 +30,14 @@ class SimulatedDriverGateway {
   /// Newest first.
   final incidents = <Json>[];
 
+  /// Section 6.21, as read by the signed-in driver. Null without a transfer.
+  Json? transfer;
+
+  /// Sections 6.25 of the Driver Service and 6.10 of the Delivery Service.
+  final history = <Json>[];
+  final historyDetails = <String, Json>{};
+  final steps = <String, List<Json>>{};
+
   /// False while the system has not answered a departure.
   bool acceptsDepartures = true;
 
@@ -141,6 +149,112 @@ class SimulatedDriverGateway {
       ..['nextAttemptAt'] = null;
     parcelReturn['requiredAt'] = _instant(now);
     routeVersion++;
+  }
+
+  /// The vehicle of Omar broke down: Youssef will receive his parcel, after the
+  /// stops already started.
+  void receiveFromOmar() {
+    missions.insert(pickup['collectedAt'] == null ? 0 : missions.length, {
+      ...fixtures.mission,
+      'deliveryId': fixtures.transferredId,
+      'reference': 'LF-20270110-0077',
+      'status': 'INCOMING',
+      'pickup': {
+        ...fixtures.pickup,
+        'address': {
+          ...fixtures.pickup['address'] as Json,
+          'street': 'Meeting point INC-014',
+        },
+      },
+      'assignedAt': _instant(now),
+    });
+    transfer = {
+      ...fixtures.transfer,
+      'deliveryId': fixtures.transferredId,
+      'deliveryReference': 'LF-20270110-0077',
+      'role': 'RECEIVER',
+      'openedAt': _instant(now),
+    };
+    routeVersion++;
+  }
+
+  void handOver() {
+    transfer!
+      ..['status'] = 'AWAITING_RECEIPT'
+      ..['handedOverAt'] = _instant(now);
+  }
+
+  /// The delivery service has recorded the receipt.
+  void resume({required DateTime arrival, int delay = 0}) {
+    transfer!['resumedAt'] = _instant(now);
+    steps[transfer!['deliveryId'] as String] = [
+      {
+        'type': 'DeliveryResumed',
+        'status': 'IN_TRANSIT',
+        'version': 7,
+        'occurredAt': _instant(now),
+        'estimatedArrivalAt': _instant(arrival),
+        'delayMinutes': delay,
+      },
+    ];
+  }
+
+  bool get _awaitsUpdate => missions.any(
+    (m) => m['status'] == 'INCOMING' && m['acknowledgedAt'] == null,
+  );
+
+  http.Response _confirm(String id, String path, {required bool receipt}) {
+    final current = transfer;
+    if (current == null ||
+        current['deliveryId'] != id ||
+        (current['role'] == 'RECEIVER') != receipt) {
+      return error(404, 'TRANSFER_NOT_FOUND', path);
+    }
+    if (!receipt) {
+      if (current['to'] == null) {
+        return error(409, 'TRANSFER_WITHOUT_RECEIVER', path);
+      }
+      if (current['handedOverAt'] == null) handOver();
+      return json(current);
+    }
+    if (current['receivedAt'] != null) return json(current);
+    if (current['handedOverAt'] == null) {
+      return error(409, 'HANDOVER_NOT_CONFIRMED', path);
+    }
+    if (_awaitsUpdate) {
+      return error(409, 'ROUTE_UPDATE_NOT_ACKNOWLEDGED', path);
+    }
+    current
+      ..['status'] = 'COMPLETED'
+      ..['receivedAt'] = _instant(now);
+    _find(id)!['status'] = 'ACKNOWLEDGED';
+    setAvailability('BUSY');
+    routeVersion++;
+    return json(current);
+  }
+
+  http.Response _history(http.Request request) {
+    final query = request.url.queryParameters;
+    final size = int.parse(query['size']!);
+    final page = int.parse(query['page']!);
+    bool matches(Json entry) {
+      final day = (entry['endedAt'] as String).substring(0, 10);
+      return (entry['reference'] as String).toLowerCase().contains(
+            (query['search'] ?? '').toLowerCase(),
+          ) &&
+          day.compareTo(query['from'] ?? '') >= 0 &&
+          day.compareTo(query['to'] ?? '9999') <= 0 &&
+          (query['outcome'] ?? entry['outcome']) == entry['outcome'];
+    }
+
+    final found = history.where(matches).toList();
+    return json({
+      'content': found.skip(page * size).take(size).toList(),
+      'page': page,
+      'size': size,
+      'totalElements': found.length,
+      'totalPages': (found.length / size).ceil(),
+    });
   }
 
   void acceptReturn(String deliveryId) {
@@ -262,6 +376,15 @@ class SimulatedDriverGateway {
         type: step.group(2)!,
       );
     }
+    final own = RegExp(r'^/api/deliveries/([^/]+)/driver-history$')
+        .firstMatch(path)
+        ?.group(1);
+    if (own != null) {
+      final events = steps[own];
+      return events == null
+          ? error(404, 'DELIVERY_NOT_FOUND', path)
+          : json({'deliveryId': own, 'events': events});
+    }
     if (path != _base && !path.startsWith('$_base/')) {
       return http.Response('', 404);
     }
@@ -294,6 +417,24 @@ class SimulatedDriverGateway {
           .firstOrNull) {
         null => error(404, 'INCIDENT_NOT_FOUND', path),
         final incident => json(incident),
+      },
+      ('GET', ['transfers']) => json([
+        if (transfer != null && transfer!['receivedAt'] == null) transfer!,
+      ]),
+      ('POST', ['transfers', final id, 'confirm-handover']) => _confirm(
+        id,
+        path,
+        receipt: false,
+      ),
+      ('POST', ['transfers', final id, 'confirm-receipt']) => _confirm(
+        id,
+        path,
+        receipt: true,
+      ),
+      ('GET', ['history']) => _history(request),
+      ('GET', ['history', final id]) => switch (historyDetails[id]) {
+        null => error(404, 'MISSION_NOT_FOUND', path),
+        final details => json(details),
       },
       ('GET', ['route']) => _route(null, path),
       ('GET', ['routes', final reference]) => _route(reference, path),
@@ -334,6 +475,10 @@ class SimulatedDriverGateway {
       mission['status'] = 'ACKNOWLEDGED';
       mission['acknowledgedAt'] = _instant(now);
     }
+    // The update of a route. The mission waits for the receipt.
+    if (mission['status'] == 'INCOMING') {
+      mission['acknowledgedAt'] ??= _instant(now);
+    }
     return json(mission);
   }
 
@@ -344,6 +489,9 @@ class SimulatedDriverGateway {
     }
     if (driver!['availability'] == 'OFFLINE') {
       return error(409, 'DRIVER_OFFLINE', path);
+    }
+    if (_awaitsUpdate) {
+      return error(409, 'ROUTE_UPDATE_NOT_ACKNOWLEDGED', path);
     }
     mission['pickupRequestedAt'] ??= _instant(now);
     setAvailability('BUSY');
@@ -484,7 +632,9 @@ class SimulatedDriverGateway {
           ('RETURN', 'pickup'),
       ]) {
         final completedAt = m['deliveryId'] != pickup['deliveryId']
-            ? null
+            ? (type == 'PICKUP' && m['deliveryId'] == transfer?['deliveryId']
+                  ? transfer!['receivedAt']
+                  : null)
             : type == 'PICKUP'
             ? pickup['collectedAt']
             : type == 'RETURN'
@@ -501,7 +651,7 @@ class SimulatedDriverGateway {
               : 'NEXT',
           'deliveryId': m['deliveryId'],
           'deliveryReference': m['reference'],
-          'acknowledged': m['status'] == 'ACKNOWLEDGED',
+          'acknowledged': m['acknowledgedAt'] != null,
           ...m[point] as Json,
           // Like the server: a return can be done until the end of the day.
           if (type == 'RETURN')

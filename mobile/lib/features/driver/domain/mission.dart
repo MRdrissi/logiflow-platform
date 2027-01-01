@@ -100,6 +100,11 @@ class Mission {
       pickupStartedAt == null;
   bool get canAcknowledge => status == MissionStatus.assigned;
 
+  /// A parcel to receive was added to the route, and the driver has not
+  /// acknowledged this update. The server refuses any departure until then.
+  bool get awaitsUpdate =>
+      status == MissionStatus.incoming && acknowledgedAt == null;
+
   Mission.fromJson(Json json)
     : deliveryId = requireId(json['deliveryId'] as String),
       reference = json['reference'] as String,
@@ -128,9 +133,7 @@ class Mission {
       removedAt = parseOptionalInstant(json['removedAt']) {
     if (isRemoved != (removedAt != null) ||
         isClosed != (completedAt != null) ||
-        ((status == MissionStatus.assigned ||
-                status == MissionStatus.incoming) &&
-            acknowledgedAt != null) ||
+        (status == MissionStatus.assigned && acknowledgedAt != null) ||
         (status == MissionStatus.acknowledged && acknowledgedAt == null)) {
       throw const FormatException('Inconsistent mission status');
     }

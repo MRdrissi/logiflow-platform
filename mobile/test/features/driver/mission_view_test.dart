@@ -200,14 +200,14 @@ void main() {
     expectNoAction();
   });
 
-  testWidgets('A parcel to receive from another driver has no action yet', (
+  testWidgets('A parcel to receive from another driver leads to the route', (
     tester,
   ) async {
     gateway.missions.single['status'] = 'INCOMING';
     await openMission(tester);
     expect(find.text('Transfer from another driver'), findsOneWidget);
     expect(find.text('Acknowledge'), findsNothing);
-    expect(find.text('View route'), findsOneWidget);
+    expect(find.text('View updated route'), findsOneWidget);
   });
 
   testWidgets('A completed mission shows the handover and no action', (
