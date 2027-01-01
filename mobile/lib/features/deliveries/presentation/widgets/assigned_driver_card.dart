@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/widgets/phone_call.dart';
 import '../../domain/delivery.dart';
 
 /// CLI-05. Contacting the driver is allowed from Scheduled, never in Pending.
@@ -14,21 +15,6 @@ class AssignedDriverCard extends StatelessWidget {
 
   final Delivery delivery;
   final Future<bool> Function(Uri uri) open;
-
-  Future<void> _call(BuildContext context, String phoneNumber) async {
-    final messenger = ScaffoldMessenger.of(context);
-    var opened = false;
-    try {
-      opened = await open(Uri(scheme: 'tel', path: phoneNumber));
-    } on Exception {
-      // A device without a phone application. The number stays on screen.
-    }
-    if (!opened) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('Could not start the call. Dial $phoneNumber.')),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -87,7 +73,8 @@ class AssignedDriverCard extends StatelessWidget {
                 if (driver != null && delivery.canContactDriver)
                   IconButton.outlined(
                     tooltip: 'Contact driver',
-                    onPressed: () => _call(context, driver.phoneNumber),
+                    onPressed: () =>
+                        callNumber(context, driver.phoneNumber, open),
                     icon: Icon(LucideIcons.phone, color: colors.primary),
                   ),
               ],

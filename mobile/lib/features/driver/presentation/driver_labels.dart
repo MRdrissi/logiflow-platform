@@ -39,11 +39,37 @@ String addressLabel(DeliveryAddress address) => [
 String categoryLabel(ParcelCategory category) =>
     '${category.name[0].toUpperCase()}${category.name.substring(1)}';
 
+String dimensionsLabel(Parcel parcel) =>
+    '${[parcel.lengthCm, parcel.widthCm, parcel.heightCm].map(numberLabel).join(' × ')} cm';
+
+/// `9:05`, in minutes and seconds.
+String countdownLabel(Duration duration) =>
+    '${duration.inMinutes}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}';
+
 String stopLabel(StopType type) => switch (type) {
   StopType.pickup => 'Pickup',
   StopType.dropOff => 'Drop-off',
   StopType.parcelReturn => 'Return to sender',
 };
+
+/// An estimate that has passed is no longer shown.
+String? etaLabel(RouteStop stop) {
+  final estimate = stop.estimatedArrivalAt;
+  return estimate == null || estimate.isBefore(DateTime.now())
+      ? null
+      : 'ETA ${clockLabel(estimate)}';
+}
+
+String progressLabel(DriverRoute route) =>
+    '${route.completedStops} of ${route.totalStops} stops completed';
+
+String loadLabel(RouteLoad load) => load.parcelCount == 0
+    ? 'No parcels on board'
+    : '${load.parcelCount} ${load.parcelCount == 1 ? 'parcel' : 'parcels'} '
+          'on board · ${numberLabel((load.weightKg * 100).round() / 100)} kg';
+
+String distanceLabel(DriverRoute route) =>
+    '${numberLabel((route.remainingDistanceKm * 10).round() / 10)} km left';
 
 String numberLabel(double value) =>
     value.toString().replaceFirst(RegExp(r'\.0$'), '');
@@ -64,6 +90,21 @@ String driverFailureMessage(DriverFailure failure) => switch (failure) {
     'Your account is suspended. You cannot start a shift.',
   DriverFailure.parcelsAwaitingTransfer =>
     'Your parcels are still waiting for another driver.',
+  DriverFailure.missionNotAcknowledged =>
+    'Acknowledge this assignment before leaving.',
+  DriverFailure.stopNotNext =>
+    'This is not your next stop. Check your route again.',
+  DriverFailure.routeNotStarted => 'This route is planned for another day.',
+  DriverFailure.nextAttemptTooEarly => 'It is too early for the next attempt.',
+  DriverFailure.driverOffline => 'Start your shift on Home before leaving.',
+  DriverFailure.stepChanged =>
+    'This stop has changed. Check the latest information.',
+  DriverFailure.codeInvalid => 'This code is not correct.',
+  DriverFailure.codeExpired => 'This code has expired. Ask for another one.',
+  DriverFailure.codeBlocked =>
+    'This code is blocked after three errors. Ask for another one.',
+  DriverFailure.codeResendTooSoon => 'Wait one minute between two codes.',
+  DriverFailure.codeResendLimitReached => 'No other code can be sent.',
   DriverFailure.validation ||
   DriverFailure.unavailable ||
   DriverFailure.invalidResponse =>

@@ -274,9 +274,12 @@ void main() {
 
     gateway.intercept = null;
     await tap(tester, find.byType(BackButton));
-    final reads = gateway.requests.length;
+    int reads() => gateway.requests
+        .where((request) => request.url.path.contains('/missions/'))
+        .length;
+    final before = reads();
     await tester.pump(const Duration(seconds: 90));
-    expect(gateway.requests, hasLength(reads));
+    expect(reads(), before);
   });
 
   testWidgets('Returning to the application checks the mission', (

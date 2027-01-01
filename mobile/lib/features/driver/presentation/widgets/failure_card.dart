@@ -1,10 +1,18 @@
 import 'package:flutter/material.dart';
 
 class FailureCard extends StatelessWidget {
-  const FailureCard({super.key, required this.message, required this.onRetry});
+  const FailureCard({
+    super.key,
+    required this.message,
+    required this.onRetry,
+    this.canRetry = true,
+  });
 
   final String message;
   final VoidCallback? onRetry;
+
+  /// False for a refusal, which another read would not change.
+  final bool canRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +32,8 @@ class FailureCard extends StatelessWidget {
                 message,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-              OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+              if (canRetry)
+                OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
             ],
           ),
         ),

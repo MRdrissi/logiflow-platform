@@ -37,6 +37,11 @@ class DriverHomeController extends ChangeNotifier {
     return _refresh();
   }
 
+  /// Periodic read. It keeps the reason of a refused change of shift.
+  Future<void> check() async {
+    if (!_loading && !_changingShift) await _refresh();
+  }
+
   /// The latest refresh replaces any older one still running.
   Future<void> _refresh() async {
     if (_disposed) return;

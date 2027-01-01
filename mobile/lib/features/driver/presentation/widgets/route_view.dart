@@ -10,6 +10,8 @@ import '../driver_labels.dart';
 import '../route_controller.dart';
 import 'failure_card.dart';
 import 'status_chip.dart';
+import 'sync_notice.dart';
+import 'view_stop_button.dart';
 
 /// DRV-03, view A. The stops keep the order of the server, and only the next
 /// one has an action.
@@ -32,7 +34,6 @@ class _RouteViewState extends State<RouteView> {
 
   late final Timer _checks;
   late final AppLifecycleListener _lifecycle;
-  bool _opening = false;
 
   @override
   void initState() {
@@ -53,12 +54,6 @@ class _RouteViewState extends State<RouteView> {
     _checks.cancel();
     _lifecycle.dispose();
     super.dispose();
-  }
-
-  Future<void> _viewStop(RouteStop stop) async {
-    setState(() => _opening = true);
-    await widget.onViewStop(stop);
-    if (mounted) setState(() => _opening = false);
   }
 
   @override
@@ -87,7 +82,7 @@ class _RouteViewState extends State<RouteView> {
                       onRetry: controller.refresh,
                     )
                   else
-                    _ReadOnlyNotice(
+                    SyncNotice(
                       offline: failure == DriverFailure.network,
                       syncedAt: syncedAt,
                       onRetry: controller.refresh,
@@ -102,7 +97,7 @@ class _RouteViewState extends State<RouteView> {
                       number: index + 1,
                       stop: stop,
                       readOnly: failure != null,
-                      onView: _opening ? null : () => _viewStop(stop),
+                      onViewStop: widget.onViewStop,
                     ),
                 ] else if (syncedAt != null)
                   const _NoRoute()
@@ -163,62 +158,6 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// The driver must know that the route can have changed since.
-class _ReadOnlyNotice extends StatelessWidget {
-  const _ReadOnlyNotice({
-    required this.offline,
-    required this.syncedAt,
-    required this.onRetry,
-  });
-
-  final bool offline;
-  final DateTime syncedAt;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      liveRegion: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppTheme.warningContainer,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              const Icon(LucideIcons.wifiOff, color: AppTheme.warning),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      offline ? "You're offline" : 'Could not refresh',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: AppTheme.warning,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Last updated ${momentLabel(syncedAt)}. Read only.',
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
-              TextButton(onPressed: onRetry, child: const Text('Retry')),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _Progress extends StatelessWidget {
   const _Progress(this.route);
 
@@ -230,7 +169,6 @@ class _Progress extends StatelessWidget {
     if (route.stops.isEmpty) {
       return const Text('No stops left on this route.');
     }
-    final km = (route.remainingDistanceKm * 10).round() / 10;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -239,12 +177,12 @@ class _Progress extends StatelessWidget {
           spacing: 8,
           children: [
             Text(
-              '${route.completedStops} of ${route.totalStops} stops completed',
+              progressLabel(route),
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
             ),
-            if (route.nextStop != null) Text('${numberLabel(km)} km left'),
+            if (route.nextStop != null) Text(distanceLabel(route)),
           ],
         ),
         const SizedBox(height: 8),
@@ -290,23 +228,19 @@ class _StopTile extends StatelessWidget {
     required this.number,
     required this.stop,
     required this.readOnly,
-    required this.onView,
+    required this.onViewStop,
   });
 
   final int number;
   final RouteStop stop;
   final bool readOnly;
-  final VoidCallback? onView;
+  final Future<void> Function(RouteStop stop) onViewStop;
 
   /// The completion time, or an estimate that is still valid.
   String? get _time {
     final completedAt = stop.completedAt;
     if (completedAt != null) return clockLabel(completedAt);
-    final estimate = stop.estimatedArrivalAt;
-    if (readOnly || estimate == null || estimate.isBefore(DateTime.now())) {
-      return null;
-    }
-    return 'ETA ${clockLabel(estimate)}';
+    return readOnly ? null : etaLabel(stop);
   }
 
   @override
@@ -396,10 +330,7 @@ class _StopTile extends StatelessWidget {
                     ),
                     if (!readOnly) ...[
                       const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: onView,
-                        child: const Text('View stop'),
-                      ),
+                      ViewStopButton(stop: stop, onViewStop: onViewStop),
                     ],
                   ],
                 ],

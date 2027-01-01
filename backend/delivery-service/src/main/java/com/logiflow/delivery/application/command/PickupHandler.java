@@ -12,7 +12,9 @@ import com.logiflow.delivery.domain.exception.code.CodeRefusedException.Reason;
 import com.logiflow.delivery.domain.exception.delivery.InvalidDeliveryStateException;
 import com.logiflow.delivery.domain.model.entities.Delivery;
 import com.logiflow.delivery.domain.model.enums.CodePurpose;
+import com.logiflow.delivery.domain.model.enums.DeliveryStatus;
 import com.logiflow.delivery.domain.model.enums.ExecutionStep;
+import com.logiflow.delivery.domain.model.valueobjects.location.DeliveryPoint;
 import com.logiflow.delivery.domain.repository.DeliveryEventStore;
 import com.logiflow.delivery.dto.PickupView;
 
@@ -121,22 +123,23 @@ public class PickupHandler {
 
         Execution execution = deliveries.load(accountId, deliveryId);
 
-        if (execution.delivery().awaitsDeparture()) {
-            throw new InvalidDeliveryStateException("The driver has not left for the pickup");
-        }
-
         return new Pickup(execution.delivery(), execution.timeOf(DeliveryPickupReached.class),
                 execution.timeOf(DeliveryCollected.class));
     }
 
     private PickupView current(Pickup pickup) {
-        return view(pickup, pickup.collectedAt() != null ? null
+        // The code of a failed attempt no longer counts.
+        return view(pickup, pickup.arrivedAt() == null || pickup.collectedAt() != null ? null
                 : codes.status(pickup.delivery().id(), CodePurpose.PICKUP).orElse(null));
     }
 
     private static PickupView view(Pickup pickup, CodeStatus code) {
         Delivery delivery = pickup.delivery();
+        // The sender is no longer contacted once the parcel is on board.
+        DeliveryPoint sender = delivery.status() == DeliveryStatus.IN_TRANSIT ? null : delivery.pickup();
         return new PickupView(delivery.id(), delivery.reference(), delivery.status(),
-                pickup.arrivedAt(), pickup.collectedAt(), delivery.parcel(), code);
+                pickup.arrivedAt(), pickup.collectedAt(), delivery.parcel(),
+                sender == null ? null : sender.contact(),
+                sender == null ? null : sender.instructions(), code);
     }
 }

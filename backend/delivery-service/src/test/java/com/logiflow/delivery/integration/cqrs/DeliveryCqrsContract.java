@@ -1023,7 +1023,17 @@ abstract class DeliveryCqrsContract {
         // An event published by an older driver service keeps the known account.
         contacts.save(new DriverContact(assignment.driverId(), 2, "Youssef", "Alami",
                 "+212600000004", "Renault", "Kangoo", null));
+        // Before leaving, the driver reads the sender and the parcel.
+        mvc.perform(get(BASE + "/" + id + "/pickup").with(driver)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SCHEDULED"))
+                .andExpect(jsonPath("$.contact.fullName").value(PICKUP.contact().fullName()))
+                .andExpect(jsonPath("$.contact.phoneNumber").value(PICKUP.contact().phoneNumber()))
+                .andExpect(jsonPath("$.instructions").value(PICKUP.instructions()))
+                .andExpect(jsonPath("$.parcel.category").value(PARCEL.category()))
+                .andExpect(jsonPath("$.arrivedAt").isEmpty()).andExpect(jsonPath("$.code").isEmpty());
         mvc.perform(post(BASE + "/" + id + "/pickup/arrival").with(driver)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_DELIVERY_STATE"));
+        confirm(id, "123456").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVALID_DELIVERY_STATE"));
     }
 
@@ -1060,6 +1070,8 @@ abstract class DeliveryCqrsContract {
         var collected = body(confirm(id, "123456").andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("IN_TRANSIT"))
                 .andExpect(jsonPath("$.collectedAt").isNotEmpty())
+                .andExpect(jsonPath("$.contact").isEmpty())
+                .andExpect(jsonPath("$.instructions").isEmpty())
                 .andExpect(jsonPath("$.code").isEmpty()));
 
         // A lost response: the same confirmation gives the same result.

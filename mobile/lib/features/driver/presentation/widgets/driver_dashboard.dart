@@ -3,41 +3,56 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../domain/driver.dart';
+import '../../domain/driver_route.dart';
 import '../../domain/mission.dart';
 import '../driver_home_controller.dart';
 import '../driver_labels.dart';
+import '../route_controller.dart';
+import 'active_route_section.dart';
 import 'failure_card.dart';
 import 'status_chip.dart';
 
-/// DRV-01, views A (offline) and B (available). View C belongs to EPIC-04:
-/// until then, a busy driver only sees the status, without any action.
+/// DRV-01, views A (offline), B (available) and C (during a route).
 /// This widget owns its scroll view, so it needs a bounded height.
 class DriverDashboard extends StatelessWidget {
   const DriverDashboard({
     super.key,
     required this.controller,
+    required this.route,
+    required this.onRefresh,
     required this.onOpenMission,
+    required this.onViewRoute,
+    required this.onViewStop,
   });
 
   final DriverHomeController controller;
+  final RouteController route;
+
+  /// Reads the driver, the assignments and the route.
+  final Future<void> Function() onRefresh;
   final ValueChanged<Mission> onOpenMission;
+  final VoidCallback onViewRoute;
+  final Future<void> Function(RouteStop stop) onViewStop;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([controller, route]),
       builder: (context, _) {
         final driver = controller.driver;
         final failure = controller.driverFailure;
+        final current = driver?.availability == DriverAvailability.busy
+            ? route.route
+            : null;
         return RefreshIndicator(
-          onRefresh: controller.refresh,
+          onRefresh: onRefresh,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Header(controller: controller),
+                _Header(controller: controller, onRefresh: onRefresh),
                 const SizedBox(height: 12),
                 if (failure != null) ...[
                   FailureCard(
@@ -50,9 +65,18 @@ class DriverDashboard extends StatelessWidget {
                   const SizedBox(height: 12),
                 ],
                 if (driver != null) ...[
-                  _ShiftCard(controller: controller, driver: driver),
-                  const _SectionTitle('Your vehicle'),
-                  _VehicleCard(vehicle: driver.vehicle),
+                  if (current != null)
+                    ActiveRouteSection(
+                      controller: route,
+                      route: current,
+                      onViewRoute: onViewRoute,
+                      onViewStop: onViewStop,
+                    )
+                  else ...[
+                    _ShiftCard(controller: controller, driver: driver),
+                    const _SectionTitle('Your vehicle'),
+                    _VehicleCard(vehicle: driver.vehicle),
+                  ],
                   const _SectionTitle('Assignments'),
                   _Assignments(
                     controller: controller,
@@ -76,9 +100,10 @@ class DriverDashboard extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.controller});
+  const _Header({required this.controller, required this.onRefresh});
 
   final DriverHomeController controller;
+  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -111,7 +136,7 @@ class _Header extends StatelessWidget {
         ),
         IconButton(
           tooltip: 'Refresh',
-          onPressed: controller.loading ? null : controller.refresh,
+          onPressed: controller.loading ? null : onRefresh,
           icon: const Icon(LucideIcons.refreshCw, size: 20),
         ),
       ],

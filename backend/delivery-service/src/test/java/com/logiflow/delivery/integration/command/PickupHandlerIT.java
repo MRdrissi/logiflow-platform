@@ -145,10 +145,15 @@ class PickupHandlerIT {
 
             // The arrival of the first driver no longer counts.
             assertThrows(DeliveryNotFoundException.class, () -> pickup.find(account, id));
-            assertThrows(InvalidDeliveryStateException.class, () -> pickup.find(otherAccount, id));
+            // The new driver already reads the sender, but not the code of the first one.
+            PickupView waiting = pickup.find(otherAccount, id);
+            assertEquals(PICKUP.contact(), waiting.contact());
+            assertNull(waiting.code());
+            assertThrows(InvalidDeliveryStateException.class, () -> pickup.arrive(otherAccount, id));
             store.append(store.load(id).orElseThrow().startPickup(
                     new StartPickup(UUID.randomUUID(), id, 5, replacement), UUID.randomUUID(), Instant.now()));
             assertNull(pickup.find(otherAccount, id).arrivedAt());
+            assertNull(pickup.find(otherAccount, id).code());
 
             // Less than a minute after the first code.
             PickupView arrived = pickup.arrive(otherAccount, id);

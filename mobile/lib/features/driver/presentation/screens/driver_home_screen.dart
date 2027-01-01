@@ -12,6 +12,7 @@ import '../driver_labels.dart';
 import '../route_controller.dart';
 import '../widgets/driver_dashboard.dart';
 import '../widgets/mission_view.dart';
+import '../widgets/pickup_view.dart';
 import '../widgets/route_view.dart';
 
 /// Driver space: Home, Route and History. The avatar opens the account.
@@ -36,7 +37,11 @@ class DriverHomeScreen extends StatefulWidget {
 }
 
 class _DriverHomeScreenState extends State<DriverHomeScreen> {
+  /// Until the push notifications of EPIC-06.
+  static const _checkInterval = Duration(seconds: 30);
+
   late final AppLifecycleListener _lifecycle;
+  late final Timer _checks;
   late DriverHomeController _home;
 
   /// Kept with the screen: the last synchronized route survives a tab change.
@@ -47,21 +52,36 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   /// remains visible, and signing out also closes them.
   bool _showAccount = false;
   Mission? _mission;
+  RouteStop? _pickup;
+
+  bool get _showDetails => _mission != null || _pickup != null;
 
   @override
   void initState() {
     super.initState();
     _startHome();
     // The shift goes on and missions can arrive while the app is closed.
-    _lifecycle = AppLifecycleListener(onResume: () => _home.refresh());
+    _lifecycle = AppLifecycleListener(onResume: _refreshHome);
+    _checks = Timer.periodic(_checkInterval, (_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (_selectedIndex == 0 &&
+          !_showAccount &&
+          !_showDetails &&
+          (state == null || state == AppLifecycleState.resumed)) {
+        unawaited(_home.check());
+        unawaited(_route.check());
+      }
+    });
   }
+
+  Future<void> _refreshHome() =>
+      Future.wait([_home.refresh(), _route.refresh()]);
 
   void _startHome() {
     _home = DriverHomeController(widget.repository);
     _route = RouteController(widget.repository);
-    unawaited(_home.refresh());
-    // Loaded at once, to be readable if the network is lost before the tab opens.
-    unawaited(_route.refresh());
+    // The route is loaded at once, to be readable if the network is lost.
+    unawaited(_refreshHome());
   }
 
   @override
@@ -76,6 +96,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   @override
   void dispose() {
+    _checks.cancel();
     _lifecycle.dispose();
     _home.dispose();
     _route.dispose();
@@ -86,7 +107,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   void _selectTab(int index, {String? route}) {
     if (_selectedIndex == index &&
         !_showAccount &&
-        _mission == null &&
+        !_showDetails &&
         (index != 1 || _route.reference == route)) {
       return;
     }
@@ -94,14 +115,18 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       _selectedIndex = index;
       _showAccount = false;
       _mission = null;
+      _pickup = null;
     });
     if (index == 0) unawaited(_home.refresh());
-    if (index == 1) unawaited(_route.open(route));
+    // Home always shows the current route.
+    if (index != 2) unawaited(_route.open(index == 0 ? null : route));
   }
 
-  /// Until DRV-04 and DRV-05, a stop opens the details of its mission.
+  /// A pickup opens DRV-04 once its mission is acknowledged. Until DRV-05, any
+  /// other stop opens the details of its mission.
   Future<void> _viewStop(RouteStop stop) async {
     final repository = widget.repository;
+    final origin = (_selectedIndex, _mission, _pickup);
     Mission? mission;
     DriverFailure? failure;
     try {
@@ -109,10 +134,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     } on DriverException catch (error) {
       failure = error.failure;
     }
-    // The driver may have left the route in the meantime.
+    // The driver may have opened something else in the meantime.
     if (!mounted ||
         repository != widget.repository ||
-        _selectedIndex != 1 ||
+        origin != (_selectedIndex, _mission, _pickup) ||
         _showAccount) {
       return;
     }
@@ -121,12 +146,18 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           .showSnackBar(SnackBar(content: Text(driverFailureMessage(failure))));
       return;
     }
-    setState(() => _mission = mission);
+    final pickup =
+        stop.type == StopType.pickup &&
+        mission!.status == MissionStatus.acknowledged;
+    setState(() {
+      _pickup = pickup ? stop : null;
+      _mission = pickup ? null : mission;
+    });
   }
 
-  /// Closes the account first, then the mission.
+  /// Closes the account first, then the mission or the stop.
   void _back() {
-    if (!_showAccount || _mission == null) {
+    if (!_showAccount || !_showDetails) {
       return _selectTab(_selectedIndex, route: _route.reference);
     }
     setState(() => _showAccount = false);
@@ -153,10 +184,29 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         onChanged: (latest) => _mission = latest,
       );
     }
+    final pickup = _pickup;
+    if (pickup != null) {
+      return PickupView(
+        key: ValueKey(pickup.deliveryId),
+        repository: widget.repository,
+        stop: pickup,
+        route: _route,
+        onClosed: (mission) => setState(() {
+          _pickup = null;
+          _mission = mission;
+        }),
+        onViewRoute: () => _selectTab(1, route: _route.reference),
+        onViewStop: _viewStop,
+      );
+    }
     return switch (_selectedIndex) {
       0 => DriverDashboard(
         controller: _home,
+        route: _route,
+        onRefresh: _refreshHome,
         onOpenMission: (mission) => setState(() => _mission = mission),
+        onViewRoute: () => _selectTab(1),
+        onViewStop: _viewStop,
       ),
       1 => RouteView(controller: _route, onViewStop: _viewStop),
       // DRV-08 belongs to US-04-07.
@@ -171,13 +221,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !_showAccount && _mission == null,
+      canPop: !_showAccount && !_showDetails,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
       child: Scaffold(
         appBar: AppBar(
-          leading: _showAccount || _mission != null
+          leading: _showAccount || _showDetails
               ? BackButton(onPressed: _back)
               : null,
           title: const Text('LogiFlow'),

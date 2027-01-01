@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/network/api_client.dart';
+import 'package:mobile/features/deliveries/domain/delivery.dart';
 import 'package:mobile/features/deliveries/domain/delivery_draft.dart';
 import 'package:mobile/features/driver/data/driver_api_service.dart';
 import 'package:mobile/features/driver/data/driver_repository.dart';
@@ -245,6 +246,56 @@ void main() {
       DateTime.utc(2027, 1, 11, 10, 58),
     );
     expect(route.stops.first.completedAt, DateTime.utc(2027, 1, 11, 10, 8));
+  });
+
+  test('Reads each step of a pickup, without the value of the code', () async {
+    await repository.startShift();
+    await repository.acknowledge(id);
+    final before = await repository.pickup(id);
+    expect(before.status, DeliveryStatus.scheduled);
+    expect(before.contact!.phoneNumber, '+212600000001');
+    expect((before.arrivedAt, before.code), (null, null));
+
+    gateway.acceptsDepartures = false;
+    expect((await repository.startPickup(id)).awaitsDeparture, isTrue);
+    gateway.acceptDeparture(id);
+    expect((await repository.mission(id)).awaitsDeparture, isFalse);
+
+    final arrived = await repository.arriveAtPickup(id);
+    expect(arrived.code!.attemptsLeft, 3);
+    expect(
+      arrived.code!.expiresAt.difference(arrived.arrivedAt!),
+      const Duration(minutes: 10),
+    );
+    await expectLater(
+      repository.confirmPickup(id, '000000'),
+      fails(DriverFailure.codeInvalid),
+    );
+    final collected = await repository.confirmPickup(id, '482913');
+    expect(collected.status, DeliveryStatus.inTransit);
+    expect((collected.contact, collected.code), (null, null));
+    expect((await repository.currentRoute())!.load.parcelCount, 1);
+  });
+
+  test('Types the refusals of a pickup', () async {
+    for (final (status, code, failure) in [
+      (404, 'DELIVERY_NOT_FOUND', DriverFailure.missionNotFound),
+      (409, 'MISSION_NOT_ACKNOWLEDGED', DriverFailure.missionNotAcknowledged),
+      (409, 'STOP_NOT_NEXT', DriverFailure.stopNotNext),
+      (409, 'ROUTE_NOT_STARTED', DriverFailure.routeNotStarted),
+      (409, 'NEXT_ATTEMPT_TOO_EARLY', DriverFailure.nextAttemptTooEarly),
+      (409, 'DRIVER_OFFLINE', DriverFailure.driverOffline),
+      (409, 'INVALID_DELIVERY_STATE', DriverFailure.stepChanged),
+      (409, 'VERSION_CONFLICT', DriverFailure.stepChanged),
+      (409, 'CODE_ALREADY_USED', DriverFailure.stepChanged),
+      (409, 'CODE_EXPIRED', DriverFailure.codeExpired),
+      (409, 'CODE_BLOCKED', DriverFailure.codeBlocked),
+      (409, 'CODE_RESEND_TOO_SOON', DriverFailure.codeResendTooSoon),
+      (409, 'CODE_RESEND_LIMIT_REACHED', DriverFailure.codeResendLimitReached),
+    ]) {
+      answer({'status': status, 'code': code}, status);
+      await expectLater(repository.pickup(id), fails(failure));
+    }
   });
 
   test('An unknown route or mission and a missing profile are typed', () async {

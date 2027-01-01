@@ -8,7 +8,10 @@ import '../../data/driver_repository.dart';
 import '../../domain/mission.dart';
 import '../driver_labels.dart';
 import '../mission_controller.dart';
+import 'detail_row.dart';
 import 'failure_card.dart';
+import 'incident_link.dart';
+import 'notice_card.dart';
 import 'status_chip.dart';
 
 /// DRV-02, views A (new assignment), B (acknowledged) and C (removed).
@@ -153,7 +156,6 @@ class _MissionViewState extends State<MissionView> {
       _Notice(mission),
       const SizedBox(height: 12),
       _MissionCard(mission),
-
       const SizedBox(height: 20),
       if (mission.canAcknowledge)
         FilledButton(
@@ -166,13 +168,7 @@ class _MissionViewState extends State<MissionView> {
           child: const Text('View route'),
         ),
       const SizedBox(height: 8),
-      // DRV-06 belongs to EPIC-04, which will activate this link.
-      if (!mission.isClosed)
-        TextButton.icon(
-          onPressed: null,
-          icon: const Icon(LucideIcons.triangleAlert, size: 20),
-          label: const Text('Report an incident (coming soon)'),
-        ),
+      if (!mission.isClosed) const IncidentLink(),
     ];
   }
 }
@@ -184,8 +180,7 @@ class _Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     final (icon, title, detail, color, background) = switch (mission.status) {
       MissionStatus.assigned => (
         LucideIcons.bell,
@@ -237,39 +232,12 @@ class _Notice extends StatelessWidget {
         AppTheme.warningContainer,
       ),
     };
-    return Semantics(
-      liveRegion: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Icon(icon, color: color),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: color,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(detail, style: theme.textTheme.bodyMedium),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return NoticeCard(
+      icon: icon,
+      title: title,
+      detail: detail,
+      color: color,
+      background: background,
     );
   }
 }
@@ -387,30 +355,7 @@ class _RemovedCard extends StatelessWidget {
               ('Drop-off', addressLabel(mission.destination.address)),
               ('Removed', momentLabel(mission.removedAt!)),
             ])
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Text(
-                        value,
-                        textAlign: TextAlign.end,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              DetailRow(label, value),
           ],
         ),
       ),

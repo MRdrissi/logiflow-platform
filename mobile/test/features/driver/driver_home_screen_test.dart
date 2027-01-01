@@ -131,6 +131,70 @@ void main() {
     expect(find.text('End shift'), findsOneWidget);
   });
 
+  testWidgets('View C shows the route and its next stop', (tester) async {
+    gateway
+      ..missions.add({
+        ...fixtures.mission,
+        'status': 'ACKNOWLEDGED',
+        'acknowledgedAt': '2027-01-10T12:02:00Z',
+        'pickupRequestedAt': '2027-01-11T09:40:00Z',
+        'pickupStartedAt': '2027-01-11T09:40:02Z',
+      })
+      ..setAvailability('BUSY');
+    gateway.pickup['collectedAt'] = '2027-01-11T10:08:00Z';
+    await open(tester);
+    expect(find.text('Busy'), findsOneWidget);
+    expect(find.text('Route RT-038'), findsOneWidget);
+    expect(find.text('1 of 2 stops completed'), findsOneWidget);
+    expect(find.text('4.2 km left'), findsOneWidget);
+    expect(find.text('Drop-off · Stop 2 · #LF-20270110-0042'), findsOneWidget);
+    expect(find.text('Avenue Hassan II, Salé'), findsOneWidget);
+    expect(find.text('1 parcel on board · 2.5 kg'), findsOneWidget);
+    expect(find.text('Your vehicle'), findsNothing);
+    expect(find.text('End shift'), findsNothing);
+    // A new assignment still has to be acknowledged during the route.
+    expect(find.text('#LF-20270110-0042'), findsOneWidget);
+
+    await tap(tester, find.text('View stop'));
+    expect(find.text('Assignment details'), findsOneWidget);
+    await tap(tester, find.byType(BackButton));
+    await tap(tester, find.text('View route'));
+    expect(find.text('My route'), findsOneWidget);
+    expect(find.text('1 of 2 stops completed'), findsOneWidget);
+  });
+
+  testWidgets('Home follows the route, and is read only without network', (
+    tester,
+  ) async {
+    gateway
+      ..missions.add({
+        ...fixtures.mission,
+        'status': 'ACKNOWLEDGED',
+        'acknowledgedAt': '2027-01-10T12:02:00Z',
+      })
+      ..setAvailability('BUSY');
+    await open(tester);
+    expect(find.text('0 of 2 stops completed'), findsOneWidget);
+    expect(find.text('No parcels on board'), findsOneWidget);
+    gateway.pickup['collectedAt'] = '2027-01-11T10:08:00Z';
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 2 stops completed'), findsOneWidget);
+
+    gateway.intercept = (_) => throw http.ClientException('offline');
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text("You're offline"), findsOneWidget);
+    expect(find.text('1 of 2 stops completed'), findsOneWidget);
+    expect(find.text('View stop'), findsNothing);
+
+    gateway.intercept = null;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text("You're offline"), findsNothing);
+    expect(find.text('View stop'), findsOneWidget);
+  });
+
   testWidgets('A busy driver cannot end the shift', (tester) async {
     gateway.setAvailability('BUSY');
     await open(tester);

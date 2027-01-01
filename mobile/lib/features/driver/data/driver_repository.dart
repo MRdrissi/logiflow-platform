@@ -2,6 +2,7 @@ import '../../../core/network/api_client.dart';
 import '../domain/driver.dart';
 import '../domain/driver_route.dart';
 import '../domain/mission.dart';
+import '../domain/pickup.dart';
 import 'driver_api_service.dart';
 
 enum DriverFailure {
@@ -25,9 +26,27 @@ enum DriverFailure {
 
   /// The shift cannot start again: the vehicle broke down with parcels on board.
   parcelsAwaitingTransfer,
+
+  /// The departure is refused.
+  missionNotAcknowledged,
+  stopNotNext,
+  routeNotStarted,
+  nextAttemptTooEarly,
+  driverOffline,
+
+  /// The displayed step is out of date: read it again.
+  stepChanged,
+  codeInvalid,
+  codeExpired,
+  codeBlocked,
+  codeResendTooSoon,
+  codeResendLimitReached,
   validation,
   unavailable,
-  invalidResponse,
+  invalidResponse;
+
+  /// Another attempt can succeed without any other action.
+  bool get isTemporary => this == network || this == unavailable;
 }
 
 class DriverException implements Exception {
@@ -45,13 +64,29 @@ class DriverException implements Exception {
       ApiFailure.unavailable => switch ((error.statusCode, error.code)) {
         (400, _) => DriverFailure.validation,
         (404, 'DRIVER_NOT_FOUND') => DriverFailure.profileNotFound,
-        (404, 'MISSION_NOT_FOUND') => DriverFailure.missionNotFound,
+        (404, 'MISSION_NOT_FOUND') ||
+        (404, 'DELIVERY_NOT_FOUND') => DriverFailure.missionNotFound,
         (404, 'ROUTE_NOT_FOUND') => DriverFailure.routeNotFound,
         (409, 'MISSION_REMOVED') => DriverFailure.missionRemoved,
         (409, 'DRIVER_BUSY') => DriverFailure.driverBusy,
         (409, 'ACCOUNT_SUSPENDED') => DriverFailure.accountSuspended,
         (409, 'PARCELS_AWAITING_TRANSFER') =>
           DriverFailure.parcelsAwaitingTransfer,
+        (409, 'MISSION_NOT_ACKNOWLEDGED') =>
+          DriverFailure.missionNotAcknowledged,
+        (409, 'STOP_NOT_NEXT') => DriverFailure.stopNotNext,
+        (409, 'ROUTE_NOT_STARTED') => DriverFailure.routeNotStarted,
+        (409, 'NEXT_ATTEMPT_TOO_EARLY') => DriverFailure.nextAttemptTooEarly,
+        (409, 'DRIVER_OFFLINE') => DriverFailure.driverOffline,
+        (409, 'INVALID_DELIVERY_STATE') ||
+        (409, 'VERSION_CONFLICT') ||
+        (409, 'CODE_ALREADY_USED') => DriverFailure.stepChanged,
+        (409, 'CODE_INVALID') => DriverFailure.codeInvalid,
+        (409, 'CODE_EXPIRED') => DriverFailure.codeExpired,
+        (409, 'CODE_BLOCKED') => DriverFailure.codeBlocked,
+        (409, 'CODE_RESEND_TOO_SOON') => DriverFailure.codeResendTooSoon,
+        (409, 'CODE_RESEND_LIMIT_REACHED') =>
+          DriverFailure.codeResendLimitReached,
         (int status, _) when status >= 200 && status < 300 =>
           DriverFailure.invalidResponse,
         _ => DriverFailure.unavailable,
@@ -68,8 +103,8 @@ class DriverException implements Exception {
   String toString() => 'DriverException: ${failure.name}';
 }
 
-/// The server decides every change. All three commands can be repeated safely
-/// after a network failure: a second one changes nothing.
+/// The server decides every change. Apart from the resend of a code, a command
+/// can be repeated safely after a network failure: a second one changes nothing.
 class DriverRepository {
   final DriverApiService _api;
   const DriverRepository(this._api);
@@ -109,6 +144,50 @@ class DriverRepository {
       (mission) =>
           mission.deliveryId == deliveryId &&
           mission.status == MissionStatus.acknowledged,
+    ),
+  );
+
+  /// The answer only records the request: read the mission until the system
+  /// accepts the departure or removes the mission.
+  Future<Mission> startPickup(String deliveryId) => _read(
+    () => _api.startPickup(deliveryId),
+    (json) => _expect(
+      Mission.fromJson(json),
+      (mission) => mission.deliveryId == deliveryId,
+    ),
+  );
+
+  Future<Pickup> pickup(String deliveryId) =>
+      _pickup(deliveryId, () => _api.pickup(deliveryId), (_) => true);
+
+  /// Also sends the code to the sender.
+  Future<Pickup> arriveAtPickup(String deliveryId) => _pickup(
+    deliveryId,
+    () => _api.arriveAtPickup(deliveryId),
+    (pickup) => pickup.arrivedAt != null,
+  );
+
+  Future<Pickup> resendPickupCode(String deliveryId) => _pickup(
+    deliveryId,
+    () => _api.resendPickupCode(deliveryId),
+    (pickup) => pickup.code != null,
+  );
+
+  Future<Pickup> confirmPickup(String deliveryId, String code) => _pickup(
+    deliveryId,
+    () => _api.confirmPickup(deliveryId, code),
+    (pickup) => pickup.collectedAt != null,
+  );
+
+  Future<Pickup> _pickup(
+    String deliveryId,
+    Future<Map<String, dynamic>> Function() request,
+    bool Function(Pickup) check,
+  ) => _read(
+    request,
+    (json) => _expect(
+      Pickup.fromJson(json),
+      (pickup) => pickup.deliveryId == deliveryId && check(pickup),
     ),
   );
 

@@ -29,15 +29,65 @@ The current route is also loaded with Home, so that it is readable even if the n
 | Choice | Reason |
 | --- | --- |
 | The route is kept in memory only | It contains addresses of clients. Nothing is left on the phone after the application is closed, but the route must then be loaded again with the network. |
-| `View stop` opens the details of the assignment | The pickup and drop-off screens come with SDA-209 and SDA-210. |
 | An assignment already started shows `In progress` | The details said `Pickup has not started.` until the end of the delivery. |
 
 ### Left for the next tickets
 
-- Home during a route: SDA-208.
 - Map and navigation (DRV-03-B): EPIC-05.
 - Updated route to acknowledge (DRV-03-C): SDA-215.
 
 ### Tests
 
 `flutter test test/features/driver/route_view_test.dart` covers the order, the only action, the loss and return of the network, the lost access and the change of route. `test/widget_test.dart` covers the expiry of the token without network.
+
+## ST-04-06-02 — Home during a route, DRV-01-C (SDA-208)
+
+![Home during a route](../../screenshots/epic-04/us-04-06/02-home-route.png)
+
+*Rendered by Flutter with simulated data.*
+
+Once the driver is `Busy`, Home replaces the shift and the vehicle with the route:
+
+- progress, remaining distance and `View route`;
+- next stop, with its place, window, estimate and `View stop`;
+- number and weight of the parcels on board.
+
+Home and the Route tab read the same route in the application, so they always agree. Home is refreshed every 30 seconds and, without network, follows the same read only rule as the Route tab.
+
+The assignments stay under the route, which the SFD does not show: a driver can receive one during a route and must still acknowledge it.
+
+`Report an incident` stays disabled until SDA-212.
+
+## ST-04-06-03 — Pickup journey, DRV-04 (SDA-209)
+
+![Departure, parcel check and code of the sender](../../screenshots/epic-04/us-04-06/03-pickup.png)
+
+*Rendered by Flutter with simulated data.*
+
+`View stop` opens a pickup whose assignment is acknowledged. The others still open the details of the assignment: to acknowledge it first, or because the drop-off comes with SDA-210.
+
+| Step | Behavior |
+| --- | --- |
+| Details | Place, window, sender, `Call sender`, declared parcel and instructions. |
+| Start pickup | The departure is shown only once the system has accepted it. Until then, the screen asks the driver not to leave. If the client cancelled first, the removed assignment is shown. |
+| Arrived at pickup | Records the arrival and sends the code to the sender. |
+| Check pickup | The driver confirms that the parcel matches before the code is asked. |
+| Confirm pickup | Six digits, time left, attempts left and resend. The code is sent only to the server, and the field is emptied after each answer. |
+| Pickup complete | New progress and load, then `View next stop` once the route is updated. |
+
+Each step is read again from the server, so the screen can be closed and reopened. Only the check of the parcel is then asked again.
+
+After a lost answer, the code stays in the field and can be sent again: the server collects the parcel once. The time left uses the clock of the phone and is only indicative. The server alone refuses an expired code.
+
+### API change
+
+`GET /api/deliveries/{deliveryId}/pickup` now gives the `contact` and the `instructions` of the sender, and is readable from the assignment instead of the departure. Both fields are null once the parcel is collected. See the [Delivery Service contract](../../contracts/delivery-service/v2.md#67-pickup-by-the-driver--drv-04). There is no migration. Deploy `delivery-service` before the application: an older one refuses the details before the departure.
+
+### Left for the next tickets
+
+- Drop-off screens: SDA-210.
+- Report of a parcel that does not match, or of an absent sender: SDA-212.
+
+### Tests
+
+`flutter test test/features/driver/pickup_view_test.dart` covers the complete journey, a pending or refused departure, a cancellation saved first, wrong, blocked and expired codes, a lost answer and a lost access. `driver_home_screen_test.dart` covers Home during a route. In `delivery-service`, `DeliveryCqrsTest` and `PickupHandlerIT` cover the contact before the departure, after a reassignment and after the collection.

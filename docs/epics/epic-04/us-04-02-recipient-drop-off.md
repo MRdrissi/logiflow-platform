@@ -83,4 +83,4 @@ The order of the requests is in the [delivery contract](../../contracts/delivery
 
 Decision on the open question: if the code is accepted but the exchange fails, the driver does not confirm and keeps the parcel. The delivery stays `IN_TRANSIT` until the incident of SDA-194.
 
-The driver screens are not covered: they come with SDA-209.
+The driver screens are not covered: they come with SDA-210.

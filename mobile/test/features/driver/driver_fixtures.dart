@@ -72,8 +72,32 @@ const mission = <String, dynamic>{
   "parcel": {"category": "DOCUMENTS", "weightKg": 0.5, "fragile": false},
   "assignedAt": "2027-01-10T12:01:00Z",
   "acknowledgedAt": null,
+  "pickupRequestedAt": null,
+  "pickupStartedAt": null,
+  "nextAttemptAt": null,
   "completedAt": null,
   "removedAt": null,
+};
+
+/// Delivery Service contract, section 6.7, before the departure.
+const pickupStep = <String, dynamic>{
+  "deliveryId": deliveryId,
+  "reference": "LF-20270110-0042",
+  "status": "SCHEDULED",
+  "arrivedAt": null,
+  "collectedAt": null,
+  "parcel": {
+    "category": "ELECTRONICS",
+    "description": "Camera",
+    "fragile": true,
+    "weightKg": 2.5,
+    "lengthCm": 40,
+    "widthCm": 30,
+    "heightCm": 10,
+  },
+  "contact": {"fullName": "Amal Test", "phoneNumber": "+212600000001"},
+  "instructions": "Call on arrival.",
+  "code": null,
 };
 
 /// Section 6.12: the pickup is done and the drop-off is next.

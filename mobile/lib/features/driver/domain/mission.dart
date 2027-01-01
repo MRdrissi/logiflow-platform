@@ -60,8 +60,14 @@ class Mission {
   /// Kept when the mission is removed.
   final DateTime? acknowledgedAt;
 
+  /// The driver asked to leave for the pickup. The system then decides.
+  final DateTime? pickupRequestedAt;
+
   /// Departure to the pickup, recorded by the system.
   final DateTime? pickupStartedAt;
+
+  /// After a failed attempt, the driver may leave again from this time.
+  final DateTime? nextAttemptAt;
 
   /// The handover, or the closure of a failed mission.
   final DateTime? completedAt;
@@ -69,6 +75,12 @@ class Mission {
 
   bool get isRemoved => status.isRemoved;
   bool get isClosed => status.isClosed;
+
+  /// The client may still cancel until the system answers.
+  bool get awaitsDeparture =>
+      status == MissionStatus.acknowledged &&
+      pickupRequestedAt != null &&
+      pickupStartedAt == null;
   bool get canAcknowledge => status == MissionStatus.assigned;
 
   Mission.fromJson(Json json)
@@ -84,7 +96,9 @@ class Mission {
       parcel = MissionParcel.fromJson(json['parcel'] as Json),
       assignedAt = parseInstant(json['assignedAt'] as String),
       acknowledgedAt = parseOptionalInstant(json['acknowledgedAt']),
+      pickupRequestedAt = parseOptionalInstant(json['pickupRequestedAt']),
       pickupStartedAt = parseOptionalInstant(json['pickupStartedAt']),
+      nextAttemptAt = parseOptionalInstant(json['nextAttemptAt']),
       completedAt = parseOptionalInstant(json['completedAt']),
       removedAt = parseOptionalInstant(json['removedAt']) {
     if (isRemoved != (removedAt != null) ||

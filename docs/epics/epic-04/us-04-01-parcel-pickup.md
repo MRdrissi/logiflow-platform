@@ -102,7 +102,7 @@ Flutter and the administration already show the arrival in the history of a deli
 
 - Report a parcel that does not match: SDA-194 creates the incidents. Until then, the driver simply does not collect it.
 - Check the code and collect the parcel: SDA-188.
-- The driver screens: SDA-209.
+- The driver screens: [SDA-209](us-04-06-flutter-delivery-execution.md).
 
 ## ST-04-01-05 — Collection (SDA-188)
 
@@ -143,4 +143,4 @@ The order of the requests is in the [delivery contract](../../contracts/delivery
 | Roles, and delivery of another driver | `GatewayAuthorizationIT`, `DriverSecurityIT`, `DeliveryCqrsContract`, pickup journey |
 | Load and next stop after the collection | `AssignmentIT`, pickup journey |
 
-The driver screens are not covered: they come with SDA-209.
+The driver screens are covered by [US-04-06](us-04-06-flutter-delivery-execution.md).

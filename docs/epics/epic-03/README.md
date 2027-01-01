@@ -59,7 +59,7 @@ Contracts: [Delivery Service v2](../../contracts/delivery-service/v2.md),
 | SFD | Screens | Status |
 |---|---|---|
 | Driver | DRV-01-A and B, DRV-02 | Done |
-| Driver | DRV-01-C, DRV-03 | API only, [screens in EPIC-04](../epic-04/us-04-06-flutter-delivery-execution.md) |
+| Driver | DRV-01-C, DRV-03 | API here, [screens in EPIC-04](../epic-04/us-04-06-flutter-delivery-execution.md) |
 | Client | CLI-01, CLI-04, CLI-05, CLI-07 with a scheduled delivery | Done |
 | Administrator | ADM-04-B, D, E and G | Done, without the current route, incidents and performance |
 | Administrator | ADM-03-A to C with the assigned driver | Done |
