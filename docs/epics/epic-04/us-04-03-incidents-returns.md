@@ -139,4 +139,4 @@ The tests ending with `IT` need Oracle and run locally only, except the security
 ### Left for the next tickets
 
 - A parcel on board that no other driver can take over stays interrupted with the first driver: to decide.
-- Screens: [US-04-07](us-04-07-flutter-incidents-transfers.md) for the driver, SDA-220 for the administrator.
+- Screens: [US-04-07](us-04-07-flutter-incidents-transfers.md) for the driver, [US-04-08](us-04-08-client-admin-execution.md) for the administrator.

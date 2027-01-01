@@ -88,6 +88,8 @@ const [pending, scheduled, pickingUp, inTransit, delivered, cancelled] = [
     "CANCELLED",
 ].map(status => content.find(delivery => delivery.status === status));
 
+const failed = { ...delivered, status: "FAILED" };
+
 function render(component, props) {
     const html = renderToStaticMarkup(createElement(component, props));
 
@@ -132,6 +134,7 @@ test("the list names the driver of assigned deliveries only", () => {
     assert.match(row(pending).text, /— Status Pending/);
     assert.match(row(cancelled).text, /— Status Cancelled/);
     assert.match(row(delivered).text, /— Status Delivered/);
+    assert.match(row(failed).text, /— Status Failed/);
     assert.match(
         row(scheduled).text,
         new RegExp(`${scheduled.driver.name} Status Scheduled`)
@@ -323,7 +326,8 @@ test("pending and cancelled deliveries have no driver section", () => {
 
 test("the administrator can only read, in every status", () => {
     const deliveries = [
-        pending, scheduled, pickingUp, inTransit, delivered, cancelled,
+        pending, scheduled, pickingUp, inTransit, delivered, failed,
+        cancelled,
     ];
 
     assertReadOnly(render(DeliveryTable, { deliveries, search }));
@@ -343,8 +347,9 @@ test("the filters offer the drivers and every status", () => {
     });
 
     for (const label of [
-        "Pending", "Scheduled", "Picking up", "In transit", "Cancelled",
-        "Any driver", "Operational alerts", "All deliveries", "All alerts",
+        "Pending", "Scheduled", "Picking up", "In transit", "Delivered",
+        "Failed", "Cancelled", "Any driver", "Operational alerts",
+        "All deliveries", "All alerts",
         "Interrupted", "Absence", "Delayed", "Return",
     ]) {
         assert.ok(text.includes(label), label);

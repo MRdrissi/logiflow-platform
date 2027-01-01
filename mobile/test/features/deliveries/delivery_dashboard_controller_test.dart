@@ -31,6 +31,7 @@ class _Repository extends Fake implements DeliveryRepository {
     int? total,
     int page = 0,
     bool? cancelled,
+    Map<String, dynamic>? delivery,
   }) {
     final query = calls[call];
     final history = cancelled ?? (query.tab == DeliveryTab.history);
@@ -40,7 +41,7 @@ class _Repository extends Fake implements DeliveryRepository {
         'content': [
           for (final id in ids)
             {
-              ...(history ? v2.cancelled : v2.requested),
+              ...(delivery ?? (history ? v2.cancelled : v2.requested)),
               'id': 'a18a512b-7f91-44ac-8f07-${id.toString().padLeft(12, '0')}',
               'reference': 'LF-$id',
             },
@@ -187,6 +188,30 @@ void main() {
       expect(model.history.failure, failure);
       expect(model.loading, isFalse);
     });
+  }
+
+  for (final (active, closed) in [
+    (v2.pickingUp, v2.delivered),
+    (v2.inTransit, v2.failed),
+  ]) {
+    test(
+      '${active['status']} is active, ${closed['status']} is past',
+      () async {
+        var pending = model.refresh();
+        repo.answer(0, [1], delivery: active);
+        repo.answer(1, [2], delivery: closed);
+        await pending;
+        expect(model.active.items.single.reference, 'LF-1');
+        expect(model.history.items.single.reference, 'LF-2');
+
+        pending = model.refresh();
+        repo.answer(2, [1], delivery: closed);
+        repo.answer(3, [2], delivery: active);
+        await pending;
+        expect(model.active.failure, DeliveryFailure.invalidResponse);
+        expect(model.history.failure, DeliveryFailure.invalidResponse);
+      },
+    );
   }
 
   test('Rejects duplicates and rows in the wrong section', () async {

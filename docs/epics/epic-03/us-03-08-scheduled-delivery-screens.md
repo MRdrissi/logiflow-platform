@@ -91,8 +91,8 @@ undone.
 5. Sign in as the client and cancel the delivery.
 6. In the administration, the delivery is `Cancelled` and has no driver.
 
-The refusal after the departure cannot be tried with real services: nothing
-starts a pickup before EPIC-04.
+The refusal after the departure is described in
+[US-04-08](../epic-04/us-04-08-client-admin-execution.md).
 
 ## 6. Limitations
 
