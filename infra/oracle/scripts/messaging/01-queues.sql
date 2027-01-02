@@ -78,7 +78,7 @@ BEGIN
              NO AUTHENTICATION
              DEFAULT TABLESPACE USERS
              TEMPORARY TABLESPACE TEMP
-             QUOTA 1G ON USERS';
+             QUOTA 4G ON USERS';
     END IF;
 
     provision_queue('DELIVERY');

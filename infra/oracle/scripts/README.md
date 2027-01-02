@@ -60,6 +60,7 @@ The `messaging/` scripts run after the schemas, in numeric order:
 
 | Script | Content |
 | --- | --- |
+| `00-storage-quota.sql` | Storage limit of 4 GB for a database created with 1 GB |
 | `01-queues.sql` | Owner `LOGIFLOW_MESSAGING`, event and exception queues |
 | `02-subscribers.sql` | One durable subscriber per consuming service |
 | `03-privileges.sql` | `ENQUEUE` or `DEQUEUE`, queue by queue |
