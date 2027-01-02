@@ -119,12 +119,60 @@ The `History` tab lists the deliveries and the routes that have ended, newest fi
 | A route has no details | Its deliveries have their own lines. |
 | The period is one of the last 12 months, or all dates | The SFD shows a month. |
 
+## ST-04-07-06 — Validation (SDA-217)
+
+### Scenarios played with the real services
+
+Both scenarios of the SFD were played on 2 January 2027 in the Flutter Web application, with the real Gateway, services, Oracle, Keycloak and SMS of a separate platform. The drivers were test accounts. The pickups, and the drop-off of Sara in INC-014, were done by the API: US-04-06 already covers their screens.
+
+**INC-014, two devices.** Omar and Sara were signed in at the same time, in two isolated browser sessions.
+
+| Step | Omar | Sara |
+| --- | --- | --- |
+| Breakdown reported | `Route interrupted`, then `View handoff` | `Route updated`, no stop can be opened |
+| Update acknowledged | | `Confirm receipt` disabled |
+| `Confirm handover` | The parcel stays in the care of Omar | `Confirm receipt` enabled without any action |
+| `Confirm receipt` | `Handoff complete` | `Delivery resumed`, then the drop-off |
+| History | `Transferred`, with Sara and INC-001 | `Delivered` |
+
+![Omar hands over, Sara receives and the delivery resumes](../../screenshots/epic-04/us-04-07/04-inc-014-two-devices.png)
+
+**INC-018.** Sara found the recipient absent twice, then gave the parcel back to the sender.
+
+| Step | Result |
+| --- | --- |
+| Report just after the arrival | Refused for ten minutes, with the time left |
+| First absence | `Start drop-off` disabled until the next attempt |
+| Second absence | `Return required`, 2 of 2 attempts, parcel still on board |
+| Code of the sender | `Return complete`, delivery `Failed`, driver available again |
+| History | `Failed`, both attempts and both reports, without street, contact or code |
+
+![Return required, return complete and history](../../screenshots/epic-04/us-04-07/05-inc-018-return.png)
+
+The waits of 10 and 30 minutes were shortened in the test database. The rules themselves were not changed.
+
+The references differ from the SFD because the system numbers the incidents. The real delay was zero: `8 min late` is only shown with simulated data.
+
+### Acceptance criteria of US-04-07
+
+| Criterion | Evidence |
+| --- | --- |
+| `Report an incident` from each screen concerned | `incident_view_test.dart`, `transfer_view_test.dart`, both scenarios |
+| A confirmation of transfer requires the parcel in hand | The receipt waits for the handover: `transfer_view_test.dart`, `TransferIT`, INC-014. The application reminds the driver, but cannot check the parcel itself. |
+| The updated route must be acknowledged | `transfer_view_test.dart`, `TransferIT`, INC-014 |
+| The history is read only, without useless contact details or codes | `history_view_test.dart`, `HistoryIT`, both scenarios |
+
 ## Tests
 
-`flutter test test/features/driver/incident_view_test.dart` covers an invalid report, a breakdown until the receipt, both absences, a lost answer, a refusal, the complete return, the longer time windows and a narrow screen with a large text. In the services, `IncidentControllerTest` and `ReportIncidentIT` cover the list, `DeliveryCqrsContract` and `DropOffHandlerIT` the contact of the return. The [incidents journey](../../../tests/e2e/README.md#incidents-journey) plays the same rules by the API.
+`exception_journey_test.dart` plays INC-014 with two applications side by side, and INC-018 from the first absence to the history. It also checks that each command is sent once and that the history sends none.
+
+`incident_view_test.dart` covers an invalid report, a breakdown until the receipt, both absences, a lost answer, a refusal, the complete return, the longer time windows and a narrow screen with a large text. In the services, `IncidentControllerTest` and `ReportIncidentIT` cover the list, `DeliveryCqrsContract` and `DropOffHandlerIT` the contact of the return. The [incidents journey](../../../tests/e2e/README.md#incidents-journey) plays the same rules by the API.
 
 `transfer_view_test.dart` covers both drivers, a receiver who changes, a lost answer, the updated route and the resumption. `history_view_test.dart` covers the filters, the pages, the details and a failure. In `driver-service`, `TransferIT` and the handler tests cover the blocked receipt and departures.
 
-## Left for the next ticket
+The Flutter tests run in the CI with a simulated Gateway that follows the contracts. The screens with the real services are checked by hand: the CI plays both scenarios by the API only.
 
-- Scenarios INC-014 with two devices and INC-018: SDA-217.
+## Known limits
+
+- A parcel that no driver can take over stays with the first driver, and the delivery stays interrupted. The administrator sees it as `Interrupted` in the list. What follows is still to decide.
+- A disagreement between two drivers appears in the incidents of the administrator, without an automatic decision.
