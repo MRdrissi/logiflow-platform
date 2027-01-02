@@ -5,6 +5,7 @@ import com.logiflow.tracking.domain.model.Tour;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
@@ -14,7 +15,10 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,6 +42,11 @@ public class TourStore {
 
     public Optional<UUID> lockAccount(String accountId) {
         return jdbc.query("SELECT DRIVER_ID FROM TRACKED_DRIVERS WHERE ACCOUNT_ID = ? FOR UPDATE",
+                (row, index) -> UUID.fromString(row.getString(1)), accountId).stream().findFirst();
+    }
+
+    public Optional<UUID> driver(String accountId) {
+        return jdbc.query("SELECT DRIVER_ID FROM TRACKED_DRIVERS WHERE ACCOUNT_ID = ?",
                 (row, index) -> UUID.fromString(row.getString(1)), accountId).stream().findFirst();
     }
 
@@ -69,6 +78,18 @@ public class TourStore {
                 """, (row, index) -> new Tour(UUID.fromString(row.getString("TOUR_ID")),
                         instant(row, "STARTED_AT"), instant(row, "INTERRUPTED_AT"),
                         instant(row, "ENDED_AT")), driverId.toString());
+    }
+
+    // By driver.
+    public Map<UUID, Tour> open() {
+        Map<UUID, Tour> open = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT DRIVER_ID, TOUR_ID, STARTED_AT, INTERRUPTED_AT FROM TOURS
+                WHERE ENDED_AT IS NULL ORDER BY STARTED_AT, TOUR_ID
+                """, (RowCallbackHandler) row -> open.put(UUID.fromString(row.getString("DRIVER_ID")),
+                        new Tour(UUID.fromString(row.getString("TOUR_ID")), instant(row, "STARTED_AT"),
+                                instant(row, "INTERRUPTED_AT"), null)));
+        return open;
     }
 
     public void start(UUID driverId, Instant at) {
@@ -108,6 +129,16 @@ public class TourStore {
                 """, POSITION, tourId.toString()).stream().findFirst();
     }
 
+    // In measurement order, the last one being the current one.
+    public List<Position> latestPositions(UUID tourId, int count) {
+        List<Position> latest = new ArrayList<>(jdbc.query("""
+                SELECT MEASURED_AT, LATITUDE, LONGITUDE FROM POSITIONS
+                WHERE TOUR_ID = ? ORDER BY MEASURED_AT DESC FETCH FIRST ? ROWS ONLY
+                """, POSITION, tourId.toString(), count));
+        Collections.reverse(latest);
+        return latest;
+    }
+
     public List<Position> positions(UUID tourId) {
         return jdbc.query("""
                 SELECT MEASURED_AT, LATITUDE, LONGITUDE FROM POSITIONS
@@ -144,11 +175,11 @@ public class TourStore {
         return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
     }
 
-    static OffsetDateTime utc(Instant at) {
+    public static OffsetDateTime utc(Instant at) {
         return at.atOffset(ZoneOffset.UTC);
     }
 
-    static Instant instant(ResultSet row, String column) throws SQLException {
+    public static Instant instant(ResultSet row, String column) throws SQLException {
         OffsetDateTime value = row.getObject(column, OffsetDateTime.class);
         return value == null ? null : value.toInstant();
     }

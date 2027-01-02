@@ -23,7 +23,7 @@ public class DriverEventPublisher implements DriverEvents, MissionEvents, Incide
     // ON_COMMIT keeps the enqueue in the current transaction.
     // The correlation property identifies the message when inspecting a queue.
     // Without exception_queue, Oracle never moves a rejected message to the exception queue.
-    static final String ENQUEUE = """
+    public static final String ENQUEUE = """
             DECLARE
                 options DBMS_AQ.ENQUEUE_OPTIONS_T;
                 properties DBMS_AQ.MESSAGE_PROPERTIES_T;

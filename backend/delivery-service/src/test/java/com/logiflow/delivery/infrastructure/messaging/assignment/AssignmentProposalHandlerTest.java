@@ -364,6 +364,14 @@ class AssignmentProposalHandlerTest {
     }
 
     @Test
+    void theStopsOfARouteChangeNoDelivery() {
+        handler.handle(new MessageEnvelope(randomUUID(), "RouteUpdated", 1,
+                new MessageEnvelope.Aggregate("Route", randomUUID(), 4), now, randomUUID(),
+                departure("DeliveryAttemptsExhausted", 5).payload()));
+        verifyNoInteractions(store);
+    }
+
+    @Test
     void exhaustedAttemptsCloseThePickupOrAskForTheReturn() {
         var exhausted = departure("DeliveryAttemptsExhausted", 5);
         var started = started(driver);

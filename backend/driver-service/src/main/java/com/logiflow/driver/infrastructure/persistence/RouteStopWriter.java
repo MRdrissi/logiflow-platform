@@ -8,8 +8,10 @@ import com.logiflow.driver.domain.service.planning.RoutePlanner.Plan;
 import com.logiflow.driver.domain.service.planning.TravelEstimator;
 import com.logiflow.driver.domain.service.planning.TravelEstimator.Position;
 import com.logiflow.driver.domain.service.planning.TravelEstimator.Travel;
+import com.logiflow.driver.infrastructure.messaging.tracking.RoutePublisher;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +28,9 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // Keeps ROUTE_STOPS in line with the current missions of a route.
@@ -59,11 +63,13 @@ class RouteStopWriter {
 
     private final JdbcTemplate jdbc;
     private final TravelEstimator travelEstimator;
+    private final RoutePublisher publisher;
     private final Clock clock;
 
-    RouteStopWriter(JdbcTemplate jdbc, TravelEstimator travelEstimator, Clock clock) {
+    RouteStopWriter(JdbcTemplate jdbc, TravelEstimator travelEstimator, RoutePublisher publisher, Clock clock) {
         this.jdbc = jdbc;
         this.travelEstimator = travelEstimator;
+        this.publisher = publisher;
         this.clock = clock;
     }
 
@@ -200,8 +206,23 @@ class RouteStopWriter {
         return stop.completedAt() == null && stop.mission().equals(mission.toString());
     }
 
+    // Every change of the stops ends here, so the tracking service knows all of them.
     private void increaseVersion(String reference) {
         jdbc.update("UPDATE ROUTES SET ROUTE_VERSION = ROUTE_VERSION + 1 WHERE ROUTE_REFERENCE = ?", reference);
+        Map<String, UUID> deliveries = new HashMap<>();
+        jdbc.query("SELECT MISSION_ID, DELIVERY_ID FROM MISSIONS WHERE ROUTE_REFERENCE = ?",
+                (RowCallbackHandler) rs -> deliveries.put(rs.getString(1), UUID.fromString(rs.getString(2))),
+                reference);
+        var route = stops("r.ROUTE_REFERENCE = ?", reference).stream()
+                .map(stop -> new RoutePublisher.Stop(deliveries.get(stop.mission()), stop.type(),
+                        stop.position().latitude(), stop.position().longitude(),
+                        stop.startAt(), stop.endAt(), stop.completedAt()))
+                .toList();
+        jdbc.query("SELECT ROUTE_ID, ROUTE_VERSION, DRIVER_ID, ROUTE_DATE FROM ROUTES WHERE ROUTE_REFERENCE = ?",
+                (RowCallbackHandler) rs -> publisher.updated(UUID.fromString(rs.getString(1)), rs.getInt(2),
+                        new RoutePublisher.Route(UUID.fromString(rs.getString(3)),
+                                rs.getDate(4).toLocalDate(), route), clock.instant()),
+                reference);
     }
 
     private void lock(String reference) {

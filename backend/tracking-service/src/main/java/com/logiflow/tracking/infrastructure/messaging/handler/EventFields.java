@@ -2,6 +2,8 @@ package com.logiflow.tracking.infrastructure.messaging.handler;
 
 import com.logiflow.tracking.infrastructure.messaging.MessageEnvelope;
 
+import tools.jackson.core.JacksonException;
+
 import java.util.UUID;
 
 // Never quote a payload in an exception: it is logged.
@@ -12,6 +14,14 @@ final class EventFields {
 
     static void require(MessageEnvelope event, String aggregateType) {
         if (event.schemaVersion() != 1 || !aggregateType.equals(event.aggregate().type())) {
+            throw invalid();
+        }
+    }
+
+    static <T> T body(MessageEnvelope event, Class<T> type) {
+        try {
+            return event.payloadAs(type);
+        } catch (JacksonException malformed) {
             throw invalid();
         }
     }

@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 // Messaging contract v1, section 2. The JSON follows the component order.
-record MessageEnvelope(
+public record MessageEnvelope(
         UUID messageId,
         String type,
         int schemaVersion,
@@ -14,6 +14,6 @@ record MessageEnvelope(
         Object payload
 ) {
 
-    record Aggregate(String type, UUID id, int version) {
+    public record Aggregate(String type, UUID id, int version) {
     }
 }

@@ -30,14 +30,46 @@ def road_meters(start, end):
     )
 
 
+def polyline(places):
+    """Straight lines, encoded like the real provider: latitude first."""
+    encoded = ""
+    previous = (0, 0)
+
+    for longitude, latitude in places:
+        current = (round(latitude * 1e5), round(longitude * 1e5))
+
+        for new, old in zip(current, previous):
+            value = (new - old) << 1
+            value = ~value if new < old else value
+
+            while value >= 0x20:
+                encoded += chr((0x20 | (value & 0x1f)) + 63)
+                value >>= 5
+
+            encoded += chr(value + 63)
+
+        previous = current
+
+    return encoded
+
+
 def answer(path, body):
     if path == DIRECTIONS:
-        meters = road_meters(*body["coordinates"])
+        places = body["coordinates"]
+        segments = [
+            {"distance": meters, "duration": round(meters / METERS_PER_SECOND, 1)}
+            for meters in map(road_meters, places, places[1:])
+        ]
 
-        return {"routes": [{"summary": {
-            "distance": meters,
-            "duration": round(meters / METERS_PER_SECOND, 1),
-        }}]}
+        return {"routes": [{
+            "summary": {
+                key: round(sum(segment[key] for segment in segments), 1)
+                for key in ("distance", "duration")
+            },
+            "segments": segments,
+            "geometry": polyline(places),
+            "way_points": list(range(len(places))),
+        }]}
 
     if path == MATRIX:
         distances = [

@@ -32,6 +32,14 @@ services:
       routing-provider:
         condition: service_healthy
 
+  tracking-service:
+    environment:
+      OPENROUTESERVICE_BASE_URL: http://routing-provider:8080
+      OPENROUTESERVICE_API_KEY: simulated
+    depends_on:
+      routing-provider:
+        condition: service_healthy
+
 networks:
   sda-net:
     name: logiflow-e2e-net

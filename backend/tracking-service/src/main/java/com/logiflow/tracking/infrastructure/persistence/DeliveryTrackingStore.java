@@ -3,6 +3,7 @@ package com.logiflow.tracking.infrastructure.persistence;
 import com.logiflow.tracking.domain.model.DeliveryTracking;
 import com.logiflow.tracking.domain.model.DeliveryTracking.Status;
 import com.logiflow.tracking.domain.model.Position;
+import com.logiflow.tracking.domain.model.eta.Stop;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -53,9 +54,19 @@ public class DeliveryTrackingStore {
                 deliveryId.toString());
     }
 
+    // The stop the driver has left for or has reached. Without a type, they do neither.
+    public void head(UUID deliveryId, Stop.Type stop, Instant departedAt, Instant reachedAt) {
+        jdbc.update("""
+                UPDATE TRACKED_DELIVERIES SET HEADING = ?, DEPARTED_AT = ?, REACHED_AT = ? WHERE DELIVERY_ID = ?
+                """, stop == null ? null : stop.name(),
+                departedAt == null ? null : TourStore.utc(departedAt),
+                reachedAt == null ? null : TourStore.utc(reachedAt), deliveryId.toString());
+    }
+
     public void interrupt(UUID deliveryId, int version, Instant at) {
         jdbc.update("""
-                UPDATE TRACKED_DELIVERIES SET STATUS = 'INTERRUPTED', INTERRUPTED_AT = ?, LAST_VERSION = ?
+                UPDATE TRACKED_DELIVERIES SET STATUS = 'INTERRUPTED', INTERRUPTED_AT = ?, LAST_VERSION = ?,
+                    HEADING = NULL, DEPARTED_AT = NULL, REACHED_AT = NULL
                 WHERE DELIVERY_ID = ?
                 """, TourStore.utc(at), version, deliveryId.toString());
     }
@@ -64,7 +75,8 @@ public class DeliveryTrackingStore {
     public void release(UUID deliveryId, int version, Status status) {
         jdbc.update("""
                 UPDATE TRACKED_DELIVERIES SET STATUS = ?, DRIVER_ID = NULL, TRACKED_SINCE = NULL,
-                    INTERRUPTED_AT = NULL, LAST_VERSION = ?
+                    INTERRUPTED_AT = NULL, HEADING = NULL, DEPARTED_AT = NULL, REACHED_AT = NULL,
+                    LAST_VERSION = ?
                 WHERE DELIVERY_ID = ?
                 """, status.name(), version, deliveryId.toString());
     }

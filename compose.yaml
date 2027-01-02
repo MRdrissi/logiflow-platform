@@ -157,6 +157,7 @@ services:
       ORACLE_TRACKING_JDBC_URL: jdbc:oracle:thin:@//oracle-db:1521/FREEPDB1
       ORACLE_TRACKING_USERNAME: LOGIFLOW_TRACKING
       ORACLE_TRACKING_PASSWORD: ${ORACLE_TRACKING_PASSWORD:?set ORACLE_TRACKING_PASSWORD in .env}
+      OPENROUTESERVICE_API_KEY: ${OPENROUTESERVICE_API_KEY:-}
       KEYCLOAK_ISSUER_URI: "http://${KEYCLOAK_HOST:-localhost}:${KEYCLOAK_PORT:-6061}/realms/smartdelivery"
       KEYCLOAK_JWK_SET_URI: "http://keycloak:6061/realms/smartdelivery/protocol/openid-connect/certs"
     ports:

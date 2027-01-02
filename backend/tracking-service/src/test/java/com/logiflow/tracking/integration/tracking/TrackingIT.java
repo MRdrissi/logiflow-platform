@@ -13,6 +13,8 @@ import com.logiflow.tracking.infrastructure.messaging.handler.DeliveryEventsHand
 import com.logiflow.tracking.infrastructure.messaging.handler.DriverEventsHandler;
 import com.logiflow.tracking.infrastructure.persistence.DeliveryTrackingStore;
 import com.logiflow.tracking.infrastructure.persistence.TourStore;
+import com.logiflow.tracking.infrastructure.persistence.route.DelayAlertStore;
+import com.logiflow.tracking.infrastructure.persistence.route.RouteStore;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +49,8 @@ class TrackingIT {
 
     @Autowired private TourStore tours;
     @Autowired private DeliveryTrackingStore deliveries;
+    @Autowired private RouteStore routes;
+    @Autowired private DelayAlertStore alerts;
     @Autowired private TrackingEventPublisher publisher;
     @Autowired private TransactionOperations transactions;
 
@@ -78,7 +82,7 @@ class TrackingIT {
     }
 
     private void availability(UUID driver, String availability, Instant at) {
-        new DriverEventsHandler(tours).handle(event("DriverAvailabilityChanged", "Driver", driver,
+        new DriverEventsHandler(tours, routes).handle(event("DriverAvailabilityChanged", "Driver", driver,
                 ++driverVersion, Map.of("accountId", driver.toString(), "availability", availability), at));
     }
 
@@ -106,7 +110,7 @@ class TrackingIT {
     }
 
     private void maintain(Instant now) {
-        new TourMaintenance(tours, transactions, Clock.fixed(now, ZoneOffset.UTC)).run();
+        new TourMaintenance(tours, routes, alerts, transactions, Clock.fixed(now, ZoneOffset.UTC)).run();
     }
 
     @Test

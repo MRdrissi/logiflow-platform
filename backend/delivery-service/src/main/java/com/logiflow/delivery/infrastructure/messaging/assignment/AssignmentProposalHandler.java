@@ -105,6 +105,11 @@ public class AssignmentProposalHandler implements MessageHandler {
             }
             return;
         }
+        if ("RouteUpdated".equals(event.type())) {
+            // For the tracking service only: the assignments have their own events.
+            if (!"Route".equals(aggregate.type())) throw invalid();
+            return;
+        }
         if (PROFILES.contains(event.type()) && "Driver".equals(aggregate.type())) {
             // Only the contact and the account are kept, never the rest of the profile.
             var body = event.payload();

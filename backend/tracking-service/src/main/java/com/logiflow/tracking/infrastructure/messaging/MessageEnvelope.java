@@ -44,6 +44,10 @@ public record MessageEnvelope(
         }
     }
 
+    public <T> T payloadAs(Class<T> type) {
+        return JSON.treeToValue(payload, type);
+    }
+
     public static MessageEnvelope parse(String content) {
 
         MessageEnvelope message;
