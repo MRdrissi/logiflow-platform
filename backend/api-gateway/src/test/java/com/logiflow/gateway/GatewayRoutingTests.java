@@ -63,6 +63,9 @@ class GatewayRoutingTests {
     private static final HttpServer driverBackend =
             startBackend("driver-service");
 
+    private static final HttpServer trackingBackend =
+            startBackend("tracking-service");
+
     private static final HttpClient httpClient =
             HttpClient.newBuilder()
                     .connectTimeout(Duration.ofSeconds(5))
@@ -187,6 +190,22 @@ class GatewayRoutingTests {
         registry.add(
                 "spring.cloud.discovery.client.simple.instances.driver-service[0].metadata.gateway-path",
                 () -> "/api/drivers/**"
+        );
+
+        // Tracking service
+        registry.add(
+                "spring.cloud.discovery.client.simple.instances.tracking-service[0].uri",
+                () -> "http://127.0.0.1:" + trackingBackend.getAddress().getPort()
+        );
+
+        registry.add(
+                "spring.cloud.discovery.client.simple.instances.tracking-service[0].metadata.gateway-public",
+                () -> "true"
+        );
+
+        registry.add(
+                "spring.cloud.discovery.client.simple.instances.tracking-service[0].metadata.gateway-path",
+                () -> "/api/tracking/**"
         );
 
         // Internal service
@@ -361,6 +380,20 @@ class GatewayRoutingTests {
         assertEquals(200, response.statusCode());
         assertEquals(
                 "driver-service/api/drivers/discovery/test",
+                response.body()
+        );
+    }
+
+    @Test
+    void shouldDiscoverTrackingServiceAndPreservePath()
+            throws Exception {
+
+        HttpResponse<String> response =
+                get("/api/tracking/deliveries/1", CLIENT_TOKEN);
+
+        assertEquals(200, response.statusCode());
+        assertEquals(
+                "tracking-service/api/tracking/deliveries/1",
                 response.body()
         );
     }

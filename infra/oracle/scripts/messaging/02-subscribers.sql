@@ -27,5 +27,9 @@ DECLARE
 BEGIN
     provision_subscriber('DELIVERY_EVENTS_Q', 'DRIVER_SERVICE');
     provision_subscriber('DRIVER_EVENTS_Q', 'DELIVERY_SERVICE');
+
+    provision_subscriber('DELIVERY_EVENTS_Q', 'TRACKING_SERVICE');
+    provision_subscriber('DRIVER_EVENTS_Q', 'TRACKING_SERVICE');
+    provision_subscriber('TRACKING_EVENTS_Q', 'DRIVER_SERVICE');
 END;
 /

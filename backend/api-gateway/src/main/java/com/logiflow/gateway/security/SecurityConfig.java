@@ -89,6 +89,15 @@ public class SecurityConfig {
                         .pathMatchers("/api/drivers/**")
                         .hasRole("ADMIN")
 
+                        .pathMatchers("/api/tracking/me/**")
+                        .hasRole("DRIVER")
+
+                        .pathMatchers("/api/tracking/deliveries/**")
+                        .hasAnyRole("CLIENT", "ADMIN")
+
+                        .pathMatchers("/api/tracking/**")
+                        .hasRole("ADMIN")
+
                         .anyExchange().authenticated()
                 )
 

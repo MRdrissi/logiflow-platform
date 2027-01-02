@@ -83,5 +83,6 @@ BEGIN
 
     provision_queue('DELIVERY');
     provision_queue('DRIVER');
+    provision_queue('TRACKING');
 END;
 /

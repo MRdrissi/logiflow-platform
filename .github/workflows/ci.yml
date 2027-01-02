@@ -230,14 +230,14 @@ jobs:
           done > .env
 
       - name: Build the services
-        run: docker compose build discovery-server api-gateway delivery-service driver-service
+        run: docker compose build discovery-server api-gateway delivery-service driver-service tracking-service
 
       # The databases first: they slow down everything else.
       - name: Start Oracle and Keycloak
         run: docker compose up -d --wait --wait-timeout 900 oracle-db keycloak
 
       - name: Start the services
-        run: docker compose up -d --wait --wait-timeout 600 api-gateway delivery-service driver-service
+        run: docker compose up -d --wait --wait-timeout 600 api-gateway delivery-service driver-service tracking-service
 
       - name: Run the assignment journey
         run: python3 -B tests/e2e/test_assignment_journey.py

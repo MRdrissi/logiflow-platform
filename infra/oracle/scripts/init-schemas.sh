@@ -32,6 +32,7 @@ fi
 validate_password ORACLE_APP_PASSWORD
 validate_password ORACLE_DELIVERY_PASSWORD
 validate_password ORACLE_DRIVER_PASSWORD
+validate_password ORACLE_TRACKING_PASSWORD
 
 # Provision a dedicated Oracle schema.
 provision_schema() {
@@ -156,6 +157,7 @@ echo "Initializing LogiFlow Oracle schemas..."
 provision_schema LOGIFLOW_APP "$ORACLE_APP_PASSWORD"
 provision_schema LOGIFLOW_DELIVERY "$ORACLE_DELIVERY_PASSWORD"
 provision_schema LOGIFLOW_DRIVER "$ORACLE_DRIVER_PASSWORD"
+provision_schema LOGIFLOW_TRACKING "$ORACLE_TRACKING_PASSWORD"
 
 # Queue privileges require the service schemas.
 provision_messaging
