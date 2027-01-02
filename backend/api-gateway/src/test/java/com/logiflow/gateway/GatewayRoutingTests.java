@@ -14,6 +14,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import reactor.core.publisher.Mono;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -27,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -127,6 +129,14 @@ class GatewayRoutingTests {
                 try (var body = exchange.getResponseBody()) {
                     body.write(response);
                 }
+            });
+
+            // A stream that stays open after its first event.
+            server.createContext("/api/tracking/tours/stream", exchange -> {
+                exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+                exchange.sendResponseHeaders(200, 0);
+                exchange.getResponseBody().write("data: first\n\n".getBytes(StandardCharsets.UTF_8));
+                exchange.getResponseBody().flush();
             });
 
             server.start();
@@ -396,6 +406,26 @@ class GatewayRoutingTests {
                 "tracking-service/api/tracking/deliveries/1",
                 response.body()
         );
+    }
+
+    @Test
+    void shouldForwardEachEventWithoutWaitingForTheEndOfTheStream()
+            throws Exception {
+
+        HttpRequest request = HttpRequest.newBuilder(URI.create(
+                        "http://localhost:" + gatewayPort + "/api/tracking/tours/stream"))
+                .header("Authorization", "Bearer " + ADMIN_TOKEN)
+                .timeout(Duration.ofSeconds(10))
+                .build();
+
+        HttpResponse<InputStream> response = httpClient.send(
+                request, HttpResponse.BodyHandlers.ofInputStream());
+
+        try (InputStream body = response.body()) {
+            assertEquals(200, response.statusCode());
+            assertEquals("data: first", assertTimeoutPreemptively(Duration.ofSeconds(10),
+                    () -> new String(body.readNBytes(11), StandardCharsets.UTF_8)));
+        }
     }
 
     @Test

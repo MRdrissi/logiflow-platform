@@ -1,7 +1,8 @@
 package com.logiflow.tracking.controller;
 
 import com.logiflow.tracking.application.TrackingQueries;
-import com.logiflow.tracking.domain.model.DeliveryTracking;
+import com.logiflow.tracking.application.live.LiveQueries;
+import com.logiflow.tracking.dto.view.DeliveryView;
 import com.logiflow.tracking.dto.view.TourView;
 
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -20,9 +21,11 @@ public class TrackingController {
     private static final SimpleGrantedAuthority ADMIN = new SimpleGrantedAuthority("ROLE_ADMIN");
 
     private final TrackingQueries queries;
+    private final LiveQueries live;
 
-    public TrackingController(TrackingQueries queries) {
+    public TrackingController(TrackingQueries queries, LiveQueries live) {
         this.queries = queries;
+        this.live = live;
     }
 
     @GetMapping("/drivers/{driverId}/tour")
@@ -31,8 +34,11 @@ public class TrackingController {
     }
 
     @GetMapping("/deliveries/{deliveryId}")
-    public DeliveryTracking delivery(@PathVariable UUID deliveryId, JwtAuthenticationToken authentication) {
-        return queries.delivery(deliveryId, authentication.getToken().getSubject(),
-                authentication.getAuthorities().contains(ADMIN));
+    public DeliveryView delivery(@PathVariable UUID deliveryId, JwtAuthenticationToken authentication) {
+        return live.delivery(deliveryId, authentication.getToken().getSubject(), isAdmin(authentication));
+    }
+
+    public static boolean isAdmin(JwtAuthenticationToken authentication) {
+        return authentication.getAuthorities().contains(ADMIN);
     }
 }
