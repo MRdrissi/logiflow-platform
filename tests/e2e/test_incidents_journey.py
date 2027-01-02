@@ -9,6 +9,7 @@ and moves the arrivals and the next attempts back instead of waiting.
 """
 import subprocess
 
+from datetime import datetime, timezone
 from uuid import uuid4
 
 import test_assignment_journey as journey
@@ -28,6 +29,7 @@ from test_assignment_journey import (
 from test_messaging_resilience import (
     DELIVERY_QUEUE,
     DRIVER_QUEUE,
+    TRACKING_QUEUE,
     container,
     inconsistencies,
     rejected,
@@ -51,6 +53,7 @@ from test_pkce import ISSUER, get_json, require
 
 INCIDENTS = DRIVERS + "/me/incidents"
 TRANSFERS = DRIVERS + "/me/transfers"
+TRACKING = DRIVERS.replace("/drivers", "/tracking")
 
 # Minutes before the pickup and the drop-off.
 STOPS = (5, 90)
@@ -60,27 +63,64 @@ LATER_STOPS = (60, 150)
 # A second attempt must fit in the current day.
 DAY_MARGIN_MINUTES = 120
 
-EXPECTED_CHECKS = 71
+EXPECTED_CHECKS = 78
 
 
 # ==================================================
 # STEPS
 # ==================================================
 
-def report(user, reason, delivery=None, position=None):
+def report(user, reason, delivery=None):
     return user.call("POST", INCIDENTS, {
         "scope": "DELIVERY" if delivery else "ROUTE",
         "reason": reason,
         "deliveryId": delivery["id"] if delivery else None,
-        "position": position,
     }, uuid4())
 
 
-def reported(user, reason, delivery=None, position=None):
-    status, incident = report(user, reason, delivery, position)
+def reported(user, reason, delivery=None):
+    status, incident = report(user, reason, delivery)
     require(status == 201, f"{reason}: HTTP {status} {incident}")
 
     return incident
+
+
+def send_position(account, latitude, longitude):
+    """Sends the current position, once the tour is known. Returns its time."""
+    measured = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    body = {"positions": [{
+        "measuredAt": measured.replace("+00:00", "Z"),
+        "latitude": latitude, "longitude": longitude,
+    }]}
+
+    def accepted():
+        status, answer = account.call(
+            "POST", TRACKING + "/me/positions", body
+        )
+        require(status == 200, f"Positions: HTTP {status} {answer}")
+        return answer["accepted"] + answer["duplicates"] == 1
+
+    wait_until("Tour", ASSIGNMENT_TIMEOUT_SECONDS, accepted)
+    wait_empty(TRACKING_QUEUE)
+
+    return body
+
+
+def tracking(user, delivery, status):
+    """Waits for this status, then returns the last position."""
+    def reached():
+        current = user.read(f"{TRACKING}/deliveries/{delivery['id']}")
+        return current if current["status"] == status else None
+
+    return wait_until(
+        f"Tracking {status}", ASSIGNMENT_TIMEOUT_SECONDS, reached
+    )["position"]
+
+
+def same_place(position, latitude, longitude):
+    return (position is not None
+            and abs(position["latitude"] - latitude) < 1e-6
+            and abs(position["longitude"] - longitude) < 1e-6)
 
 
 def step(account, path):
@@ -108,6 +148,10 @@ def timeline(admin, incident, last):
         return steps if steps[-1]["type"] == last else None
 
     return wait_until(last, ASSIGNMENT_TIMEOUT_SECONDS, decided)
+
+
+def current_driver(account):
+    return account.read(DRIVERS + "/me")["id"]
 
 
 def types(steps):
@@ -350,9 +394,25 @@ def breakdown(admin, client, account, replacement, other_driver, depot):
     start_shift(other_driver, replacement)
 
     pickup = account.read(mission_path(delivery))["pickup"]["address"]
-    incident = reported(account, "VEHICLE_BREAKDOWN", position={
-        "latitude": pickup["latitude"], "longitude": pickup["longitude"],
-    })
+    # A little further than the pickup, the last executed stop.
+    place = pickup["latitude"] + 0.001, pickup["longitude"]
+    batch = send_position(account, *place)
+    status, answer = account.call("POST", TRACKING + "/me/positions", batch)
+    check(
+        "Position sent twice is kept once",
+        status == 200 and (answer["accepted"], answer["duplicates"]) == (0, 1),
+        f"HTTP {status} {answer}",
+    )
+    check(
+        "Client follows the driver of the delivery",
+        same_place(tracking(client, delivery, "ACTIVE"), *place),
+    )
+    status, _ = client.call(
+        "GET", f"{TRACKING}/drivers/{current_driver(account)}/tour"
+    )
+    check("Client cannot read the tour", status == 403, f"HTTP {status}")
+
+    incident = reported(account, "VEHICLE_BREAKDOWN")
     check(
         "Breakdown concerns both deliveries and one parcel on board",
         {item["deliveryId"]: item["parcelOnBoard"]
@@ -367,6 +427,16 @@ def breakdown(admin, client, account, replacement, other_driver, depot):
             "Other driver", ASSIGNMENT_TIMEOUT_SECONDS,
             lambda: replacement.call("GET", mission_path(item))[0] == 200,
         )
+
+    check(
+        "Position stays at the place of the breakdown",
+        same_place(tracking(client, delivery, "INTERRUPTED"), *place),
+    )
+    meeting = replacement.read(mission_path(delivery))["pickup"]["address"]
+    check(
+        "Drivers meet at the last recorded position",
+        same_place(meeting, *place), str(meeting),
+    )
 
     current = wait_scheduled(client, waiting)
     check(
@@ -444,6 +514,12 @@ def breakdown(admin, client, account, replacement, other_driver, depot):
         and route_summary(replacement)[0]["load"]["parcelCount"] == 1,
         str(current),
     )
+    place = place[0] + 0.001, place[1]
+    send_position(replacement, *place)
+    check(
+        "Tracking resumes with the other driver",
+        same_place(tracking(client, delivery, "ACTIVE"), *place),
+    )
     steps = types(timeline(admin, incident, "RECEIPT_CONFIRMED"))
     check(
         "Timeline has the reassignment and the transfer",
@@ -495,7 +571,7 @@ def refusal(admin, client, account, first, delivery):
     availability(account, "AVAILABLE")
 
 
-def supervision(admin, account, delivery):
+def supervision(admin, client, account, delivery):
     print("\n=== Supervision ===\n")
 
     found = admin.read(f"{DRIVERS}/incidents?deliveryId={delivery['id']}")
@@ -505,6 +581,10 @@ def supervision(admin, account, delivery):
             "PARCEL_REFUSED", "HANDOVER_FAILED", "VEHICLE_BREAKDOWN",
         ],
         str(found),
+    )
+    check(
+        "Tracking ends with the delivery",
+        tracking(client, delivery, "ENDED") is None,
     )
     status, _ = account.call("GET", DRIVERS + "/incidents")
     check("Driver cannot read them", status == 403, f"HTTP {status}")
@@ -518,7 +598,9 @@ def run():
         print("::warning::Incidents journey not run: too close to midnight UTC")
         return
 
-    for service in ("oracle-db", "delivery-service", "driver-service"):
+    for service in (
+        "oracle-db", "delivery-service", "driver-service", "tracking-service",
+    ):
         container(service)
 
     metadata = get_json(ISSUER + "/.well-known/openid-configuration")
@@ -536,7 +618,7 @@ def run():
     second_driver, second = create_driver(metadata, admin, depot)
     delivery = breakdown(admin, client, first, second, second_driver, depot)
     refusal(admin, client, second, first, delivery)
-    supervision(admin, second, delivery)
+    supervision(admin, client, second, delivery)
 
     # The depot is free for the next test.
     for account in (first, second):

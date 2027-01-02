@@ -291,7 +291,7 @@ class SimulatedDriverGateway {
         'id': '9f4e2b7c-6d1a-4c38-8b05-7e3f2a1d0c94',
         'reference': 'RT-038',
       },
-      'position': body['position'],
+      'position': null,
       'reportedAt': _instant(now),
       'operations': [
         for (final m in concerned)

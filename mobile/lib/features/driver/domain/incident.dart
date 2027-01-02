@@ -162,8 +162,6 @@ class Incident {
   }
 }
 
-typedef DevicePosition = ({double latitude, double longitude});
-
 /// One report. Sent again with the same key, it creates a single incident.
 class IncidentReport {
   static const maxDescription = 1000;
@@ -174,13 +172,11 @@ class IncidentReport {
   final String? deliveryId;
   final IncidentReason reason;
   final String description;
-  final DevicePosition? position;
 
   IncidentReport({
     required this.deliveryId,
     required this.reason,
     required String description,
-    required this.position,
   }) : description = description.trim();
 
   Json toJson() => {
@@ -188,12 +184,5 @@ class IncidentReport {
     'reason': reason.code,
     'description': description.isEmpty ? null : description,
     'deliveryId': deliveryId,
-    'position': switch (position) {
-      null => null,
-      final position => {
-        'latitude': position.latitude,
-        'longitude': position.longitude,
-      },
-    },
   };
 }

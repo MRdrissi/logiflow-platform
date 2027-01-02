@@ -13,7 +13,7 @@
 | Affected operations | The entire route or one open delivery. The delivery on screen is already chosen. |
 | Incident type | Only what can happen there: a breakdown for the route, an absent recipient at a drop-off, an absent sender at a pickup or a return. |
 | Details | Required for `Other`, optional otherwise, 1,000 characters at most. |
-| Position | Read only when the driver touches `Add my position`. A refusal does not prevent the report. |
+| Position | Read only when the driver touches `Add my position`. A refusal does not prevent the report. Removed in [US-05-01](../epic-05/us-05-01-position-tracking.md): the system uses the last recorded position. |
 
 `Submit report` stays disabled while the report is not valid: a missing field, an arrival not recorded yet, or less than ten minutes of wait before an absence. The screen shows the time left. The server checks the same [rules](../../contracts/driver-service/v1.md#617-report-an-incident--drv-06) and alone decides.
 

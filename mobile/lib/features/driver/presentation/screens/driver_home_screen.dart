@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/widgets/account_panel.dart';
-import '../../data/device_position.dart';
 import '../../data/driver_repository.dart';
 import '../../domain/driver_route.dart';
 import '../../domain/incident.dart';
@@ -81,7 +80,6 @@ class DriverHomeScreen extends StatefulWidget {
   final int refreshCount;
   final VoidCallback onRefresh;
   final VoidCallback onSignOut;
-  final Future<DevicePosition?> Function() readPosition;
 
   const DriverHomeScreen({
     super.key,
@@ -90,7 +88,6 @@ class DriverHomeScreen extends StatefulWidget {
     required this.refreshCount,
     required this.onRefresh,
     required this.onSignOut,
-    this.readPosition = readDevicePosition,
   });
 
   @override
@@ -342,7 +339,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       repository: widget.repository,
       deliveryId: deliveryId,
       driverName: _driverName,
-      readPosition: widget.readPosition,
       onReported: (incident) => _open(_IncidentDetail(incident)),
       onCancel: () => origin == null ? _back() : _open(origin),
     ),

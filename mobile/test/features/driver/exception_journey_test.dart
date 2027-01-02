@@ -255,7 +255,6 @@ class _Device {
         refreshCount: 0,
         onRefresh: () {},
         onSignOut: () {},
-        readPosition: () async => null,
       ),
     ),
   );

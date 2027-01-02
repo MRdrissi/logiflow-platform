@@ -53,8 +53,7 @@ class IncidentControllerTest {
               "scope": "ROUTE",
               "reason": "VEHICLE_BREAKDOWN",
               "description": "The van will not start.",
-              "deliveryId": null,
-              "position": { "latitude": 33.957, "longitude": -6.87 }
+              "deliveryId": null
             }
             """;
 
@@ -127,7 +126,7 @@ class IncidentControllerTest {
                             null, 1, REPORTED_AT.plusSeconds(1920))));
 
     private static final ReportIncident COMMAND = new ReportIncident(KEY, IncidentScope.ROUTE,
-            IncidentReason.VEHICLE_BREAKDOWN, "The van will not start.", null, HAY_RIAD);
+            IncidentReason.VEHICLE_BREAKDOWN, "The van will not start.", null);
 
     private final ReportIncidentHandler report = mock(ReportIncidentHandler.class);
     private final IncidentQueries incidents = mock(IncidentQueries.class);

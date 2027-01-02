@@ -8,14 +8,13 @@ import java.util.Objects;
 import java.util.UUID;
 
 // The key sent by the application identifies the incident: a repeated report finds it.
-// The route is not sent: the system knows the current one.
+// Neither the route nor the position is sent: the system knows them.
 public record ReportIncident(
         UUID incidentId,
         IncidentScope scope,
         IncidentReason reason,
         String description,
-        UUID deliveryId,
-        Incident.Position position
+        UUID deliveryId
 ) {
 
     public static final int MAX_DESCRIPTION = 1000;
@@ -50,7 +49,6 @@ public record ReportIncident(
         return scope == incident.scope()
                 && reason == incident.reason()
                 && Objects.equals(description, incident.description())
-                && Objects.equals(position, incident.position())
                 && (deliveryId == null
                         || incident.operations().get(0).deliveryId().equals(deliveryId));
     }

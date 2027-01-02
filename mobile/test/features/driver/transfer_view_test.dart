@@ -28,7 +28,6 @@ void main() {
           refreshCount: 0,
           onRefresh: () {},
           onSignOut: () {},
-          readPosition: () async => (latitude: 33.957, longitude: -6.87),
         ),
       ),
     );

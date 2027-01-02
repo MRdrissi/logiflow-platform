@@ -64,9 +64,9 @@ class ReportIncidentHandlerTest {
             TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final ReportIncident breakdown = new ReportIncident(
-            KEY, IncidentScope.ROUTE, IncidentReason.VEHICLE_BREAKDOWN, null, null, null);
+            KEY, IncidentScope.ROUTE, IncidentReason.VEHICLE_BREAKDOWN, null, null);
     private final ReportIncident failedHandover = new ReportIncident(
-            KEY, IncidentScope.DELIVERY, IncidentReason.HANDOVER_FAILED, null, DELIVERY_ID, null);
+            KEY, IncidentScope.DELIVERY, IncidentReason.HANDOVER_FAILED, null, DELIVERY_ID);
 
     @BeforeEach
     void storeDriver() {
@@ -91,7 +91,7 @@ class ReportIncidentHandlerTest {
     private Incident saved(ReportIncident command, UUID driver) {
         return new Incident(KEY, "INC-014", command.scope(), command.reason(),
                 command.description(), new Incident.Reporter(driver, "Omar", "Idrissi"),
-                new Incident.Route(UUID.randomUUID(), "RT-038"), command.position(), NOW,
+                new Incident.Route(UUID.randomUUID(), "RT-038"), null, NOW,
                 List.of(new Incident.Operation(DELIVERY_ID, "LF-1", true)), List.of());
     }
 
@@ -138,7 +138,7 @@ class ReportIncidentHandlerTest {
     }
 
     private static ReportIncident absence(IncidentReason reason) {
-        return new ReportIncident(KEY, IncidentScope.DELIVERY, reason, null, DELIVERY_ID, null);
+        return new ReportIncident(KEY, IncidentScope.DELIVERY, reason, null, DELIVERY_ID);
     }
 
     @Test

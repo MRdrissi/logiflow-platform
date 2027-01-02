@@ -19,6 +19,8 @@ import com.logiflow.driver.domain.repository.DriverStore;
 import com.logiflow.driver.domain.repository.incident.IncidentFilter;
 import com.logiflow.driver.domain.repository.mission.MissionStore;
 import com.logiflow.driver.domain.service.assignment.DeliveryJob;
+import com.logiflow.driver.infrastructure.messaging.DeliveryEnvelope;
+import com.logiflow.driver.infrastructure.messaging.tracking.DriverPositionHandler;
 import com.logiflow.driver.infrastructure.persistence.AssignmentStore;
 import com.logiflow.driver.support.DriverEventsQueue;
 
@@ -35,6 +37,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -86,6 +89,8 @@ class ReportIncidentIT {
     @Value("${ORACLE_DELIVERY_PASSWORD}")
     private String deliveryPassword;
 
+    private DriverPositionHandler positions;
+
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final UUID driver = UUID.randomUUID();
     private final UUID delivery = UUID.randomUUID();
@@ -101,6 +106,7 @@ class ReportIncidentIT {
 
         String unique = driver.toString().substring(0, 13);
 
+        positions = new DriverPositionHandler(jdbcTemplate, Clock.systemUTC());
         queue = new DriverEventsQueue(jdbcUrl, deliveryPassword);
         transactions.executeWithoutResult(status -> {
             drivers.insert(Driver.create(driver,
@@ -144,19 +150,28 @@ class ReportIncidentIT {
             jdbcTemplate.update("DELETE FROM ROUTES WHERE DRIVER_ID = ?", driver.toString());
             jdbcTemplate.update("DELETE FROM ASSIGNMENT_REQUESTS WHERE DELIVERY_ID = ?",
                     delivery.toString());
+            jdbcTemplate.update("DELETE FROM DRIVER_POSITIONS WHERE DRIVER_ID = ?", driver.toString());
             jdbcTemplate.update("DELETE FROM DRIVERS WHERE DRIVER_ID = ?", driver.toString());
         }
     }
 
+    private DeliveryEnvelope position(String latitude, String longitude, Instant measuredAt) {
+        return DeliveryEnvelope.parse("""
+                {"messageId": "%1$s", "type": "DriverPositionRecorded", "schemaVersion": 1,
+                 "aggregate": {"type": "Tour", "id": "%1$s", "version": 1},
+                 "occurredAt": "%2$s", "correlationId": "%1$s",
+                 "payload": {"driverId": "%3$s", "latitude": %4$s, "longitude": %5$s, "measuredAt": "%2$s"}}
+                """.formatted(UUID.randomUUID(), measuredAt, driver, latitude, longitude));
+    }
+
     private ReportIncident breakdown(UUID key) {
         return new ReportIncident(key, IncidentScope.ROUTE, IncidentReason.VEHICLE_BREAKDOWN,
-                "The van will not start.", null, new Incident.Position(
-                        new BigDecimal("33.957"), new BigDecimal("-6.87")));
+                "The van will not start.", null);
     }
 
     private ReportIncident notCompliant(UUID key) {
         return new ReportIncident(key, IncidentScope.DELIVERY,
-                IncidentReason.PARCEL_NOT_COMPLIANT, null, delivery, null);
+                IncidentReason.PARCEL_NOT_COMPLIANT, null, delivery);
     }
 
     @Test
@@ -165,13 +180,18 @@ class ReportIncidentIT {
         UUID key = UUID.randomUUID();
         transactions.executeWithoutResult(status -> assignments.collect(delivery, driver, route, now));
 
+        // The tracking service sends the positions in any order.
+        positions.handle(position("33.957", "-6.87", now.plusSeconds(20)));
+        positions.handle(position("33.9", "-6.8", now.plusSeconds(10)));
+
         Incident incident = report.handle(accountId, breakdown(key));
 
         assertTrue(incident.reference().matches("INC-[0-9]{3,}"), incident.reference());
         assertEquals("The van will not start.", incident.description());
         assertEquals(new Incident.Reporter(driver, "Youssef", "Test"), incident.reportedBy());
         assertEquals(route, incident.route().id());
-        assertEquals(breakdown(key).position(), incident.position());
+        assertEquals(new Incident.Position(new BigDecimal("33.957"), new BigDecimal("-6.87")),
+                incident.position());
         assertEquals(List.of(new Incident.Operation(delivery, "A", true)), incident.operations());
         assertEquals(List.of(new Incident.Step(IncidentStepType.REPORTED, incident.reportedAt(), null, null, null, null)),
                 incident.timeline());

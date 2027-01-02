@@ -1,9 +1,9 @@
 import 'package:geolocator/geolocator.dart';
 
-import '../domain/incident.dart';
+typedef DevicePosition = ({double latitude, double longitude});
 
-/// Current position, asked for by the driver. Null when it is refused or not
-/// available: a report never depends on it.
+/// Current position of the phone. Null when it is refused or not available.
+/// Not used by a report: the system knows the last recorded position.
 Future<DevicePosition?> readDevicePosition() async {
   try {
     var permission = await Geolocator.checkPermission();

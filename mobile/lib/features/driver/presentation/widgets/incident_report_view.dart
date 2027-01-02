@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/driver_repository.dart';
 import '../../domain/driver_route.dart';
@@ -20,7 +19,6 @@ class IncidentReportView extends StatefulWidget {
     required this.repository,
     required this.deliveryId,
     required this.driverName,
-    required this.readPosition,
     required this.onReported,
     required this.onCancel,
   });
@@ -30,7 +28,6 @@ class IncidentReportView extends StatefulWidget {
   /// The delivery on screen when the report was opened. Null from the route.
   final String? deliveryId;
   final String? driverName;
-  final Future<DevicePosition?> Function() readPosition;
   final ValueChanged<Incident> onReported;
   final VoidCallback onCancel;
 
@@ -47,9 +44,6 @@ class _IncidentReportViewState extends State<IncidentReportView> {
   final _details = TextEditingController();
   late String? _target = widget.deliveryId;
   IncidentReason? _reason;
-  DevicePosition? _position;
-  bool _locating = false;
-  bool _positionRefused = false;
   int _seconds = 0;
 
   @override
@@ -114,17 +108,6 @@ class _IncidentReportViewState extends State<IncidentReportView> {
         : null;
   }
 
-  Future<void> _locate() async {
-    setState(() => _locating = true);
-    final position = await widget.readPosition();
-    if (!mounted) return;
-    setState(() {
-      _locating = false;
-      _position = position;
-      _positionRefused = position == null;
-    });
-  }
-
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     final incident = await _controller.send(
@@ -132,7 +115,6 @@ class _IncidentReportViewState extends State<IncidentReportView> {
         deliveryId: _target == _wholeRoute ? null : _target,
         reason: _reason!,
         description: _details.text,
-        position: _position,
       ),
     );
     if (incident != null && mounted) widget.onReported(incident);
@@ -264,28 +246,16 @@ class _IncidentReportViewState extends State<IncidentReportView> {
           border: const OutlineInputBorder(),
         ),
       ),
-      const SizedBox(height: 8),
-      _PositionRow(
-        attached: _position != null,
-        refused: _positionRefused,
-        locating: _locating,
-        onLocate: locked ? null : _locate,
-        onRemove: locked ? null : () => setState(() => _position = null),
-      ),
       const SizedBox(height: 20),
       if (reason == IncidentReason.vehicleBreakdown)
         const StopHint(
           'Your route stops and your shift ends. Other drivers take over your '
-          'deliveries, near your position or your last stop.',
+          'deliveries, near your last recorded position or your last stop.',
         ),
       if (blocked != null) StopHint(blocked),
       FilledButton(
         onPressed:
-            reason == null ||
-                missing ||
-                blocked != null ||
-                _locating ||
-                _controller.sending
+            reason == null || missing || blocked != null || _controller.sending
             ? null
             : _submit,
         child: Text(
@@ -298,67 +268,5 @@ class _IncidentReportViewState extends State<IncidentReportView> {
         child: const Text('Cancel'),
       ),
     ];
-  }
-}
-
-/// The position is never read before the driver asks for it.
-class _PositionRow extends StatelessWidget {
-  const _PositionRow({
-    required this.attached,
-    required this.refused,
-    required this.locating,
-    required this.onLocate,
-    required this.onRemove,
-  });
-
-  final bool attached;
-  final bool refused;
-  final bool locating;
-  final VoidCallback? onLocate;
-  final VoidCallback? onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(
-              LucideIcons.mapPin,
-              size: 20,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  attached
-                      ? 'Your current position is attached.'
-                      : refused
-                      ? 'Your position is not available. You can still report.'
-                      : 'No position attached.',
-                ),
-              ),
-            ),
-          ],
-        ),
-        TextButton(
-          onPressed: locating
-              ? null
-              : attached
-              ? onRemove
-              : onLocate,
-          child: Text(
-            locating
-                ? 'Locating...'
-                : attached
-                ? 'Remove my position'
-                : 'Add my position',
-          ),
-        ),
-      ],
-    );
   }
 }

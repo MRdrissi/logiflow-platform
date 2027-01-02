@@ -73,7 +73,7 @@ public class BreakdownStore {
                 delivery.toString()).isEmpty();
     }
 
-    // Where the driver waits: the reported position, or the last executed stop, which
+    // Where the driver waits: the last recorded position, or the last executed stop, which
     // exists because the parcel was collected.
     public Address meetingPoint(Breakdown breakdown, String route, Address pickup) {
         if (breakdown.latitude() != null) {

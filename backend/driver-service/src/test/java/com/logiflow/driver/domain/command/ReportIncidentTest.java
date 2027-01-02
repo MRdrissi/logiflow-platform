@@ -20,7 +20,7 @@ class ReportIncidentTest {
     private static ReportIncident report(
             IncidentScope scope, IncidentReason reason, String description, UUID delivery
     ) {
-        return new ReportIncident(UUID.randomUUID(), scope, reason, description, delivery, null);
+        return new ReportIncident(UUID.randomUUID(), scope, reason, description, delivery);
     }
 
     private static void refused(

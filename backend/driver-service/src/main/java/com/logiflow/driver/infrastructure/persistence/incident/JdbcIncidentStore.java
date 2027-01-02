@@ -147,8 +147,11 @@ public class JdbcIncidentStore implements IncidentStore {
         OffsetDateTime at = reportedAt.atOffset(ZoneOffset.UTC);
         Long number = jdbcTemplate.queryForObject(
                 "SELECT INCIDENT_NUMBER.NEXTVAL FROM DUAL", Long.class);
-        BigDecimal latitude = command.position() == null ? null : command.position().latitude();
-        BigDecimal longitude = command.position() == null ? null : command.position().longitude();
+        // A breakdown happens at the last recorded position: the driver sends nothing.
+        Incident.Position position = command.reason() == IncidentReason.VEHICLE_BREAKDOWN
+                ? lastPosition(driverId) : null;
+        BigDecimal latitude = position == null ? null : position.latitude();
+        BigDecimal longitude = position == null ? null : position.longitude();
 
         requireOne(jdbcTemplate.update(INSERT,
                 id, String.format(Locale.ROOT, "INC-%03d", number),
@@ -167,6 +170,17 @@ public class JdbcIncidentStore implements IncidentStore {
                 """, id, IncidentStepType.REPORTED.name(), at);
 
         return find(command.incidentId()).orElseThrow();
+    }
+
+    // A position of an earlier shift says nothing about this one.
+    private Incident.Position lastPosition(UUID driverId) {
+        return jdbcTemplate.query("""
+                SELECT p.LATITUDE, p.LONGITUDE
+                FROM DRIVER_POSITIONS p JOIN DRIVERS d ON d.DRIVER_ID = p.DRIVER_ID
+                WHERE p.DRIVER_ID = ? AND p.MEASURED_AT >= d.SHIFT_STARTED_AT
+                """, (row, index) -> new Incident.Position(
+                        row.getBigDecimal("LATITUDE"), row.getBigDecimal("LONGITUDE")),
+                driverId.toString()).stream().findFirst().orElse(null);
     }
 
     private static void requireOne(int rows) {

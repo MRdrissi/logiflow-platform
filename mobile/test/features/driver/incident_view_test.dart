@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/features/driver/domain/incident.dart';
 import 'package:mobile/features/driver/presentation/driver_labels.dart';
 import 'package:mobile/features/driver/presentation/screens/driver_home_screen.dart';
 
@@ -16,10 +15,8 @@ void main() {
   const incidentsPath = '/api/drivers/me/incidents';
   const returnPath = '/api/deliveries/${fixtures.deliveryId}/return';
   late SimulatedDriverGateway gateway;
-  DevicePosition? position;
 
   setUp(() {
-    position = (latitude: 33.957, longitude: -6.87);
     gateway = SimulatedDriverGateway()
       ..now = DateTime.now().toUtc()
       ..collect(fixtures.deliveryId);
@@ -47,7 +44,6 @@ void main() {
           refreshCount: 0,
           onRefresh: () {},
           onSignOut: () {},
-          readPosition: () async => position,
         ),
       ),
     );
@@ -108,8 +104,9 @@ void main() {
       find.byType(TextField),
       '  The van will not start.  ',
     );
-    await tap(tester, 'Add my position');
-    expect(find.text('Your current position is attached.'), findsOneWidget);
+    // The system knows the last recorded position: the driver attaches nothing.
+    expect(find.textContaining('last recorded position'), findsOneWidget);
+    expect(find.text('Add my position'), findsNothing);
     await tap(tester, 'Submit report');
 
     expect(jsonDecode(reports().single.body), {
@@ -117,7 +114,6 @@ void main() {
       'reason': 'VEHICLE_BREAKDOWN',
       'description': 'The van will not start.',
       'deliveryId': null,
-      'position': {'latitude': 33.957, 'longitude': -6.87},
     });
     expect(find.text('Incident details'), findsOneWidget);
     expect(find.text('INC-14 · RT-038'), findsOneWidget);
@@ -247,14 +243,11 @@ void main() {
   });
 
   testWidgets('A refusal explains why and can be corrected', (tester) async {
-    position = null;
     arrive(1);
     await open(tester);
     await tap(tester, 'View stop');
     await tap(tester, 'Report an incident');
     await choose(tester, 'Incident type', 'Parcel refused');
-    await tap(tester, 'Add my position');
-    expect(find.textContaining('You can still report.'), findsOneWidget);
 
     gateway.intercept = (request) => request.method == 'POST'
         ? Future.value(SimulatedDriverGateway.error(409, 'DRIVER_NOT_ARRIVED'))
@@ -266,7 +259,6 @@ void main() {
     );
     gateway.intercept = null;
     await tap(tester, 'Submit report');
-    expect(jsonDecode(reports().last.body)['position'], isNull);
     expect(
       reports().map((request) => request.headers['Idempotency-Key']).toSet(),
       hasLength(2),

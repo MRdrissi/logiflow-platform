@@ -102,14 +102,15 @@ takes it over. The codes of the sender are read in Mailpit.
 | Failure before the collection | Parcel that does not match, then absence: second attempt, then `Failed` by the system |
 | Two absences of the recipient | Second attempt, then a return stop with the parcel still on board |
 | Return | Wrong code refused, code of the sender required, `Failed` only once the parcel is returned |
+| Tracking | Position sent twice kept once, client follows only their delivery, position frozen at the breakdown, resumed after the transfer, ended with the delivery |
 | Breakdown | Delivery not started reassigned and still cancellable, parcel on board kept by the first driver |
 | Disagreement during the transfer | Recorded, nothing moves |
-| Transfer | Receipt refused before the handover and before the acknowledgement of the updated route, one load at a time, delivery resumed |
+| Transfer | Meeting point at the last recorded position, receipt refused before the handover and before the acknowledgement of the updated route, one load at a time, delivery resumed |
 | Refusal after the transfer | Return by the second driver, without another attempt |
 | Supervision | Incidents of the delivery, timelines, access refused to a driver |
 
 ```text
-ALL TESTS PASSED: 71/71
+ALL TESTS PASSED: 78/78
 ```
 
 - The script moves the arrivals and the next attempts back in the database, instead of waiting ten
@@ -132,7 +133,7 @@ the local platform, which must be stopped. Build the images first if the code ch
 ```powershell
 docker compose stop
 docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml up -d --no-build --wait oracle-db keycloak
-docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml up -d --no-build --wait api-gateway delivery-service driver-service
+docker compose -p logiflow-e2e -f compose.yaml -f tests/e2e/compose.e2e.yaml up -d --no-build --wait api-gateway delivery-service driver-service tracking-service
 python -B .\tests\e2e\test_assignment_journey.py
 python -B .\tests\e2e\test_pickup_journey.py
 python -B .\tests\e2e\test_drop_off_journey.py

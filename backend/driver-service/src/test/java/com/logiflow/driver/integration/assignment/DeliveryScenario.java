@@ -177,7 +177,7 @@ public abstract class DeliveryScenario {
         UUID key = randomUUID();
         new ReportIncidentHandler(drivers, missions, routes, incidents, mock(IncidentEvents.class), activity,
                 transactions, Clock.fixed(at, ZoneOffset.UTC)).handle(driver.toString(),
-                new ReportIncident(key, IncidentScope.DELIVERY, reason, null, delivery, null));
+                new ReportIncident(key, IncidentScope.DELIVERY, reason, null, delivery));
         return key;
     }
 
@@ -189,11 +189,18 @@ public abstract class DeliveryScenario {
         return routes.find(driver, mission(driver).route().reference()).orElseThrow();
     }
 
+    // The position is the last one received from the tracking service. Null without any.
     protected void breakDown(UUID driver, Incident.Position position) {
+        if (position != null) {
+            jdbc.update("""
+                    INSERT INTO DRIVER_POSITIONS (DRIVER_ID, LATITUDE, LONGITUDE, MEASURED_AT) VALUES (?, ?, ?, ?)
+                    """, driver.toString(), position.latitude(), position.longitude(),
+                    BREAKDOWN.atOffset(ZoneOffset.UTC));
+        }
         new ReportIncidentHandler(drivers, missions, routes, incidents, mock(IncidentEvents.class), activity,
                 transactions, Clock.fixed(BREAKDOWN, ZoneOffset.UTC)).handle(driver.toString(),
                 new ReportIncident(randomUUID(), IncidentScope.ROUTE, IncidentReason.VEHICLE_BREAKDOWN,
-                        null, null, position));
+                        null, null));
     }
 
     protected List<Incident.Step> timeline() {
