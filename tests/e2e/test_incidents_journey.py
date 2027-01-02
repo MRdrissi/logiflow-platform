@@ -7,9 +7,11 @@ board go back to the sender, and only the system closes the deliveries.
 Only runs on the isolated platform of compose.e2e.yaml: it reads its database,
 and moves the arrivals and the next attempts back instead of waiting.
 """
+import json
 import subprocess
 
 from datetime import datetime, timezone
+from urllib.request import Request, urlopen
 from uuid import uuid4
 
 import test_assignment_journey as journey
@@ -63,7 +65,7 @@ LATER_STOPS = (60, 150)
 # A second attempt must fit in the current day.
 DAY_MARGIN_MINUTES = 120
 
-EXPECTED_CHECKS = 78
+EXPECTED_CHECKS = 82
 
 
 # ==================================================
@@ -108,13 +110,35 @@ def send_position(account, latitude, longitude):
 
 def tracking(user, delivery, status):
     """Waits for this status, then returns the last position."""
+    return followed(user, delivery, status)["position"]
+
+
+def followed(user, delivery, status, arrival=False):
+    """Waits for this status, and for the estimated arrival if needed."""
     def reached():
         current = user.read(f"{TRACKING}/deliveries/{delivery['id']}")
-        return current if current["status"] == status else None
+        return current if current["status"] == status and (
+            current["estimatedArrivalAt"] or not arrival) else None
 
     return wait_until(
         f"Tracking {status}", ASSIGNMENT_TIMEOUT_SECONDS, reached
-    )["position"]
+    )
+
+
+def first_event(user, path):
+    """Opens a stream through the Gateway and returns its first state.
+
+    Call it after a request of the same user, which renews the token.
+    """
+    request = Request(journey.GATEWAY + TRACKING + path, headers={
+        "Authorization": "Bearer " + user.token,
+        "Accept": "text/event-stream",
+    })
+
+    with urlopen(request, timeout=30) as stream:
+        for line in stream:
+            if line.startswith(b"data:"):
+                return json.loads(line[5:])
 
 
 def same_place(position, latitude, longitude):
@@ -407,6 +431,17 @@ def breakdown(admin, client, account, replacement, other_driver, depot):
         "Client follows the driver of the delivery",
         same_place(tracking(client, delivery, "ACTIVE"), *place),
     )
+    current = followed(client, delivery, "ACTIVE", arrival=True)
+    check(
+        "Client knows the next stop, its arrival and the signal",
+        current["nextStop"] == "DROP_OFF" and current["signal"] == "LIVE",
+        str(current),
+    )
+    check(
+        "Live stream gives the same delivery through the Gateway",
+        first_event(client, f"/deliveries/{delivery['id']}/stream")
+        ["estimatedArrivalAt"] is not None,
+    )
     status, _ = client.call(
         "GET", f"{TRACKING}/drivers/{current_driver(account)}/tour"
     )
@@ -431,6 +466,10 @@ def breakdown(admin, client, account, replacement, other_driver, depot):
     check(
         "Position stays at the place of the breakdown",
         same_place(tracking(client, delivery, "INTERRUPTED"), *place),
+    )
+    check(
+        "No arrival is announced during the breakdown",
+        followed(client, delivery, "INTERRUPTED")["estimatedArrivalAt"] is None,
     )
     meeting = replacement.read(mission_path(delivery))["pickup"]["address"]
     check(
@@ -519,6 +558,11 @@ def breakdown(admin, client, account, replacement, other_driver, depot):
     check(
         "Tracking resumes with the other driver",
         same_place(tracking(client, delivery, "ACTIVE"), *place),
+    )
+    check(
+        "Estimated arrival comes back with the other driver",
+        followed(client, delivery, "ACTIVE", arrival=True)["nextStop"]
+        == "DROP_OFF",
     )
     steps = types(timeline(admin, incident, "RECEIPT_CONFIRMED"))
     check(

@@ -164,7 +164,8 @@ decisions that all contributors must follow.
 - Reject a quote when the coordinates of either address
   are missing.
 - Use openrouteservice only to calculate the road distance
-  and duration between both selected locations.
+  and duration between the selected locations, and the
+  itinerary of a driver during the tour.
 - Require valid geographic coordinates for delivery
   confirmation, creation, courier assignment and route
   optimization.

@@ -110,7 +110,7 @@ takes it over. The codes of the sender are read in Mailpit.
 | Supervision | Incidents of the delivery, timelines, access refused to a driver |
 
 ```text
-ALL TESTS PASSED: 78/78
+ALL TESTS PASSED: 82/82
 ```
 
 - The script moves the arrivals and the next attempts back in the database, instead of waiting ten
