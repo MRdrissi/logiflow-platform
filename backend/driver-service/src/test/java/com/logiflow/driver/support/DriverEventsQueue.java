@@ -35,7 +35,9 @@ public final class DriverEventsQueue implements AutoCloseable {
 
     public void remove(Predicate<JsonNode> filter) throws SQLException {
         for (QueuedMessage message : browse(filter)) {
-            remove(message.queueMessageId());
+            remove(message.queueMessageId(), "DELIVERY_SERVICE");
+            // Its copy would become a notification on the local platform.
+            remove(message.queueMessageId(), "NOTIFICATION_SERVICE");
         }
         delivery.commit();
     }
@@ -101,7 +103,7 @@ public final class DriverEventsQueue implements AutoCloseable {
         }
     }
 
-    private void remove(byte[] queueMessageId) throws SQLException {
+    private void remove(byte[] queueMessageId, String subscriber) throws SQLException {
 
         try (CallableStatement statement = delivery.prepareCall("""
                 DECLARE
@@ -110,7 +112,7 @@ public final class DriverEventsQueue implements AutoCloseable {
                     queue_message_id RAW(16);
                     content JSON;
                 BEGIN
-                    options.consumer_name := 'DELIVERY_SERVICE';
+                    options.consumer_name := ?;
                     options.wait := DBMS_AQ.NO_WAIT;
                     options.msgid := ?;
                     DBMS_AQ.DEQUEUE(
@@ -123,7 +125,8 @@ public final class DriverEventsQueue implements AutoCloseable {
                 END;
                 """)) {
 
-            statement.setBytes(1, queueMessageId);
+            statement.setString(1, subscriber);
+            statement.setBytes(2, queueMessageId);
             statement.execute();
         }
     }

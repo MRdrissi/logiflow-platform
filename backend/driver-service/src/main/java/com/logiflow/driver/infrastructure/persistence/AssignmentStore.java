@@ -379,10 +379,19 @@ public class AssignmentStore {
         var planned = job(delivery).routeDate();
         var last = planned.isAfter(today) ? planned : today;
         jdbc.update("""
-                UPDATE ASSIGNMENT_REQUESTS SET STATE = 'PENDING', WAITING_SINCE = ?, PICKUP_END_AT = ?
+                UPDATE ASSIGNMENT_REQUESTS SET STATE = 'PENDING', WAITING_SINCE = ?, PICKUP_END_AT = ?,
+                    NO_REPLACEMENT_AT = NULL
                 WHERE DELIVERY_ID = ? AND STATE = 'ASSIGNED'
                 """, utc(now), utc(last.plusDays(1).atStartOfDay(DeliveryJob.ROUTE_ZONE).toInstant()),
                 delivery.toString());
+    }
+
+    // Returns true for the first search without a driver since the breakdown.
+    public boolean recordNoReplacement(UUID delivery, Instant now) {
+        return jdbc.update("""
+                UPDATE ASSIGNMENT_REQUESTS SET NO_REPLACEMENT_AT = ?
+                WHERE DELIVERY_ID = ? AND NO_REPLACEMENT_AT IS NULL
+                """, utc(now), delivery.toString()) == 1;
     }
 
     // The driver to replace. The meeting point is null when the parcel is not collected.

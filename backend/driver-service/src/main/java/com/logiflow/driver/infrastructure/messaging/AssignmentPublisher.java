@@ -28,19 +28,37 @@ public class AssignmentPublisher {
     @Transactional(propagation = Propagation.MANDATORY)
     public void proposeReplacement(UUID delivery, int version, UUID correlation, UUID previousDriver,
                                    UUID previousRoute, UUID driver, UUID route, Instant now) {
-        UUID messageId = UUID.randomUUID();
-        var message = new MessageEnvelope(messageId, "DeliveryReassignmentProposed", 1,
-                new MessageEnvelope.Aggregate("Delivery", delivery, version), now, correlation,
-                new Replacement(previousDriver, previousRoute, driver, route));
-        jdbc.update(DriverEventPublisher.ENQUEUE, messageId.toString(), JSON.writeValueAsString(message));
+        publish("DeliveryReassignmentProposed", delivery, version, correlation,
+                new Replacement(previousDriver, previousRoute, driver, route), now);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void propose(UUID delivery, UUID correlation, UUID driver, UUID route, Instant now) {
+        publish("DeliveryAssignmentProposed", delivery, 1, correlation, new Proposal(driver, route), now);
+    }
+
+    // Only for the notifications: the delivery changes at the receipt of the parcel.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void transferPlanned(UUID delivery, int version, UUID correlation, UUID previousDriver,
+                                UUID previousRoute, UUID driver, UUID route, Instant now) {
+        publish("DeliveryTransferPlanned", delivery, version, correlation,
+                new Replacement(previousDriver, previousRoute, driver, route), now);
+    }
+
+    // Only for the notifications: the search goes on.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void replacementNotFound(UUID delivery, int version, UUID correlation,
+                                    UUID driver, UUID route, Instant now) {
+        publish("DeliveryReplacementNotFound", delivery, version, correlation,
+                new Proposal(driver, route), now);
+    }
+
+    private void publish(
+            String type, UUID delivery, int version, UUID correlation, Object payload, Instant now
+    ) {
         UUID messageId = UUID.randomUUID();
-        var message = new MessageEnvelope(messageId, "DeliveryAssignmentProposed", 1,
-                new MessageEnvelope.Aggregate("Delivery", delivery, 1), now, correlation,
-                new Proposal(driver, route));
+        var message = new MessageEnvelope(messageId, type, 1,
+                new MessageEnvelope.Aggregate("Delivery", delivery, version), now, correlation, payload);
         jdbc.update(DriverEventPublisher.ENQUEUE, messageId.toString(), JSON.writeValueAsString(message));
     }
 }

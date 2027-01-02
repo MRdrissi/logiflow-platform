@@ -53,7 +53,7 @@ class DeliveryMessageSerializer {
     }
 
     // Contacts, instructions, comment, quote and price are never published. The account of the
-    // client is, so that the tracking service recognizes the owner of the delivery.
+    // client is, for the tracking and the notifications.
     private Object payload(DeliveryEvent event) {
 
         if (event instanceof DeliveryCreated created) {

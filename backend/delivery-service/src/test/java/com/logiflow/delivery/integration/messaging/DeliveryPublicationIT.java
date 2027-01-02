@@ -108,7 +108,9 @@ class DeliveryPublicationIT {
 
         try (Connection connection = driver) {
             for (QueuedMessage message : newMessages()) {
-                remove(QUEUE, message.queueMessageId());
+                remove(QUEUE, message.queueMessageId(), "DRIVER_SERVICE");
+                // Its copy would become a notification on the local platform.
+                remove(QUEUE, message.queueMessageId(), "NOTIFICATION_SERVICE");
             }
             connection.commit();
         } finally {
@@ -158,7 +160,7 @@ class DeliveryPublicationIT {
         List<QueuedMessage> rejected = awaitExceptionQueue(messageId);
 
         for (QueuedMessage message : rejected) {
-            remove(EXCEPTION_QUEUE, message.queueMessageId());
+            remove(EXCEPTION_QUEUE, message.queueMessageId(), "DRIVER_SERVICE");
         }
         driver.commit();
 
@@ -352,7 +354,7 @@ class DeliveryPublicationIT {
         }
     }
 
-    private void remove(String queue, byte[] queueMessageId) throws SQLException {
+    private void remove(String queue, byte[] queueMessageId, String subscriber) throws SQLException {
 
         try (CallableStatement statement = driver.prepareCall("""
                 DECLARE
@@ -361,7 +363,7 @@ class DeliveryPublicationIT {
                     queue_message_id RAW(16);
                     content JSON;
                 BEGIN
-                    options.consumer_name := 'DRIVER_SERVICE';
+                    options.consumer_name := ?;
                     options.wait := DBMS_AQ.NO_WAIT;
                     options.msgid := ?;
                     DBMS_AQ.DEQUEUE(
@@ -374,8 +376,9 @@ class DeliveryPublicationIT {
                 END;
                 """)) {
 
-            statement.setBytes(1, queueMessageId);
-            statement.setString(2, queue);
+            statement.setString(1, subscriber);
+            statement.setBytes(2, queueMessageId);
+            statement.setString(3, queue);
             statement.execute();
         }
     }

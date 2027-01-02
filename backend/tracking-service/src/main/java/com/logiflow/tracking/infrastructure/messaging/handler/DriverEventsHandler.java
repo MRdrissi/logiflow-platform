@@ -47,6 +47,8 @@ public class DriverEventsHandler implements MessageHandler {
             case "DeliveryAcknowledged", "DeliveryAssignmentProposed", "DeliveryPickupRequested",
                  "DeliveryDropOffRequested", "DeliveryReturnRequested", "DeliveryAttemptsExhausted",
                  "DeliveryReassignmentProposed", "DeliveryTransferConfirmed", "IncidentReported" -> { }
+            // For the notification service: the driver in charge has not changed.
+            case "DeliveryTransferPlanned", "DeliveryReplacementNotFound" -> { }
             default -> throw new IllegalArgumentException("Unsupported driver event");
         }
     }

@@ -122,6 +122,21 @@ class AssignmentProposalHandlerTest {
                         "deliveryId", id, "driverId", driver, "routeId", route)));
     }
 
+    // The two messages for the Notification Service.
+    @Test
+    void thePlannedTransfersAndMissingReplacementsNeverChangeTheDelivery() {
+        for (String type : List.of("DeliveryTransferPlanned", "DeliveryReplacementNotFound")) {
+            handler.handle(new MessageEnvelope(randomUUID(), type, 1,
+                    new MessageEnvelope.Aggregate("Delivery", id, 6), now, correlation,
+                    JsonMapper.builder().build().valueToTree(Map.of("driverId", driver, "routeId", route))));
+            var incomplete = new MessageEnvelope(randomUUID(), type, 1,
+                    new MessageEnvelope.Aggregate("Delivery", id, 6), now, correlation,
+                    JsonMapper.builder().build().valueToTree(Map.of("driverId", driver)));
+            assertThrows(IllegalArgumentException.class, () -> handler.handle(incomplete));
+        }
+        verifyNoInteractions(store);
+    }
+
     @Test
     void aRequestedDepartureStartsThePickupOnce() {
         var scheduled = scheduled(driver);

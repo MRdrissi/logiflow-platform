@@ -8,6 +8,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -65,12 +66,39 @@ class DriverQueue {
                              msgid => queue_message_id
                          );
                          COMMIT;
+                         ? := queue_message_id;
                      END;
                      """)) {
 
             statement.setString(1, content);
+            statement.registerOutParameter(2, Types.VARBINARY);
             statement.execute();
+            removeNotificationCopy(statement.getBytes(2));
         }
+    }
+
+    // The Notification Service of the local platform would reject the test message.
+    private void removeNotificationCopy(byte[] queueMessageId) {
+        jdbcTemplate.update("""
+                DECLARE
+                    options DBMS_AQ.DEQUEUE_OPTIONS_T;
+                    properties DBMS_AQ.MESSAGE_PROPERTIES_T;
+                    queue_message_id RAW(16);
+                    content JSON;
+                BEGIN
+                    options.consumer_name := 'NOTIFICATION_SERVICE';
+                    options.wait := DBMS_AQ.NO_WAIT;
+                    options.msgid := ?;
+                    DBMS_AQ.DEQUEUE(
+                        queue_name => 'LOGIFLOW_MESSAGING.DRIVER_EVENTS_Q',
+                        dequeue_options => options,
+                        message_properties => properties,
+                        payload => content,
+                        msgid => queue_message_id
+                    );
+                    COMMIT;
+                END;
+                """, queueMessageId);
     }
 
     // Returns the number of copies found in the exception queue.

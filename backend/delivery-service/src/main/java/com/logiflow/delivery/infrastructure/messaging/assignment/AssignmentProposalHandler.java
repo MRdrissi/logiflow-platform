@@ -126,6 +126,14 @@ public class AssignmentProposalHandler implements MessageHandler {
             reassign(event);
             return;
         }
+        if ("DeliveryTransferPlanned".equals(event.type())
+                || "DeliveryReplacementNotFound".equals(event.type())) {
+            // For the Notification Service. The delivery changes only when the parcel is received.
+            if (!"Delivery".equals(aggregate.type()) || aggregate.version() < 2) throw invalid();
+            id(event, "driverId");
+            id(event, "routeId");
+            return;
+        }
         if (!"DeliveryAssignmentProposed".equals(event.type())
                 || !"Delivery".equals(aggregate.type()) || aggregate.version() != 1) {
             throw invalid();

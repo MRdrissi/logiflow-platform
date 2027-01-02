@@ -75,6 +75,11 @@ class BreakdownIT extends DeliveryScenario {
                 String.class, id.toString());
     }
 
+    private String routeId(UUID driver) {
+        return jdbc.queryForObject("SELECT ROUTE_ID FROM ROUTES WHERE DRIVER_ID = ?",
+                String.class, driver.toString());
+    }
+
     private List<UnassignedDelivery> alerts(Instant now) {
         return unassigned.findAll(now).stream().filter(d -> d.deliveryId().equals(delivery)).toList();
     }
@@ -115,7 +120,9 @@ class BreakdownIT extends DeliveryScenario {
                 IncidentStepType.TRANSFER_ASSIGNED), timeline().stream().map(Incident.Step::type).toList());
         assertEquals(new Incident.StepDriver(sara, "Sara", "Test"), timeline().get(2).driver());
         assertEquals(delivery, timeline().get(2).deliveryId());
-        verifyNoInteractions(publisher);
+        verify(publisher).transferPlanned(eq(delivery), anyInt(), any(), eq(omar), any(), eq(sara),
+                eq(UUID.fromString(routeId(sara))), eq(BREAKDOWN.plusSeconds(60)));
+        verifyNoMoreInteractions(publisher);
         assertEquals(List.of(), alerts(BREAKDOWN.plusSeconds(60)));
 
         // Both drivers know who comes and where. Nobody else sees the transfer.
@@ -222,6 +229,12 @@ class BreakdownIT extends DeliveryScenario {
         assertNull(transfer(omar).to());
         assertNull(transfer(omar).meetingPoint());
 
+        // Published once, whatever the number of attempts.
+        retryAt(BREAKDOWN.plusSeconds(60));
+        verify(publisher).replacementNotFound(eq(delivery), anyInt(), any(), eq(omar),
+                eq(UUID.fromString(routeId(omar))), eq(BREAKDOWN));
+        verifyNoMoreInteractions(publisher);
+
         // Sara starts once the drop-off window is closed: a late arrival is accepted.
         var sara = driver("Sara");
         retryAt(MISSION.destination().timeWindow().endAt().plusSeconds(60));
@@ -237,9 +250,8 @@ class BreakdownIT extends DeliveryScenario {
         retryAt(BREAKDOWN);
         assertEquals("PROPOSED", state(delivery));
 
-        var routeId = jdbc.queryForObject("SELECT ROUTE_ID FROM ROUTES WHERE DRIVER_ID = ?",
-                String.class, omar.toString());
-        handle(delivery, "DeliveryCollected", 5, Map.of("driverId", omar, "routeId", routeId), BREAKDOWN);
+        handle(delivery, "DeliveryCollected", 5,
+                Map.of("driverId", omar, "routeId", routeId(omar)), BREAKDOWN);
         interrupt(6, BREAKDOWN);
 
         assertEquals("ASSIGNED", state(delivery));
@@ -255,6 +267,7 @@ class BreakdownIT extends DeliveryScenario {
         drivers.update(drivers.lock(omar).orElseThrow().startShift(BREAKDOWN));
         retryAt(BREAKDOWN.plusSeconds(60));
         assertEquals("PENDING", state(delivery));
-        verifyNoInteractions(publisher);
+        verify(publisher).replacementNotFound(eq(delivery), anyInt(), any(), eq(omar), any(), any());
+        verifyNoMoreInteractions(publisher);
     }
 }

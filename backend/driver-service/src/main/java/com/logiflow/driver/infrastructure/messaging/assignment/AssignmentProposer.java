@@ -68,6 +68,9 @@ public class AssignmentProposer {
             if (transfer) {
                 // The driver in charge does not change yet: there is nothing to propose.
                 store.receive(delivery, driver.get(), searched, now);
+                publisher.transferPlanned(delivery, store.lock(delivery), correlation, replaced.driver(),
+                        replaced.route(), driver.get(),
+                        store.route(driver.get(), searched.routeDate(), null).id(), now);
             } else {
                 var route = store.route(driver.get(), job.routeDate(), null);
                 store.reserve(delivery, route.id());
@@ -75,6 +78,10 @@ public class AssignmentProposer {
                         replaced.driver(), replaced.route(), driver.get(), route.id(), now);
             }
             return true;
+        }
+        if (store.recordNoReplacement(delivery, now)) {
+            publisher.replacementNotFound(delivery, store.lock(delivery), correlation,
+                    replaced.driver(), replaced.route(), now);
         }
         return false;
     }
