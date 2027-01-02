@@ -1,6 +1,8 @@
 package com.logiflow.tracking.infrastructure.messaging;
 
 import com.logiflow.tracking.domain.model.Position;
+import com.logiflow.tracking.domain.model.eta.Stop;
+import com.logiflow.tracking.domain.model.eta.TourProgress.Arrival;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -53,11 +55,40 @@ public class TrackingEventPublisher {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void positionRecorded(UUID tourId, int version, UUID driverId, Position position) {
+        publish("DriverPositionRecorded", tourId, version, position.measuredAt(),
+                new PositionPayload(driverId, position.latitude(), position.longitude(), position.measuredAt()));
+    }
+
+    private record DelayPayload(
+            UUID deliveryId, UUID driverId, Stop.Type stop, int delayMinutes,
+            Instant estimatedArrivalAt, Instant windowEndAt
+    ) {
+    }
+
+    // For the notifications of EPIC-06: first alert, then each time the delay gets worse.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void delayForecast(
+            UUID tourId, int version, UUID driverId, Arrival arrival, Instant windowEndAt, Instant now
+    ) {
+        publish("DeliveryDelayForecast", tourId, version, now, delay(driverId, arrival, windowEndAt));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void delayResolved(
+            UUID tourId, int version, UUID driverId, Arrival arrival, Instant windowEndAt, Instant now
+    ) {
+        publish("DeliveryDelayResolved", tourId, version, now, delay(driverId, arrival, windowEndAt));
+    }
+
+    private static DelayPayload delay(UUID driverId, Arrival arrival, Instant windowEndAt) {
+        return new DelayPayload(arrival.deliveryId(), driverId, arrival.type(), arrival.delayMinutes(),
+                arrival.estimatedArrivalAt(), windowEndAt);
+    }
+
+    private void publish(String type, UUID tourId, int version, Instant at, Object payload) {
         UUID messageId = UUID.randomUUID();
-        var message = new MessageEnvelope(messageId, "DriverPositionRecorded", 1,
-                new MessageEnvelope.Aggregate("Tour", tourId, version), position.measuredAt(), messageId,
-                JSON.valueToTree(new PositionPayload(driverId, position.latitude(), position.longitude(),
-                        position.measuredAt())));
+        var message = new MessageEnvelope(messageId, type, 1,
+                new MessageEnvelope.Aggregate("Tour", tourId, version), at, messageId, JSON.valueToTree(payload));
         jdbc.update(ENQUEUE, messageId.toString(), JSON.writeValueAsString(message));
     }
 }

@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Set;
 import java.util.UUID;
 
 // Keeps the latest position of each driver, which becomes the meeting point after a breakdown.
@@ -24,6 +25,8 @@ import java.util.UUID;
 public class DriverPositionHandler implements MessageHandler {
 
     private static final String TYPE = "DriverPositionRecorded";
+    // For the notifications: the route of the driver does not depend on a forecast.
+    private static final Set<String> FORECASTS = Set.of("DeliveryDelayForecast", "DeliveryDelayResolved");
     private static final Duration RETENTION = Duration.ofHours(24);
 
     private final JdbcTemplate jdbc;
@@ -46,8 +49,11 @@ public class DriverPositionHandler implements MessageHandler {
 
     @Override
     public void handle(DeliveryEnvelope event) {
-        if (!TYPE.equals(event.type()) || event.schemaVersion() != 1) {
+        if (event.schemaVersion() != 1 || !TYPE.equals(event.type()) && !FORECASTS.contains(event.type())) {
             throw new IllegalArgumentException("Unsupported tracking event");
+        }
+        if (FORECASTS.contains(event.type())) {
+            return;
         }
 
         UUID driver;
