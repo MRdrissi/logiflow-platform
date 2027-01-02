@@ -25,5 +25,8 @@ BEGIN
     grant_exception_access('DELIVERY_EVENTS_EQ', 'LOGIFLOW_TRACKING');
     grant_exception_access('DRIVER_EVENTS_EQ', 'LOGIFLOW_TRACKING');
     grant_exception_access('TRACKING_EVENTS_EQ', 'LOGIFLOW_DRIVER');
+
+    grant_exception_access('DELIVERY_EVENTS_EQ', 'LOGIFLOW_NOTIFICATION');
+    grant_exception_access('DRIVER_EVENTS_EQ', 'LOGIFLOW_NOTIFICATION');
 END;
 /

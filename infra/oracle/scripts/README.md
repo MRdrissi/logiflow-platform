@@ -11,6 +11,7 @@ all LogiFlow schemas and TxEventQ queues in Oracle FREEPDB1.
 | Delivery Service | LOGIFLOW_DELIVERY | ORACLE_DELIVERY_PASSWORD |
 | Driver Service | LOGIFLOW_DRIVER | ORACLE_DRIVER_PASSWORD |
 | Tracking Service | LOGIFLOW_TRACKING | ORACLE_TRACKING_PASSWORD |
+| Notification Service | LOGIFLOW_NOTIFICATION | ORACLE_NOTIFICATION_PASSWORD |
 | Messaging | LOGIFLOW_MESSAGING | None, no connection allowed |
 
 Application passwords must contain exactly
@@ -62,7 +63,7 @@ The `messaging/` scripts run after the schemas, in numeric order:
 | --- | --- |
 | `00-storage-quota.sql` | Storage limit of 4 GB for a database created with 1 GB |
 | `01-queues.sql` | Owner `LOGIFLOW_MESSAGING`, event and exception queues |
-| `02-subscribers.sql` | One durable subscriber per consuming service |
+| `02-subscribers.sql` | One durable subscriber per queue and consuming service |
 | `03-privileges.sql` | `ENQUEUE` or `DEQUEUE`, queue by queue |
 | `04-exception-privileges.sql` | `DEQUEUE` on the exception queue of each consumed queue |
 
@@ -81,15 +82,18 @@ queue names with `LOGIFLOW_MESSAGING`.
 
 | Queue | ENQUEUE | DEQUEUE | Subscriber |
 | --- | --- | --- | --- |
-| `DELIVERY_EVENTS_Q` | LOGIFLOW_DELIVERY | LOGIFLOW_DRIVER, LOGIFLOW_TRACKING | `DRIVER_SERVICE`, `TRACKING_SERVICE` |
-| `DRIVER_EVENTS_Q` | LOGIFLOW_DRIVER | LOGIFLOW_DELIVERY, LOGIFLOW_TRACKING | `DELIVERY_SERVICE`, `TRACKING_SERVICE` |
+| `DELIVERY_EVENTS_Q` | LOGIFLOW_DELIVERY | LOGIFLOW_DRIVER, LOGIFLOW_TRACKING, LOGIFLOW_NOTIFICATION | `DRIVER_SERVICE`, `TRACKING_SERVICE`, `NOTIFICATION_SERVICE` |
+| `DRIVER_EVENTS_Q` | LOGIFLOW_DRIVER | LOGIFLOW_DELIVERY, LOGIFLOW_TRACKING, LOGIFLOW_NOTIFICATION | `DELIVERY_SERVICE`, `TRACKING_SERVICE`, `NOTIFICATION_SERVICE` |
 | `TRACKING_EVENTS_Q` | LOGIFLOW_TRACKING | LOGIFLOW_DRIVER | `DRIVER_SERVICE` |
-| `DELIVERY_EVENTS_EQ` | None | LOGIFLOW_DRIVER, LOGIFLOW_TRACKING | `DRIVER_SERVICE`, `TRACKING_SERVICE` |
-| `DRIVER_EVENTS_EQ` | None | LOGIFLOW_DELIVERY, LOGIFLOW_TRACKING | `DELIVERY_SERVICE`, `TRACKING_SERVICE` |
+| `DELIVERY_EVENTS_EQ` | None | LOGIFLOW_DRIVER, LOGIFLOW_TRACKING, LOGIFLOW_NOTIFICATION | `DRIVER_SERVICE`, `TRACKING_SERVICE`, `NOTIFICATION_SERVICE` |
+| `DRIVER_EVENTS_EQ` | None | LOGIFLOW_DELIVERY, LOGIFLOW_TRACKING, LOGIFLOW_NOTIFICATION | `DELIVERY_SERVICE`, `TRACKING_SERVICE`, `NOTIFICATION_SERVICE` |
 | `TRACKING_EVENTS_EQ` | None | LOGIFLOW_DRIVER | `DRIVER_SERVICE` |
 
 Services receive `EXECUTE` on `DBMS_AQ`, never on `DBMS_AQADM`.
 Oracle grants `DEQUEUE` on the whole queue, not per subscriber.
+
+A message stays in the queue until every subscriber has read it. While
+`notification-service` is stopped, its messages wait for it.
 
 An exception queue has no subscriber of its own: it is read under the
 name of the subscriber that rejected the message. Oracle moves a

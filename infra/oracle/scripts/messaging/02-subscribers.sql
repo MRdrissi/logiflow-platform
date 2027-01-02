@@ -31,5 +31,9 @@ BEGIN
     provision_subscriber('DELIVERY_EVENTS_Q', 'TRACKING_SERVICE');
     provision_subscriber('DRIVER_EVENTS_Q', 'TRACKING_SERVICE');
     provision_subscriber('TRACKING_EVENTS_Q', 'DRIVER_SERVICE');
+
+    -- Receives the messages published after its creation only.
+    provision_subscriber('DELIVERY_EVENTS_Q', 'NOTIFICATION_SERVICE');
+    provision_subscriber('DRIVER_EVENTS_Q', 'NOTIFICATION_SERVICE');
 END;
 /
