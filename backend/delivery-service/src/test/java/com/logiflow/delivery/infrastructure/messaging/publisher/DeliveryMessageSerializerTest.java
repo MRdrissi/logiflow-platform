@@ -74,6 +74,7 @@ class DeliveryMessageSerializerTest {
                   "correlationId": "1b9317ad-617d-4da9-b538-d3fd2c20c786",
                   "payload": {
                     "reference": "LF-20270110-0042",
+                    "clientId": "client-001",
                     "pickup": {
                       "address": {"street": "Avenue Mohammed V", "city": "Rabat",
                                   "postalCode": "10000", "countryCode": "MA",

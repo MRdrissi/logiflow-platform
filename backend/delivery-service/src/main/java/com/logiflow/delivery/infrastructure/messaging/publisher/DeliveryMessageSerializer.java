@@ -52,12 +52,14 @@ class DeliveryMessageSerializer {
         ));
     }
 
-    // Contacts, instructions, comment, client, quote and price are never published.
+    // Contacts, instructions, comment, quote and price are never published. The account of the
+    // client is, so that the tracking service recognizes the owner of the delivery.
     private Object payload(DeliveryEvent event) {
 
         if (event instanceof DeliveryCreated created) {
             return new CreatedPayload(
                     created.reference(),
+                    created.clientId(),
                     Stop.of(created.pickup()),
                     Stop.of(created.destination()),
                     created.parcel()
@@ -107,6 +109,7 @@ class DeliveryMessageSerializer {
 
     private record CreatedPayload(
             String reference,
+            String clientId,
             Stop pickup,
             Stop destination,
             Parcel parcel
